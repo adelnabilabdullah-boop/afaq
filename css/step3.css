@@ -1,4 +1,4 @@
-/* ===== تنسيقات الخطوة 3: البورتفوليو، الوظائف، الـ ATS، وطباعة الـ CV الـ A4 ===== */
+/* ===== تنسيقات منصة آفاق الكاملة (الرئيسية، المكاتب، الوظائف، التوثيق بالكاميرا، والـ CV A4) ===== */
 
 .section-card {
   background: var(--white);
@@ -6,6 +6,15 @@
   border-radius: var(--radius);
   padding: 16px;
   margin-top: 14px;
+}
+
+.section-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
 }
 
 .section-title {
@@ -46,7 +55,8 @@
   outline: none;
 }
 
-.textarea:focus {
+.textarea:focus,
+.select-input:focus {
   border-color: var(--navy);
   background: var(--white);
 }
@@ -63,6 +73,23 @@
   outline: none;
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--navy);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--navy);
+}
+
+/* أزرار عامة ومتخصصة */
 .btn-gold {
   background: var(--gold);
   color: var(--navy);
@@ -105,11 +132,205 @@
   cursor: pointer;
 }
 
+.btn-success {
+  background: #15803D;
+  color: #FFFFFF;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .actions-row {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 10px;
+}
+
+/* أزرار التواصل (واتساب + جيميل + شات آفاق + اتصال) */
+.contact-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.btn-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-chat {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+
+.btn-wa {
+  background: #16A34A;
+  color: #FFFFFF;
+}
+
+.btn-mail {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+
+.btn-call {
+  background: #E2E8F0;
+  color: var(--navy);
+}
+
+/* كارت طلب عمالة / متخصصين من آفاق */
+.manpower-cta-card {
+  background: linear-gradient(135deg, #0B1F3A 0%, #1B3B6F 100%);
+  color: #FFFFFF;
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.manpower-cta-card p {
+  font-size: 12px;
+  color: #DCE6F7;
+  margin-top: 3px;
+}
+
+.company-info-banner {
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E3A8A;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+/* ===== الصفحة الرئيسية: النصائح، الكورسات، والإعلانات المميزة ===== */
+.home-block {
+  margin-bottom: 16px;
+}
+
+.home-block-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.advice-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--gold);
+  border-radius: 12px;
+  padding: 13px 14px;
+  margin-bottom: 10px;
+}
+
+.advice-card h3 {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 4px;
+}
+
+.advice-card p {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.course-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 15px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 6px rgba(11, 31, 58, 0.04);
+}
+
+.course-card h3 {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.course-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.course-prices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.price-old {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.price-new {
+  font-size: 16px;
+  font-weight: 800;
+  color: #15803D;
+}
+
+.featured-card {
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 1px solid #E6C15A;
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 10px;
+}
+
+.featured-card h3 {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 4px;
+}
+
+.featured-card p {
+  font-size: 13px;
+  color: #423309;
+  line-height: 1.6;
 }
 
 /* صورة البورتفوليو */
@@ -130,7 +351,7 @@
   flex-shrink: 0;
 }
 
-/* التبويبات الفرعية داخل صفحة الوظائف */
+/* التبويبات الفرعية */
 .jobs-toolbar {
   display: flex;
   justify-content: space-between;
@@ -148,14 +369,17 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   margin-bottom: 12px;
+  overflow-x: auto;
 }
 
 .sub-tab-btn {
   flex: 1;
+  min-width: fit-content;
+  white-space: nowrap;
   border: none;
   background: transparent;
   color: var(--muted);
-  padding: 8px 6px;
+  padding: 8px 10px;
   border-radius: 8px;
   font-family: inherit;
   font-size: 12px;
@@ -168,7 +392,14 @@
   color: var(--white);
 }
 
-/* كروت الوظائف */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* كروت الوظائف وصفحات المكاتب وخدمات السفر */
 .job-card {
   background: var(--white);
   border: 1px solid var(--border);
@@ -187,7 +418,7 @@
 }
 
 .job-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--navy);
 }
@@ -223,15 +454,46 @@
   border: 1px solid #F0D98C;
 }
 
+.job-tag.afaq-badge {
+  background: var(--navy);
+  color: var(--gold);
+}
+
 .job-desc {
   font-size: 13px;
   color: var(--text);
   line-height: 1.65;
-  margin: 8px 0 12px;
+  margin: 8px 0 10px;
   white-space: pre-line;
 }
 
-/* شارات حالة الطلب (ATS) */
+.agency-profile-banner {
+  background: var(--navy);
+  color: #FFFFFF;
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.agency-profile-banner p {
+  color: #DCE6F7;
+  font-size: 13px;
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+.service-cat-pill {
+  display: inline-block;
+  background: #E0F2FE;
+  color: #0369A1;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 20px;
+  margin-bottom: 6px;
+}
+
+/* شارات الحالة (ATS + الطلبات) */
 .status-badge {
   display: inline-block;
   padding: 4px 10px;
@@ -241,7 +503,8 @@
   white-space: nowrap;
 }
 
-.status-new {
+.status-new,
+.status-pending {
   background: #E0F2FE;
   color: #0369A1;
 }
@@ -251,7 +514,8 @@
   color: #92400E;
 }
 
-.status-hired {
+.status-hired,
+.status-approved {
   background: #DCFCE7;
   color: #166534;
 }
@@ -272,9 +536,136 @@
   line-height: 1.5;
 }
 
+/* ===== نظام التوثيق بالكاميرا والـ OCR وكشف التعديل ===== */
+.doc-capture-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #FAFBFD;
+}
+
+.doc-capture-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--navy);
+  color: #FFFFFF;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.doc-preview-img {
+  width: 100%;
+  max-height: 170px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #FFFFFF;
+  margin: 8px 0;
+}
+
+.ocr-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0369A1;
+  margin-bottom: 6px;
+}
+
+.ocr-original-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.ocr-edit-alert {
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  color: #991B1B;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 5px;
+}
+
+/* بطاقات المراجعة في لوحة الإدارة */
+.admin-audit-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: var(--white);
+}
+
+.admin-audit-warn {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #F87171;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  margin: 8px 0;
+}
+
+.admin-audit-ok {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+.audit-thumbs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.audit-thumb {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+  background: #FAFBFD;
+  text-align: center;
+}
+
+.audit-thumb img {
+  width: 100%;
+  height: 95px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.audit-thumb span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-top: 4px;
+}
+
 /* بطاقات المتقدمين في الـ ATS */
 .ats-modal-box {
-  max-width: 560px;
+  max-width: 580px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
