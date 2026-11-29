@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=4";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=5";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -15,9 +15,9 @@ import {
   collection,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=4";
-import en from "./i18n/en.js?v=4";
-import { initStep3, refreshStep3Language } from "./modules/step3.js?v=4";
+import ar from "./i18n/ar.js?v=5";
+import en from "./i18n/en.js?v=5";
+import { initStep3, refreshStep3Language } from "./modules/step3.js?v=5";
 
 const state = {
   lang: localStorage.getItem("afaq_lang") || "ar",
