@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=4";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -15,17 +15,18 @@ import {
   collection,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js";
-import en from "./i18n/en.js";
+import ar from "./i18n/ar.js?v=4";
+import en from "./i18n/en.js?v=4";
+import { initStep3, refreshStep3Language } from "./modules/step3.js?v=4";
 
 const state = {
   lang: localStorage.getItem("afaq_lang") || "ar",
   user: null,
   userData: null,
   isAccountSuspended: false,
-  agencies: [],
   isRegisterMode: false,
-  pendingName: ""
+  pendingName: "",
+  pendingRole: "seeker"
 };
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
@@ -46,7 +47,7 @@ function showToast(msg) {
   setTimeout(() => el.classList.add("hidden"), 2800);
 }
 
-// ===== 1. محرك الترجمة التلقائية للمحتوى (جاهز للبورتفوليو والوظائف والكورسات) =====
+// ===== 1. محرك الترجمة التلقائية للمحتوى (AR ↔ EN) =====
 function isArabicText(text) {
   return /[\u0600-\u06FF]/.test(text || "");
 }
@@ -85,7 +86,11 @@ export function getLocalizedText(field, lang = state.lang) {
   return field[lang] || field.ar || field.en || "";
 }
 
-// إتاحة الأدوات للمراحل الجاية (الخطوة 3 و4 و5)
+function refreshAccountUI() {
+  checkCommercialRegisterExpiry(state.user, state.userData);
+  renderAccountView();
+}
+
 window.AfaqCore = {
   state,
   t,
@@ -93,7 +98,8 @@ window.AfaqCore = {
   escapeHtml,
   translateText,
   createBilingualText,
-  getLocalizedText
+  getLocalizedText,
+  refreshAccountUI
 };
 
 // ===== 2. نظام اللغة (AR / EN) =====
@@ -110,9 +116,9 @@ function applyLanguage() {
   });
 
   updateAuthModalLabels();
-  renderAgencies(document.getElementById("agencySearchInput").value);
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
+  refreshStep3Language();
 }
 
 document.getElementById("btnLang").addEventListener("click", () => {
@@ -121,100 +127,18 @@ document.getElementById("btnLang").addEventListener("click", () => {
   applyLanguage();
 });
 
-// ===== 3. التنقل بين التبويبات =====
+// ===== 3. التنقل بين التبويبات الـ 5 =====
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
     document.querySelectorAll(".tab-view").forEach((v) => v.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 });
 
-// ===== 4. دليل الشركات وعلامة التوثيق الزرقاء (✓) =====
-async function loadAgencies() {
-  try {
-    const res = await fetch("./data/agencies.json");
-    const data = await res.json();
-    const map = new Map();
-
-    (data.agencies || []).forEach((a) => {
-      const key = a.id || a.license;
-      map.set(key, { ...a, verified: Boolean(a.verified) });
-    });
-
-    // دمج الشركات الموثّقة أو المضافة من لوحة الإدارة في Firebase
-    try {
-      const overrideSnap = await getDoc(doc(db, "settings", "agency_overrides"));
-      if (overrideSnap.exists()) {
-        const items = overrideSnap.data().items || {};
-        Object.entries(items).forEach(([key, val]) => {
-          if (map.has(key)) {
-            map.set(key, { ...map.get(key), ...val });
-          } else {
-            map.set(key, { id: key, ...val });
-          }
-        });
-      }
-    } catch (_) {}
-
-    // ترتيب الشركات الموثّقة بعلامة الصح الزرقاء في الأول
-    state.agencies = Array.from(map.values()).sort((a, b) => Number(Boolean(b.verified)) - Number(Boolean(a.verified)));
-    renderAgencies("");
-  } catch (err) {
-    console.error("Failed to load agencies:", err);
-  }
-}
-
-function renderAgencies(query) {
-  const container = document.getElementById("agencyResults");
-  const countEl = document.getElementById("agenciesCount");
-  const q = (query || "").trim().toLowerCase();
-
-  const filtered = state.agencies.filter((a) => {
-    const text = `${a.license || ""} ${a.nameAr || ""} ${a.nameEn || ""} ${a.cityAr || ""} ${a.cityEn || ""}`.toLowerCase();
-    return text.includes(q);
-  });
-
-  countEl.textContent = `${filtered.length} ${t("companiesCount")}`;
-
-  if (!filtered.length) {
-    container.innerHTML = `<p class="muted-sm">${t("noResults")}</p>`;
-    return;
-  }
-
-  container.innerHTML = filtered
-    .map((a) => {
-      const name = escapeHtml(state.lang === "ar" ? (a.nameAr || a.nameEn) : (a.nameEn || a.nameAr));
-      const city = escapeHtml(state.lang === "ar" ? (a.cityAr || a.cityEn || "") : (a.cityEn || a.cityAr || ""));
-      const metaParts = [];
-      if (a.license) metaParts.push(`${t("licenseNo")} ${escapeHtml(a.license)}`);
-      if (city) metaParts.push(city);
-
-      const blueCheck = a.verified ? `<span class="blue-check" title="${t("verifiedBadge")}">✓</span>` : "";
-      const verifiedPill = a.verified ? `<span class="verified-pill">✓ ${t("verifiedBadge")}</span>` : "";
-
-      return `
-        <div class="agency-item">
-          <div>
-            <div class="agency-name-row">
-              <span class="agency-name">${name}</span>
-              ${blueCheck}
-            </div>
-            <div class="agency-meta">${metaParts.join(" • ")}</div>
-          </div>
-          ${verifiedPill}
-        </div>
-      `;
-    })
-    .join("");
-}
-
-document.getElementById("agencySearchInput").addEventListener("input", (e) => {
-  renderAgencies(e.target.value);
-});
-
-// ===== 5. متابعة انتهاء السجل التجاري (تنبيه قبل 7 أيام + إيقاف تلقائي عند الانتهاء) =====
+// ===== 4. متابعة انتهاء السجل التجاري =====
 async function checkCommercialRegisterExpiry(user, userData) {
   const banner = document.getElementById("expiryBanner");
   state.isAccountSuspended = false;
@@ -258,7 +182,6 @@ async function checkCommercialRegisterExpiry(user, userData) {
     banner.className = "expiry-banner warn";
     banner.textContent = t("crExpiryWarn").replace("{days}", daysLeft);
 
-    // تسجيل إشعار واحد فقط يومياً في قاعدة البيانات
     const todayKey = `afaq_cr_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
     if (!localStorage.getItem(todayKey)) {
       localStorage.setItem(todayKey, "1");
@@ -280,7 +203,7 @@ async function checkCommercialRegisterExpiry(user, userData) {
   }
 }
 
-// ===== 6. التحقق من الشهادات (QR / كود بدون تسجيل دخول) =====
+// ===== 5. التحقق من الشهادات (QR / كود) =====
 document.getElementById("btnVerifyCert").addEventListener("click", () => {
   document.getElementById("certModal").classList.remove("hidden");
 });
@@ -310,11 +233,12 @@ document.getElementById("btnCheckCert").addEventListener("click", async () => {
   }
 });
 
-// ===== 7. نظام الدخول وإنشاء الحساب (Google & Email) =====
+// ===== 6. نظام الدخول وإنشاء الحساب (5 أنواع حسابات) =====
 const authModal = document.getElementById("authModal");
 
 function updateAuthModalLabels() {
   document.getElementById("authName").classList.toggle("hidden", !state.isRegisterMode);
+  document.getElementById("authRole").classList.toggle("hidden", !state.isRegisterMode);
   document.getElementById("authModalTitle").textContent = state.isRegisterMode ? t("registerTitle") : t("loginTitle");
   document.getElementById("btnEmailSubmit").textContent = state.isRegisterMode ? t("createAccount") : t("login");
   document.getElementById("authSwitchText").textContent = state.isRegisterMode ? t("hasAccount") : t("noAccount");
@@ -358,12 +282,14 @@ document.getElementById("emailAuthForm").addEventListener("submit", async (e) =>
   const email = document.getElementById("authEmail").value.trim();
   const pass = document.getElementById("authPassword").value;
   const name = document.getElementById("authName").value.trim();
+  const chosenRole = document.getElementById("authRole").value;
   const errEl = document.getElementById("authError");
   errEl.classList.add("hidden");
 
   try {
     if (state.isRegisterMode) {
       state.pendingName = name;
+      state.pendingRole = chosenRole;
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       if (name) await updateProfile(cred.user, { displayName: name });
     } else {
@@ -376,7 +302,7 @@ document.getElementById("emailAuthForm").addEventListener("submit", async (e) =>
   }
 });
 
-// ===== 8. إنشاء وجلب حساب المستخدم من Firestore =====
+// ===== 7. إنشاء وجلب حساب المستخدم من Firestore =====
 async function ensureUserDoc(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
@@ -385,6 +311,7 @@ async function ensureUserDoc(user) {
       name: state.pendingName || user.displayName || user.email.split("@")[0],
       email: user.email.toLowerCase(),
       role: "seeker",
+      requestedRole: state.pendingRole || "seeker",
       balanceEGP: 0,
       isModerator: false,
       verified: false,
@@ -392,20 +319,30 @@ async function ensureUserDoc(user) {
     };
     await setDoc(ref, newUser);
     state.pendingName = "";
+    state.pendingRole = "seeker";
     return newUser;
   }
   return snap.data();
 }
 
+function getEffectiveRole(userData) {
+  if (!userData) return "seeker";
+  if (userData.role && userData.role !== "seeker") return userData.role;
+  if (userData.requestedRole === "company") return "company";
+  return userData.role || "seeker";
+}
+
 function getRoleLabel(user, userData) {
   if (user.email.toLowerCase() === SUPER_ADMIN_EMAIL) return t("roleAdmin");
+  const r = getEffectiveRole(userData);
   const roles = {
     seeker: t("roleSeeker"),
+    company: t("roleCompany"),
     agency: t("roleAgency"),
     trainer: t("roleTrainer"),
     service: t("roleService")
   };
-  return roles[userData.role] || t("roleSeeker");
+  return roles[r] || t("roleSeeker");
 }
 
 function renderAccountView() {
@@ -423,11 +360,13 @@ function renderAccountView() {
     return;
   }
 
+  const isAdmin = state.user.email.toLowerCase() === SUPER_ADMIN_EMAIL;
+  const isVerified = isAdmin || Boolean(state.userData.verified);
   const roleLabel = getRoleLabel(state.user, state.userData);
-  const blueCheck = state.userData.verified ? `<span class="blue-check">✓</span>` : "";
+  const blueCheck = isVerified ? `<span class="blue-check">✓</span>` : "";
   const statusTag = state.isAccountSuspended
     ? `<span style="color:var(--danger);font-weight:700">${t("accountSuspended")}</span>`
-    : state.userData.verified
+    : isVerified
       ? `<span class="verified-pill">✓ ${t("accountVerified")}</span>`
       : `<span class="muted-xs">${t("accountUnverified")}</span>`;
 
@@ -457,6 +396,9 @@ onAuthStateChanged(auth, async (user) => {
 
   if (user) {
     state.userData = await ensureUserDoc(user);
+    if (getEffectiveRole(state.userData) === "company") {
+      state.userData.role = "company";
+    }
     headerBtn.textContent = (state.userData.name || "U").slice(0, 10);
     await checkCommercialRegisterExpiry(user, state.userData);
   } else {
@@ -466,8 +408,8 @@ onAuthStateChanged(auth, async (user) => {
     checkCommercialRegisterExpiry(null, null);
   }
   renderAccountView();
+  initStep3();
 });
 
 // تشغيل التطبيق
 applyLanguage();
-loadAgencies();
