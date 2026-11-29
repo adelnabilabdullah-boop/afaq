@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/step3.css" />
 </head>
 <body>
   <!-- الشريط العلوي -->
@@ -32,12 +33,11 @@
 
   <!-- المحتوى الرئيسي -->
   <main id="appMain" class="main-content">
-    <!-- بانر تنبيه انتهاء السجل التجاري أو إيقاف الحساب (يظهر تلقائياً عند الحاجة) -->
+    <!-- بانر تنبيه انتهاء السجل التجاري أو إيقاف الحساب -->
     <div id="expiryBanner" class="expiry-banner hidden"></div>
 
     <!-- تبويب الرئيسية -->
     <section id="tab-home" class="tab-view active">
-      <!-- بانر ترحيبي -->
       <div class="hero-card">
         <span class="badge-gold" data-i18n="officialBadge">منصة موثّقة • الجنيه المصري (EGP)</span>
         <h1 data-i18n="heroTitle">بوابتك الآمنة للسفر والتدريب</h1>
@@ -66,13 +66,8 @@
       </div>
     </section>
 
-    <!-- تبويب الوظائف -->
-    <section id="tab-jobs" class="tab-view">
-      <div class="card empty-state">
-        <h2 data-i18n="jobsTitle">الوظائف والفرص</h2>
-        <p data-i18n="comingStep3">سيتم تفعيل إعلانات المكاتب، البورتفوليو المترجم تلقائياً، والتقديم والطباعة الجماعية في الخطوة 3.</p>
-      </div>
-    </section>
+    <!-- تبويب الوظائف (يتم بناؤه تلقائياً من step3.js) -->
+    <section id="tab-jobs" class="tab-view"></section>
 
     <!-- تبويب الكورسات -->
     <section id="tab-courses" class="tab-view">
@@ -93,6 +88,7 @@
     <!-- تبويب حسابي -->
     <section id="tab-account" class="tab-view">
       <div id="accountContainer" class="card"></div>
+      <div id="step3AccountExtra"></div>
     </section>
   </main>
 
