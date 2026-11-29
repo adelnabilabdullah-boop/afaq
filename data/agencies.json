@@ -1,0 +1,53 @@
+{
+  "lastUpdated": "2026-11-29",
+  "agencies": [
+    {
+      "id": "ag-001",
+      "license": "1042",
+      "nameAr": "شركة الرواد لإلحاق العمالة بالخارج",
+      "nameEn": "Al-Rowad Overseas Recruitment",
+      "cityAr": "القاهرة",
+      "cityEn": "Cairo"
+    },
+    {
+      "id": "ag-002",
+      "license": "815",
+      "nameAr": "شركة النخبة للتوظيف الدولي",
+      "nameEn": "Al-Nokhba International Recruitment",
+      "cityAr": "الجيزة",
+      "cityEn": "Giza"
+    },
+    {
+      "id": "ag-003",
+      "license": "609",
+      "nameAr": "شركة الأفق للسفر والتوظيف",
+      "nameEn": "Al-Ofok Travel & Recruitment",
+      "cityAr": "الإسكندرية",
+      "cityEn": "Alexandria"
+    },
+    {
+      "id": "ag-004",
+      "license": "412",
+      "nameAr": "شركة الخليج العربي لإلحاق العمالة",
+      "nameEn": "Arabian Gulf Manpower",
+      "cityAr": "القاهرة",
+      "cityEn": "Cairo"
+    },
+    {
+      "id": "ag-005",
+      "license": "920",
+      "nameAr": "شركة المستقبل للتوظيف بالخارج",
+      "nameEn": "Al-Mostakbal Recruitment",
+      "cityAr": "الدقهلية",
+      "cityEn": "Dakahlia"
+    },
+    {
+      "id": "ag-006",
+      "license": "734",
+      "nameAr": "شركة الشروق لإلحاق العمالة المصرية",
+      "nameEn": "Al-Shorouk Egyptian Manpower",
+      "cityAr": "الجيزة",
+      "cityEn": "Giza"
+    }
+  ]
+}
