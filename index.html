@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=7" />
-  <link rel="stylesheet" href="./css/step3.css?v=7" />
+  <link rel="stylesheet" href="./css/styles.css?v=8" />
+  <link rel="stylesheet" href="./css/step3.css?v=8" />
 </head>
 <body>
   <!-- الشريط العلوي -->
@@ -37,10 +37,10 @@
 
   <!-- المحتوى الرئيسي -->
   <main id="appMain" class="main-content">
-    <!-- بانر تنبيه انتهاء السجل التجاري أو الاشتراك أو إيقاف الحساب -->
+    <!-- بانر التنبيهات -->
     <div id="expiryBanner" class="expiry-banner hidden"></div>
 
-    <!-- 1. تبويب الرئيسية (منشورات إدارة آفاق فقط: نصائح + كورسات + إعلانات مميزة) -->
+    <!-- 1. تبويب الرئيسية -->
     <section id="tab-home" class="tab-view active">
       <div class="hero-card">
         <span class="badge-gold" data-i18n="officialBadge">منصة موثّقة للتوظيف والسفر والتدريب</span>
@@ -50,10 +50,13 @@
       <div id="homeDynamicContent"></div>
     </section>
 
-    <!-- 2. تبويب مكاتب السفر (إلحاق عمالة + سياحة وتأشيرات + خدمات سفر) -->
+    <!-- 2. تبويب طلباتي (في الشريط السفلي) -->
+    <section id="tab-requests" class="tab-view"></section>
+
+    <!-- شاشة عرض أقسام التيوبات (السياحة، إلحاق العمالة، الكورسات والمراكز، خدمات السفر، الشركات المعتمدة) -->
     <section id="tab-agencies" class="tab-view"></section>
 
-    <!-- 3. تبويب الوظائف والباحثين عن عمل + ATS -->
+    <!-- 3. تبويب الوظائف (الكل أو حسب التخصص) -->
     <section id="tab-jobs" class="tab-view"></section>
 
     <!-- 4. تبويب الدردشة المباشرة -->
@@ -66,15 +69,15 @@
     </section>
   </main>
 
-  <!-- الشريط السفلي (5 تبويبات) -->
+  <!-- الشريط السفلي الجديد (5 تبويبات: الرئيسية، طلباتي، الوظائف، الدردشة، حسابي) -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home">
       <span class="nav-icon">🏠</span>
       <span data-i18n="navHome">الرئيسية</span>
     </button>
-    <button class="nav-item" data-tab="agencies">
-      <span class="nav-icon">✈️</span>
-      <span data-i18n="navAgencies">مكاتب السفر</span>
+    <button class="nav-item" data-tab="requests">
+      <span class="nav-icon">📋</span>
+      <span data-i18n="accTabRequests">طلباتي</span>
     </button>
     <button class="nav-item" data-tab="jobs">
       <span class="nav-icon">💼</span>
@@ -90,7 +93,7 @@
     </button>
   </nav>
 
-  <!-- نافذة تسجيل الدخول / إنشاء حساب (6 أنواع حسابات) -->
+  <!-- نافذة تسجيل الدخول / إنشاء حساب -->
   <div id="authModal" class="modal hidden">
     <div class="modal-box">
       <div class="modal-header">
@@ -106,11 +109,12 @@
           <input type="text" id="authName" class="input hidden" data-i18n-placeholder="fullName" placeholder="الاسم الكامل" />
           <select id="authRole" class="select-input hidden" style="margin-bottom:10px">
             <option value="seeker" data-i18n="roleSeeker">فرد / باحث عن عمل</option>
-            <option value="company" data-i18n="roleCompany">شركة / صاحب عمل</option>
-            <option value="agency" data-i18n="roleAgency">مكتب إلحاق عمالة بالخارج</option>
-            <option value="tourism" data-i18n="roleTourism">مكتب سياحة وتأشيرات</option>
-            <option value="service" data-i18n="roleService">مكتب خدمات سفر (ترجمة وغيرها)</option>
-            <option value="trainer" data-i18n="roleTrainer">مدرب / ورشة / أكاديمية</option>
+            <option value="company" data-i18n="roleCompany">شركة (داخل أو خارج مصر)</option>
+            <option value="agency" data-i18n="roleAgency">شركة / مكتب إلحاق عمالة بالخارج</option>
+            <option value="tourism" data-i18n="roleTourism">شركة سياحة وتأشيرات</option>
+            <option value="service" data-i18n="roleService">مكتب خدمات سفر وترجمة</option>
+            <option value="trainer" data-i18n="roleTrainer">مدرب معتمد</option>
+            <option value="center">مركز تدريب / كورسات / أكاديمية</option>
           </select>
           <input type="email" id="authEmail" class="input" required data-i18n-placeholder="email" placeholder="البريد الإلكتروني" />
           <input type="password" id="authPassword" class="input" required minlength="6" data-i18n-placeholder="password" placeholder="كلمة المرور (6 أحرف على الأقل)" />
@@ -159,7 +163,7 @@
     </div>
   </div>
 
-  <!-- نافذة التأكيد المنسّقة (بدلاً من رسائل المتصفح السوداء) -->
+  <!-- نافذة التأكيد المنسّقة -->
   <div id="confirmModal" class="modal hidden">
     <div class="modal-box confirm-modal-box">
       <div class="modal-header">
@@ -178,6 +182,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=7"></script>
+  <script type="module" src="./js/app.js?v=8"></script>
 </body>
 </html>
