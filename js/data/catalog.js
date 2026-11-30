@@ -187,33 +187,11 @@ export const SEED_AGENCIES = RAW_AGENCIES.map((r) => ({
   }
 }));
 
-// بدون منشورات افتراضية للمكاتب، ومكاتب السياحة والخدمات فارغة مبدئياً
+// بدون منشورات افتراضية للمكاتب ولا وظائف تجريبية باسم آفاق
 export const SEED_AGENCY_POSTS = [];
 export const SEED_TOURISM_OFFICES = [];
 export const SEED_SERVICE_OFFICES = [];
-
-export const SEED_AFAQ_JOBS = [
-  {
-    id: "afaq-job-01", isSeed: true, category: "afaq", posterId: "afaq-admin",
-    posterName: { ar: "منصة آفاق | Afaq", en: "Afaq Platform" },
-    posterVerified: true, specialty: "specConstruction",
-    title: { ar: "مطلوب مشرفين تنفيذ ومراقبين تشطيبات (عبر آفاق)", en: "Site & Finishing Supervisors Needed (via Afaq)" },
-    country: { ar: "مصر - القاهرة الجديدة", en: "Egypt - New Cairo" },
-    salary: { ar: "18,000 - 24,000 ج.م", en: "18,000 - 24,000 EGP" },
-    requirements: { ar: "خبرة لا تقل عن 5 سنوات في تنفيذ الفيلات والتشطيبات، الترشح والمقابلة عبر إدارة منصة آفاق.", en: "Min 5 years experience in villas & finishing execution. Shortlisting via Afaq management." },
-    createdAtMs: 1732806000000
-  },
-  {
-    id: "afaq-job-02", isSeed: true, category: "afaq", posterId: "afaq-admin",
-    posterName: { ar: "منصة آفاق | Afaq", en: "Afaq Platform" },
-    posterVerified: true, specialty: "specSafety",
-    title: { ar: "مطلوب أخصائيين سلامة وصحة مهنية HSE (عبر آفاق)", en: "HSE Safety Officers Needed (via Afaq)" },
-    country: { ar: "السعودية - الرياض ونيوم", en: "Saudi Arabia - Riyadh & NEOM" },
-    salary: { ar: "5,500 ريال + سكن وتأمين", en: "5,500 SAR + Housing & Insurance" },
-    requirements: { ar: "شهادة أوشا معتمدة وخبرة بالمواقع الإنشائية، التقديم عبر بورتفوليوك على آفاق.", en: "Certified OSHA and construction site experience. Apply with your Afaq portfolio." },
-    createdAtMs: 1732805500000
-  }
-];
+export const SEED_AFAQ_JOBS = [];
 
 export const SEED_SEEKERS = [
   {
