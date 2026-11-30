@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=8";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=9";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -19,9 +19,16 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=8";
-import en from "./i18n/en.js?v=8";
-import { initStep3, refreshStep3Language } from "./modules/step3.js?v=8";
+import ar from "./i18n/ar.js?v=9";
+import en from "./i18n/en.js?v=9";
+import { initStep3, refreshStep3Language } from "./modules/step3.js?v=9";
+
+// إلغاء أي Service Worker قديم ماسك كاش على الموبايل
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.getRegistrations().then((regs) => {
+    regs.forEach((r) => r.unregister());
+  }).catch(() => {});
+}
 
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
 const PAGE_OWNER_ROLES = ["agency", "tourism", "service", "company", "center"];
@@ -58,7 +65,6 @@ function showToast(msg) {
   showToast._timer = setTimeout(() => el.classList.add("hidden"), 3000);
 }
 
-// ===== 1. نافذة التأكيد المنسّقة (بدلاً من رسائل المتصفح السوداء) =====
 function showConfirm({ title = "", bodyHtml = "", okText = "", cancelText = "" } = {}) {
   return new Promise((resolve) => {
     const modal = document.getElementById("confirmModal");
@@ -88,7 +94,6 @@ function showConfirm({ title = "", bodyHtml = "", okText = "", cancelText = "" }
   });
 }
 
-// ===== 2. محرك الترجمة التلقائية للمحتوى (AR ↔ EN) =====
 function isArabicText(text) {
   return /[\u0600-\u06FF]/.test(text || "");
 }
@@ -127,7 +132,6 @@ export function getLocalizedText(field, lang = state.lang) {
   return field[lang] || field.ar || field.en || "";
 }
 
-// ===== 3. الأدوار والاشتراك الشهري (15 يوم مجاناً / 100 ج.م شهرياً للمكاتب) =====
 function isSuperAdminUser(user = state.user) {
   return Boolean(user?.email && user.email.toLowerCase() === SUPER_ADMIN_EMAIL);
 }
@@ -152,33 +156,17 @@ function getSubscriptionInfo(userData = state.userData) {
   const trialEnd = Number(userData.subTrialEndsAtMs || 0);
 
   if (paidEnd > now) {
-    return {
-      needed: true,
-      active: true,
-      status: "active",
-      endsAtMs: paidEnd,
-      daysLeft: Math.ceil((paidEnd - now) / (1000 * 60 * 60 * 24))
-    };
+    return { needed: true, active: true, status: "active", endsAtMs: paidEnd, daysLeft: Math.ceil((paidEnd - now) / (1000 * 60 * 60 * 24)) };
   }
   if (trialEnd > now) {
-    return {
-      needed: true,
-      active: true,
-      status: "trial",
-      endsAtMs: trialEnd,
-      daysLeft: Math.ceil((trialEnd - now) / (1000 * 60 * 60 * 24))
-    };
+    return { needed: true, active: true, status: "trial", endsAtMs: trialEnd, daysLeft: Math.ceil((trialEnd - now) / (1000 * 60 * 60 * 24)) };
   }
   return { needed: true, active: false, status: "expired", endsAtMs: Math.max(paidEnd, trialEnd), daysLeft: 0 };
 }
 
-// ===== 4. نظام الإشعارات الشامل =====
 function getLocalReadBroadcasts() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem("afaq_read_all_notifs") || "[]"));
-  } catch (_) {
-    return new Set();
-  }
+  try { return new Set(JSON.parse(localStorage.getItem("afaq_read_all_notifs") || "[]")); }
+  catch (_) { return new Set(); }
 }
 
 function markBroadcastReadLocally(id) {
@@ -191,8 +179,7 @@ async function sendNotification({ userId, type = "general", titleAr = "", titleE
   if (!userId) return;
   try {
     await addDoc(collection(db, "notifications"), {
-      userId,
-      type,
+      userId, type,
       titleAr: titleAr || titleEn,
       titleEn: titleEn || titleAr,
       bodyAr: bodyAr || bodyEn,
@@ -216,26 +203,19 @@ function stopNotificationsListener() {
 function startNotificationsListener(user) {
   stopNotificationsListener();
   const notifBtn = document.getElementById("btnNotifications");
-  if (!user) {
-    notifBtn?.classList.add("hidden");
-    return;
-  }
+  if (!user) { notifBtn?.classList.add("hidden"); return; }
   notifBtn?.classList.remove("hidden");
 
   const targets = isSuperAdminUser(user) ? [user.uid, "ALL", "ADMIN"] : [user.uid, "ALL"];
   const q = query(collection(db, "notifications"), where("userId", "in", targets));
 
-  state.notifUnsub = onSnapshot(
-    q,
-    (snap) => {
-      state.notifications = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
-        .slice(0, 50);
-      updateNotificationsUI();
-    },
-    () => {}
-  );
+  state.notifUnsub = onSnapshot(q, (snap) => {
+    state.notifications = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .slice(0, 50);
+    updateNotificationsUI();
+  }, () => {});
 }
 
 function isNotifUnread(n) {
@@ -252,28 +232,19 @@ function updateNotificationsUI() {
     badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
     badge.classList.toggle("hidden", unreadCount === 0);
   }
-
   if (!listEl) return;
   if (!state.notifications.length) {
     listEl.innerHTML = `<p class="muted-sm" style="text-align:center;padding:18px 0">${t("noNotifications")}</p>`;
     return;
   }
 
-  listEl.innerHTML = state.notifications
-    .map((n) => {
-      const title = escapeHtml(state.lang === "ar" ? (n.titleAr || n.titleEn) : (n.titleEn || n.titleAr));
-      const body = escapeHtml(state.lang === "ar" ? (n.bodyAr || n.bodyEn) : (n.bodyEn || n.bodyAr));
-      const unread = isNotifUnread(n);
-      const dateStr = n.createdAtMs ? new Date(n.createdAtMs).toLocaleString(state.lang === "ar" ? "ar-EG" : "en-US") : "";
-      return `
-        <div class="notif-item ${unread ? "unread" : ""}">
-          <div class="notif-title">${title}</div>
-          <div class="notif-body">${body}</div>
-          ${dateStr ? `<div class="notif-time">${escapeHtml(dateStr)}</div>` : ""}
-        </div>
-      `;
-    })
-    .join("");
+  listEl.innerHTML = state.notifications.map((n) => {
+    const title = escapeHtml(state.lang === "ar" ? (n.titleAr || n.titleEn) : (n.titleEn || n.titleAr));
+    const body = escapeHtml(state.lang === "ar" ? (n.bodyAr || n.bodyEn) : (n.bodyEn || n.bodyAr));
+    const unread = isNotifUnread(n);
+    const dateStr = n.createdAtMs ? new Date(n.createdAtMs).toLocaleString(state.lang === "ar" ? "ar-EG" : "en-US") : "";
+    return `<div class="notif-item ${unread ? "unread" : ""}"><div class="notif-title">${title}</div><div class="notif-body">${body}</div>${dateStr ? `<div class="notif-time">${escapeHtml(dateStr)}</div>` : ""}</div>`;
+  }).join("");
 }
 
 document.getElementById("btnNotifications")?.addEventListener("click", () => {
@@ -282,34 +253,21 @@ document.getElementById("btnNotifications")?.addEventListener("click", () => {
 });
 
 document.getElementById("btnMarkAllRead")?.addEventListener("click", async () => {
-  const unread = state.notifications.filter(isNotifUnread);
-  for (const n of unread) {
-    if (n.userId === "ALL") {
-      markBroadcastReadLocally(n.id);
-    } else {
-      try {
-        await updateDoc(doc(db, "notifications", n.id), { read: true });
-      } catch (_) {}
-    }
+  for (const n of state.notifications.filter(isNotifUnread)) {
+    if (n.userId === "ALL") markBroadcastReadLocally(n.id);
+    else { try { await updateDoc(doc(db, "notifications", n.id), { read: true }); } catch (_) {} }
   }
   updateNotificationsUI();
 });
 
-// ===== 5. التنقل بين التبويبات وتحديث الواجهة =====
 function openTab(tabName) {
   const navTarget = tabName === "agencies" ? "home" : tabName;
-  document.querySelectorAll(".nav-item").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === navTarget);
-  });
-  document.querySelectorAll(".tab-view").forEach((v) => {
-    v.classList.toggle("active", v.id === `tab-${tabName}`);
-  });
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === navTarget));
+  document.querySelectorAll(".tab-view").forEach((v) => v.classList.toggle("active", v.id === `tab-${tabName}`));
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => openTab(btn.dataset.tab));
-});
+document.querySelectorAll(".nav-item").forEach((btn) => btn.addEventListener("click", () => openTab(btn.dataset.tab)));
 
 function refreshAccountUI() {
   checkCommercialRegisterExpiry(state.user, state.userData);
@@ -317,43 +275,25 @@ function refreshAccountUI() {
 }
 
 window.AfaqCore = {
-  state,
-  t,
-  showToast,
-  showConfirm,
-  escapeHtml,
-  translateText,
-  createBilingualText,
-  getLocalizedText,
-  refreshAccountUI,
-  sendNotification,
-  isOfficeRole,
-  isPageOwnerRole,
-  getSubscriptionInfo,
-  openTab
+  state, t, showToast, showConfirm, escapeHtml,
+  translateText, createBilingualText, getLocalizedText,
+  refreshAccountUI, sendNotification, isOfficeRole, isPageOwnerRole, getSubscriptionInfo, openTab
 };
 
-// ===== 6. نظام اللغة (AR / EN) =====
 function applyLanguage() {
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
   const langBtn = document.getElementById("btnLang");
   if (langBtn) langBtn.textContent = state.lang === "ar" ? "EN" : "عربي";
 
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.dataset.i18n);
-  });
-  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
-  });
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
 
   updateAuthModalLabels();
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
   updateNotificationsUI();
-  try {
-    refreshStep3Language();
-  } catch (_) {}
+  try { refreshStep3Language(); } catch (_) {}
 }
 
 document.getElementById("btnLang")?.addEventListener("click", () => {
@@ -362,18 +302,12 @@ document.getElementById("btnLang")?.addEventListener("click", () => {
   applyLanguage();
 });
 
-// ===== 7. متابعة انتهاء السجل التجاري والاشتراك =====
 async function checkCommercialRegisterExpiry(user, userData) {
   const banner = document.getElementById("expiryBanner");
   if (!banner) return;
   state.isAccountSuspended = false;
 
-  if (!user || !userData) {
-    banner.className = "expiry-banner hidden";
-    banner.textContent = "";
-    return;
-  }
-
+  if (!user || !userData) { banner.className = "expiry-banner hidden"; banner.textContent = ""; return; }
   if (userData.status === "suspended") {
     state.isAccountSuspended = true;
     banner.className = "expiry-banner danger";
@@ -389,7 +323,6 @@ async function checkCommercialRegisterExpiry(user, userData) {
     if (!Number.isNaN(expiryDate.getTime())) {
       const diffMs = expiryDate.setHours(23, 59, 59, 999) - Date.now();
       const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
       if (daysLeft < 0) {
         state.isAccountSuspended = true;
         banner.className = "expiry-banner danger";
@@ -403,12 +336,9 @@ async function checkCommercialRegisterExpiry(user, userData) {
         if (!localStorage.getItem(todayKey)) {
           localStorage.setItem(todayKey, "1");
           sendNotification({
-            userId: user.uid,
-            type: "cr_expiry_warning",
-            titleAr: "تنبيه تجديد السجل التجاري",
-            titleEn: "Commercial Register Renewal Notice",
-            bodyAr: ar.crExpiryWarn.replace("{days}", daysLeft),
-            bodyEn: en.crExpiryWarn.replace("{days}", daysLeft)
+            userId: user.uid, type: "cr_expiry_warning",
+            titleAr: "تنبيه تجديد السجل التجاري", titleEn: "Commercial Register Renewal Notice",
+            bodyAr: ar.crExpiryWarn.replace("{days}", daysLeft), bodyEn: en.crExpiryWarn.replace("{days}", daysLeft)
           });
         }
         return;
@@ -422,12 +352,10 @@ async function checkCommercialRegisterExpiry(user, userData) {
     banner.textContent = t("subStatusExpired");
     return;
   }
-
   banner.className = "expiry-banner hidden";
   banner.textContent = "";
 }
 
-// ===== 8. التحقق من الشهادات (QR / كود) =====
 document.getElementById("btnVerifyCert")?.addEventListener("click", () => {
   document.getElementById("certModal")?.classList.remove("hidden");
 });
@@ -436,28 +364,19 @@ document.getElementById("btnCheckCert")?.addEventListener("click", async () => {
   const code = document.getElementById("certCodeInput").value.trim().toUpperCase();
   const resultEl = document.getElementById("certResult");
   if (!code) return;
-
   resultEl.classList.remove("hidden");
   resultEl.textContent = "...";
-
   try {
     const snap = await getDoc(doc(db, "certificates", code));
     if (snap.exists()) {
       const c = snap.data();
-      resultEl.innerHTML = `
-        <strong style="color:var(--success)">${t("certValid")}</strong><br/>
-        <b>${escapeHtml(c.studentNameEn || c.studentName || "")}</b><br/>
-        ${escapeHtml(c.courseTitleEn || c.courseTitle || "")} — ${escapeHtml(c.issueDate || "")}
-      `;
+      resultEl.innerHTML = `<strong style="color:var(--success)">${t("certValid")}</strong><br/><b>${escapeHtml(c.studentNameEn || c.studentName || "")}</b><br/>${escapeHtml(c.courseTitleEn || c.courseTitle || "")} — ${escapeHtml(c.issueDate || "")}`;
     } else {
       resultEl.innerHTML = `<strong style="color:var(--danger)">${t("certNotFound")}</strong>`;
     }
-  } catch (err) {
-    resultEl.textContent = err.message;
-  }
+  } catch (err) { resultEl.textContent = err.message; }
 });
 
-// ===== 9. نظام الدخول وإنشاء الحساب =====
 const authModal = document.getElementById("authModal");
 
 function updateAuthModalLabels() {
@@ -479,9 +398,7 @@ document.getElementById("btnAuthHeader")?.addEventListener("click", () => {
 });
 
 document.querySelectorAll(".close-modal[data-close]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.getElementById(btn.dataset.close)?.classList.add("hidden");
-  });
+  btn.addEventListener("click", () => document.getElementById(btn.dataset.close)?.classList.add("hidden"));
 });
 
 document.getElementById("toggleAuthMode")?.addEventListener("click", (e) => {
@@ -493,13 +410,8 @@ document.getElementById("toggleAuthMode")?.addEventListener("click", (e) => {
 document.getElementById("btnGoogleLogin")?.addEventListener("click", async () => {
   const errEl = document.getElementById("authError");
   errEl.classList.add("hidden");
-  try {
-    await signInWithPopup(auth, googleProvider);
-    authModal.classList.add("hidden");
-  } catch (err) {
-    errEl.textContent = err.message;
-    errEl.classList.remove("hidden");
-  }
+  try { await signInWithPopup(auth, googleProvider); authModal.classList.add("hidden"); }
+  catch (err) { errEl.textContent = err.message; errEl.classList.remove("hidden"); }
 });
 
 document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) => {
@@ -510,7 +422,6 @@ document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) =
   const chosenRole = document.getElementById("authRole").value;
   const errEl = document.getElementById("authError");
   errEl.classList.add("hidden");
-
   try {
     if (state.isRegisterMode) {
       state.pendingName = name;
@@ -521,13 +432,9 @@ document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) =
       await signInWithEmailAndPassword(auth, email, pass);
     }
     authModal.classList.add("hidden");
-  } catch (err) {
-    errEl.textContent = err.message;
-    errEl.classList.remove("hidden");
-  }
+  } catch (err) { errEl.textContent = err.message; errEl.classList.remove("hidden"); }
 });
 
-// ===== 10. إنشاء وجلب ملف المستخدم وعرض كارت الحساب =====
 async function ensureUserDoc(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
@@ -536,12 +443,8 @@ async function ensureUserDoc(user) {
       name: state.pendingName || user.displayName || user.email.split("@")[0],
       email: user.email.toLowerCase(),
       role: state.pendingRole || "seeker",
-      balanceEGP: 0,
-      isModerator: false,
-      verified: false,
-      afaqCertificates: [],
-      createdAt: serverTimestamp(),
-      createdAtMs: Date.now()
+      balanceEGP: 0, isModerator: false, verified: false, afaqCertificates: [],
+      createdAt: serverTimestamp(), createdAtMs: Date.now()
     };
     await setDoc(ref, newUser);
     state.pendingName = "";
@@ -555,12 +458,8 @@ function getRoleLabel(user, userData) {
   if (isSuperAdminUser(user)) return t("roleAdmin");
   const isAr = state.lang === "ar";
   const roles = {
-    seeker: t("roleSeeker"),
-    company: t("roleCompany"),
-    agency: t("roleAgency"),
-    tourism: t("roleTourism"),
-    service: t("roleService"),
-    trainer: t("roleTrainer"),
+    seeker: t("roleSeeker"), company: t("roleCompany"), agency: t("roleAgency"),
+    tourism: t("roleTourism"), service: t("roleService"), trainer: t("roleTrainer"),
     center: isAr ? "مركز تدريب / كورسات / أكاديمية" : "Training Center / Academy"
   };
   return roles[userData?.role] || t("roleSeeker");
@@ -569,17 +468,9 @@ function getRoleLabel(user, userData) {
 function renderAccountView() {
   const box = document.getElementById("accountContainer");
   if (!box) return;
-
   if (!state.user || !state.userData) {
-    box.innerHTML = `
-      <div class="empty-state">
-        <p style="margin-bottom:14px">${t("loginPrompt")}</p>
-        <button id="btnOpenAuthFromAccount" class="btn-primary">${t("login")}</button>
-      </div>
-    `;
-    document.getElementById("btnOpenAuthFromAccount")?.addEventListener("click", () => {
-      authModal?.classList.remove("hidden");
-    });
+    box.innerHTML = `<div class="empty-state"><p style="margin-bottom:14px">${t("loginPrompt")}</p><button id="btnOpenAuthFromAccount" class="btn-primary">${t("login")}</button></div>`;
+    document.getElementById("btnOpenAuthFromAccount")?.addEventListener("click", () => authModal?.classList.remove("hidden"));
     return;
   }
 
@@ -591,9 +482,7 @@ function renderAccountView() {
 
   const statusTag = state.isAccountSuspended
     ? `<span style="color:var(--danger);font-weight:700">${t("accountSuspended")}</span>`
-    : isVerified
-      ? `<span class="verified-pill">✓ ${t("accountVerified")}</span>`
-      : `<span class="muted-xs">${t("accountUnverified")}</span>`;
+    : isVerified ? `<span class="verified-pill">✓ ${t("accountVerified")}</span>` : `<span class="muted-xs">${t("accountUnverified")}</span>`;
 
   let subBadge = "";
   if (sub.needed) {
@@ -604,39 +493,21 @@ function renderAccountView() {
   }
 
   box.innerHTML = `
-    <div class="agency-name-row" style="margin-bottom:6px">
-      <h2 style="color:var(--navy)">${escapeHtml(state.userData.name)}</h2>
-      ${blueCheck}
-    </div>
+    <div class="agency-name-row" style="margin-bottom:6px"><h2 style="color:var(--navy)">${escapeHtml(state.userData.name)}</h2>${blueCheck}</div>
     <p class="muted-sm">${escapeHtml(state.user.email)} • <b>${roleLabel}</b></p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-      ${statusTag}
-      ${subBadge}
-    </div>
-    <div class="wallet-box">
-      <span>${t("walletBalance")}</span>
-      <span class="wallet-amount">${state.userData.balanceEGP || 0} ${t("egp")}</span>
-    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${statusTag}${subBadge}</div>
+    <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData.balanceEGP || 0} ${t("egp")}</span></div>
     <button id="btnLogout" class="btn-danger">${t("logout")}</button>
   `;
-
-  document.getElementById("btnLogout")?.addEventListener("click", async () => {
-    await signOut(auth);
-    showToast(t("logout"));
-  });
+  document.getElementById("btnLogout")?.addEventListener("click", async () => { await signOut(auth); showToast(t("logout")); });
 }
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
   const headerBtn = document.getElementById("btnAuthHeader");
-
   if (user) {
-    try {
-      state.userData = await ensureUserDoc(user);
-    } catch (err) {
-      console.error("ensureUserDoc error:", err);
-      state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0 };
-    }
+    try { state.userData = await ensureUserDoc(user); }
+    catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0 }; }
     if (headerBtn) headerBtn.textContent = (state.userData.name || "U").slice(0, 10);
     await checkCommercialRegisterExpiry(user, state.userData);
     startNotificationsListener(user);
@@ -647,14 +518,8 @@ onAuthStateChanged(auth, async (user) => {
     checkCommercialRegisterExpiry(null, null);
     stopNotificationsListener();
   }
-
   renderAccountView();
-  try {
-    initStep3();
-  } catch (err) {
-    console.error("initStep3 error:", err);
-  }
+  try { initStep3(); } catch (err) { console.error("initStep3 error:", err); }
 });
 
-// تشغيل التطبيق
 applyLanguage();
