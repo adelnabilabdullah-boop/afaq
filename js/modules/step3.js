@@ -1,4 +1,4 @@
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=7";
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=9";
 import {
   doc,
   getDoc,
