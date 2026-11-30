@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=7";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=8";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -19,11 +19,12 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=7";
-import en from "./i18n/en.js?v=7";
-import { initStep3, refreshStep3Language } from "./modules/step3.js?v=7";
+import ar from "./i18n/ar.js?v=8";
+import en from "./i18n/en.js?v=8";
+import { initStep3, refreshStep3Language } from "./modules/step3.js?v=8";
 
-const OFFICE_ROLES = ["agency", "tourism", "service"];
+const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
+const PAGE_OWNER_ROLES = ["agency", "tourism", "service", "company", "center"];
 
 const state = {
   lang: localStorage.getItem("afaq_lang") || "ar",
@@ -126,13 +127,17 @@ export function getLocalizedText(field, lang = state.lang) {
   return field[lang] || field.ar || field.en || "";
 }
 
-// ===== 3. دوال الأدوار والاشتراك الشهري (15 يوم مجاناً / 100 ج.م شهرياً) =====
+// ===== 3. الأدوار والاشتراك الشهري (15 يوم مجاناً / 100 ج.م شهرياً للمكاتب) =====
 function isSuperAdminUser(user = state.user) {
   return Boolean(user?.email && user.email.toLowerCase() === SUPER_ADMIN_EMAIL);
 }
 
 function isOfficeRole(role) {
-  return OFFICE_ROLES.includes(role);
+  return SUBSCRIPTION_ROLES.includes(role);
+}
+
+function isPageOwnerRole(role) {
+  return PAGE_OWNER_ROLES.includes(role);
 }
 
 function getSubscriptionInfo(userData = state.userData) {
@@ -234,9 +239,7 @@ function startNotificationsListener(user) {
 }
 
 function isNotifUnread(n) {
-  if (n.userId === "ALL") {
-    return !getLocalReadBroadcasts().has(n.id);
-  }
+  if (n.userId === "ALL") return !getLocalReadBroadcasts().has(n.id);
   return !n.read;
 }
 
@@ -294,8 +297,9 @@ document.getElementById("btnMarkAllRead")?.addEventListener("click", async () =>
 
 // ===== 5. التنقل بين التبويبات وتحديث الواجهة =====
 function openTab(tabName) {
+  const navTarget = tabName === "agencies" ? "home" : tabName;
   document.querySelectorAll(".nav-item").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === tabName);
+    b.classList.toggle("active", b.dataset.tab === navTarget);
   });
   document.querySelectorAll(".tab-view").forEach((v) => {
     v.classList.toggle("active", v.id === `tab-${tabName}`);
@@ -324,6 +328,7 @@ window.AfaqCore = {
   refreshAccountUI,
   sendNotification,
   isOfficeRole,
+  isPageOwnerRole,
   getSubscriptionInfo,
   openTab
 };
@@ -452,7 +457,7 @@ document.getElementById("btnCheckCert")?.addEventListener("click", async () => {
   }
 });
 
-// ===== 9. نظام الدخول وإنشاء الحساب (6 أنواع حسابات) =====
+// ===== 9. نظام الدخول وإنشاء الحساب =====
 const authModal = document.getElementById("authModal");
 
 function updateAuthModalLabels() {
@@ -469,11 +474,8 @@ function updateAuthModalLabels() {
 }
 
 document.getElementById("btnAuthHeader")?.addEventListener("click", () => {
-  if (state.user) {
-    openTab("account");
-  } else {
-    authModal?.classList.remove("hidden");
-  }
+  if (state.user) openTab("account");
+  else authModal?.classList.remove("hidden");
 });
 
 document.querySelectorAll(".close-modal[data-close]").forEach((btn) => {
@@ -551,13 +553,15 @@ async function ensureUserDoc(user) {
 
 function getRoleLabel(user, userData) {
   if (isSuperAdminUser(user)) return t("roleAdmin");
+  const isAr = state.lang === "ar";
   const roles = {
     seeker: t("roleSeeker"),
     company: t("roleCompany"),
     agency: t("roleAgency"),
     tourism: t("roleTourism"),
     service: t("roleService"),
-    trainer: t("roleTrainer")
+    trainer: t("roleTrainer"),
+    center: isAr ? "مركز تدريب / كورسات / أكاديمية" : "Training Center / Academy"
   };
   return roles[userData?.role] || t("roleSeeker");
 }
