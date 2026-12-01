@@ -1,9 +1,10 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=12";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=13";
 import {
   onAuthStateChanged,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   updateProfile,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -19,8 +20,8 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=12";
-import en from "./i18n/en.js?v=12";
+import ar from "./i18n/ar.js?v=13";
+import en from "./i18n/en.js?v=13";
 
 // إلغاء أي Service Worker قديم ماسك كاش على الموبايل
 if ("serviceWorker" in navigator) {
@@ -29,8 +30,10 @@ if ("serviceWorker" in navigator) {
   }).catch(() => {});
 }
 
+// المكاتب الخاضعة للاشتراك الشهري (إلحاق عمالة 100، سياحة 100، خدمات 50)
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
-const PAGE_OWNER_ROLES = ["agency", "tourism", "service", "company", "center"];
+// كل الجهات التي تمتلك بورتفوليو وصفحة في الدليل
+const PAGE_OWNER_ROLES = ["agency", "tourism", "service", "company", "center", "trainer"];
 
 const state = {
   lang: localStorage.getItem("afaq_lang") || "ar",
@@ -63,7 +66,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3000);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3500);
 }
 
 function showConfirm({ title = "", bodyHtml = "", okText = "", cancelText = "" } = {}) {
@@ -208,24 +211,24 @@ function inferNotificationRoute(n) {
   const isAdmTarget = n?.userId === "ADMIN";
 
   if (isAdmTarget) {
+    if (type === "new_report") return { tab: "account", subTab: "admin", adminTab: "reports" };
     if (type === "office_verify_request") return { tab: "account", subTab: "admin", adminTab: "verify" };
-    if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured"].includes(type)) {
+    if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured", "course_booked", "booking_cancelled_user"].includes(type)) {
       return { tab: "account", subTab: "admin", adminTab: "wallet" };
     }
     if (type === "trainer_course_pending") return { tab: "account", subTab: "admin", adminTab: "courses" };
     if (type === "manpower_request") return { tab: "account", subTab: "admin", adminTab: "manpower" };
     if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
-    if (["course_booked", "booking_cancelled_user"].includes(type)) return { tab: "account", subTab: "admin", adminTab: "wallet" };
     return { tab: "account", subTab: "admin", adminTab: "verify" };
   }
 
   if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
   if (type === "new_chat_message") return { tab: "chat" };
-  if (["topup_approved", "withdrawal_approved", "wallet_rejected"].includes(type)) {
+  if (["topup_approved", "withdrawal_approved", "wallet_rejected", "deposit_refunded"].includes(type)) {
     return { tab: "account", subTab: "wallet" };
   }
   if (type === "cert_issued") return { tab: "account", subTab: "portfolio" };
-  if (["cr_expiry_warning", "office_rejected"].includes(type)) {
+  if (["cr_expiry_warning", "sub_expiry_warning", "office_rejected"].includes(type)) {
     return { tab: "account", subTab: "verify" };
   }
   if ([
@@ -234,7 +237,8 @@ function inferNotificationRoute(n) {
     "course_cancelled_admin",
     "trainer_course_approved",
     "trainer_course_rejected",
-    "office_verified"
+    "office_verified",
+    "report_resolved"
   ].includes(type)) {
     return { tab: "requests" };
   }
@@ -407,10 +411,12 @@ document.getElementById("btnLang")?.addEventListener("click", () => {
   applyLanguage();
 });
 
+// فحص تلقائي لانتهاء الأوراق/التراخيص (قبلها بـ 7 أيام) وانتهاء الاشتراك الشهري (قبلها بـ 3 أيام)
 async function checkCommercialRegisterExpiry(user, userData) {
   const banner = document.getElementById("expiryBanner");
   if (!banner) return;
   state.isAccountSuspended = false;
+  const isAr = state.lang === "ar";
 
   if (!user || !userData) { banner.className = "expiry-banner hidden"; banner.textContent = ""; return; }
   if (userData.status === "suspended") {
@@ -420,30 +426,37 @@ async function checkCommercialRegisterExpiry(user, userData) {
     return;
   }
 
-  if (userData.commercialRegisterExpiry) {
-    const expiryDate = userData.commercialRegisterExpiry?.toDate
-      ? userData.commercialRegisterExpiry.toDate()
-      : new Date(userData.commercialRegisterExpiry);
-
+  // 1. فحص تاريخ انتهاء الأوراق والتصاريح
+  const expiryRaw = userData.docExpiryDate || userData.commercialRegisterExpiry;
+  if (expiryRaw) {
+    const expiryDate = expiryRaw?.toDate ? expiryRaw.toDate() : new Date(expiryRaw);
     if (!Number.isNaN(expiryDate.getTime())) {
       const diffMs = expiryDate.setHours(23, 59, 59, 999) - Date.now();
       const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
       if (daysLeft < 0) {
         state.isAccountSuspended = true;
         banner.className = "expiry-banner danger";
-        banner.textContent = t("crExpiredSuspended");
+        banner.textContent = isAr
+          ? "⛔ انتهت صلاحية مستنداتك/تصريحك الرسمي وتم إيقاف الحساب مؤقتاً. يرجى رفع الأوراق المجددة من (حسابي ← التوثيق)."
+          : "⛔ Your official documents/permit expired. Please upload renewed documents from Account > Verify.";
         return;
       }
       if (daysLeft <= 7) {
         banner.className = "expiry-banner warn";
-        banner.textContent = t("crExpiryWarn").replace("{days}", daysLeft);
-        const todayKey = `afaq_cr_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
+        banner.textContent = isAr
+          ? `⚠️ تنبيه: متبقي ${daysLeft} أيام على انتهاء صلاحية مستنداتك/تصريحك. يرجى رفع الأوراق المجددة قبل الإيقاف التلقائي.`
+          : `⚠️ Reminder: ${daysLeft} days left before your documents expire. Please upload renewed documents.`;
+        const todayKey = `afaq_doc_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
         if (!localStorage.getItem(todayKey)) {
           localStorage.setItem(todayKey, "1");
           sendNotification({
-            userId: user.uid, type: "cr_expiry_warning",
-            titleAr: "تنبيه تجديد السجل التجاري", titleEn: "Commercial Register Renewal Notice",
-            bodyAr: ar.crExpiryWarn.replace("{days}", daysLeft), bodyEn: en.crExpiryWarn.replace("{days}", daysLeft)
+            userId: user.uid,
+            type: "cr_expiry_warning",
+            titleAr: `تنبيه تجديد المستندات (متبقي ${daysLeft} أيام)`,
+            titleEn: `Document Renewal Notice (${daysLeft} days left)`,
+            bodyAr: "يرجى رفع الأوراق والتصاريح المجددة من شاشة التوثيق لاعتماد المدة الجديدة دون توقف حسابك.",
+            bodyEn: "Please upload your renewed documents in the Verify tab to extend validity.",
+            route: { tab: "account", subTab: "verify" }
           });
         }
         return;
@@ -451,12 +464,37 @@ async function checkCommercialRegisterExpiry(user, userData) {
     }
   }
 
+  // 2. فحص الاشتراك الشهري للمكاتب (تذكير أوتوماتيك قبل الانتهاء بـ 3 أيام)
   const sub = getSubscriptionInfo(userData);
-  if (sub.needed && sub.status === "expired") {
+  if (sub.needed && sub.active && sub.daysLeft > 0 && sub.daysLeft <= 3) {
     banner.className = "expiry-banner warn";
-    banner.textContent = t("subStatusExpired");
+    banner.textContent = isAr
+      ? `⏳ تنبيه: متبقي ${sub.daysLeft} أيام على انتهاء اشتراكك/الفترة المجانية. جدّد من المحفظة حتى لا ينزل مكتبك لآخر الصفحة كـ «غير مسجل من آفاق».`
+      : `⏳ Reminder: ${sub.daysLeft} days left in your subscription. Renew from Wallet to stay listed as verified.`;
+    const subKey = `afaq_sub_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
+    if (!localStorage.getItem(subKey)) {
+      localStorage.setItem(subKey, "1");
+      sendNotification({
+        userId: user.uid,
+        type: "sub_expiry_warning",
+        titleAr: `تنبيه تجديد الاشتراك (متبقي ${sub.daysLeft} أيام) ⏳`,
+        titleEn: `Subscription Renewal Notice (${sub.daysLeft} days left) ⏳`,
+        bodyAr: "اقترب موعد انتهاء اشتراك مكتبك على آفاق. اضغط هنا للتجديد حتى تظل في أعلى الدليل بعلامة التوثيق.",
+        bodyEn: "Your subscription is expiring soon. Tap here to renew and keep your top listing.",
+        route: { tab: "account", subTab: "verify" }
+      });
+    }
     return;
   }
+
+  if (sub.needed && sub.status === "expired") {
+    banner.className = "expiry-banner warn";
+    banner.textContent = isAr
+      ? "⚠️ انتهى اشتراكك: تم نقل صفحتك لآخر القائمة بوسم «غير مسجل من آفاق». جدّد الاشتراك من (حسابي ← التوثيق والاشتراك) للعودة فوراً."
+      : "⚠️ Subscription expired: your page is now listed at the bottom as unregistered. Renew in Account > Verify.";
+    return;
+  }
+
   banner.className = "expiry-banner hidden";
   banner.textContent = "";
 }
@@ -487,6 +525,9 @@ const authModal = document.getElementById("authModal");
 function updateAuthModalLabels() {
   document.getElementById("authName")?.classList.toggle("hidden", !state.isRegisterMode);
   document.getElementById("authRole")?.classList.toggle("hidden", !state.isRegisterMode);
+  document.getElementById("forgotPassRow")?.classList.toggle("hidden", state.isRegisterMode);
+  const forgotBtn = document.getElementById("btnForgotPassword");
+  if (forgotBtn) forgotBtn.textContent = state.lang === "ar" ? "نسيت كلمة المرور؟" : "Forgot password?";
   const titleEl = document.getElementById("authModalTitle");
   const submitEl = document.getElementById("btnEmailSubmit");
   const swText = document.getElementById("authSwitchText");
@@ -510,6 +551,37 @@ document.getElementById("toggleAuthMode")?.addEventListener("click", (e) => {
   e.preventDefault();
   state.isRegisterMode = !state.isRegisterMode;
   updateAuthModalLabels();
+});
+
+// استعادة كلمة المرور عبر البريد الإلكتروني (Forgot Password)
+document.getElementById("btnForgotPassword")?.addEventListener("click", async () => {
+  const email = (document.getElementById("authEmail")?.value || "").trim();
+  const errEl = document.getElementById("authError");
+  const isAr = state.lang === "ar";
+  errEl.classList.add("hidden");
+
+  if (!email) {
+    errEl.textContent = isAr
+      ? "اكتب بريدك الإلكتروني في الخانة أعلاه أولاً ثم اضغط «نسيت كلمة المرور؟»."
+      : "Enter your email address above first, then tap Forgot Password.";
+    errEl.classList.remove("hidden");
+    document.getElementById("authEmail")?.focus();
+    return;
+  }
+
+  try {
+    await sendPasswordResetEmail(auth, email);
+    showToast(
+      isAr
+        ? "تم إرسال رابط تغيير كلمة المرور إلى بريدك الإلكتروني (راجع البريد الوارد أو الرسائل غير المرغوب فيها Spam)."
+        : "Password reset link sent to your email (check Inbox or Spam)."
+    );
+  } catch (err) {
+    errEl.textContent = isAr
+      ? `تعذّر الإرسال: ${err.message} (إذا كنت مسجّلاً بحساب Google استخدم زر المتابعة بحساب Google).`
+      : err.message;
+    errEl.classList.remove("hidden");
+  }
 });
 
 document.getElementById("btnGoogleLogin")?.addEventListener("click", async () => {
@@ -565,7 +637,7 @@ function getRoleLabel(user, userData) {
   const roles = {
     seeker: t("roleSeeker"), company: t("roleCompany"), agency: t("roleAgency"),
     tourism: t("roleTourism"), service: t("roleService"), trainer: t("roleTrainer"),
-    center: isAr ? "مركز تدريب / كورسات / أكاديمية" : "Training Center / Academy"
+    center: isAr ? "مركز تدريب وتأهيل / أكاديمية" : "Training Center / Academy"
   };
   return roles[userData?.role] || t("roleSeeker");
 }
@@ -593,7 +665,7 @@ function renderAccountView() {
   if (sub.needed) {
     if (sub.status === "trial") subBadge = `<span class="status-badge status-pending">${t("subStatusTrial")} (${sub.daysLeft})</span>`;
     else if (sub.status === "active") subBadge = `<span class="status-badge status-approved">${t("subStatusActive")} (${sub.daysLeft})</span>`;
-    else if (sub.status === "expired") subBadge = `<span class="status-badge status-rejected">${t("subStatusExpired")}</span>`;
+    else if (sub.status === "expired") subBadge = `<span class="badge-unregistered">غير مسجل من آفاق (منتهي)</span>`;
     else subBadge = `<span class="status-badge status-pending">${t("subStatusPending")}</span>`;
   }
 
@@ -611,7 +683,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=12");
+      step3Mod = await import("./modules/step3.js?v=13");
     }
     step3Mod.initStep3();
   } catch (err) {
