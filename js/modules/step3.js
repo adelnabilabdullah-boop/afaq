@@ -1,4 +1,4 @@
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=14";
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
 import {
   doc,
   getDoc,
@@ -26,9 +26,23 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=14";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=14";
-import { renderAccountExtrasView } from "./account-admin.js?v=14";
+} from "../data/catalog.js?v=15";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=15";
+import { renderAccountExtrasView } from "./account-admin.js?v=15";
+import {
+  injectCourseModals,
+  ensureCourseGroupAndJoin,
+  getCourseGroupWriteState,
+  toggleCourseGroupLock,
+  openCourseBookingModalV2,
+  confirmPendingCourseBooking,
+  openTrainerAttendanceDashboard,
+  handleAdminApproveCourseCancel,
+  handleAdminApproveCoursePostpone,
+  openCertificateA4Modal,
+  openHardcopyCertModal,
+  payPendingHardcopyRequest
+} from "./courses-system.js?v=15";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -67,7 +81,8 @@ const s = {
     featuredPrice7d: 50,
     featuredPrice30d: 100,
     trainerDepositEGP: 100,
-    courseCommissionPct: 15
+    courseCommissionPct: 15,
+    hardcopyCertPriceEGP: 300
   },
   homePosts: [],
   agencyPages: [],
@@ -78,10 +93,13 @@ const s = {
   appliedJobIds: new Set(),
   myWalletRequests: [],
   myAgencyRequests: [],
+  myCertificates: [],
   adminVerifyReqs: [],
   adminWalletReqs: [],
   adminManpowerReqs: [],
   adminPendingCourses: [],
+  adminCourseChangeReqs: [],
+  adminHardcopyReqs: [],
   adminReports: [],
   myChats: [],
   chatsUnsub: null,
@@ -126,7 +144,6 @@ const isSuperAdmin = () => (core()?.state?.user?.email?.toLowerCase() || "") ===
 const isPageOwnerAccount = () => core()?.isPageOwnerRole(core()?.state?.userData?.role);
 const isTrainerOrCenter = () => ["trainer", "center"].includes(core()?.state?.userData?.role);
 
-// ===== دوال قراءة الأسعار والعمولات الديناميكية من إعدادات الإدارة =====
 function getTrialDays() {
   if (s.transferSettings.freeTrialEnabled === false) return 0;
   return Math.max(0, Number(s.transferSettings.freeTrialDays ?? 15));
@@ -150,6 +167,10 @@ function getTrainerDepositEGP() {
 
 function getCourseCommissionPct() {
   return Math.max(0, Number(s.transferSettings.courseCommissionPct ?? 15));
+}
+
+function getHardcopyCertPrice() {
+  return Math.max(0, Number(s.transferSettings.hardcopyCertPriceEGP ?? 300));
 }
 
 function formatCourseProviderLine(c) {
@@ -178,7 +199,6 @@ function formatCourseModeLine(c) {
   return isAr ? "🌐 أونلاين (عن بُعد)" : "🌐 Online";
 }
 
-// النشر المباشر متاح فقط لمكاتب إلحاق العمالة وشركات السياحة (وللإدارة)
 function canPostOfficeAd(targetType = "") {
   if (isSuperAdmin()) return true;
   if (!core()?.state?.userData || core()?.state?.isAccountSuspended) return false;
@@ -189,7 +209,6 @@ function canPostOfficeAd(targetType = "") {
   return Boolean(sub?.active);
 }
 
-// فحص هل الجهة مشتركة حالياً أم انتهى اشتراكها
 function isEntitySubscribed(office) {
   if (!office) return true;
   if (office.isSeed) return true;
@@ -217,7 +236,7 @@ function sortWithFeaturedFirst(list) {
   });
 }
 
-// ===== دوال التقييمات والترتيب التلقائي وقفل تقييم المدرب =====
+// ===== التقييمات وقفل تقييم المدرب لمن تم تأكيد حضوره =====
 function getOfficeReviews(officeId) {
   return s.reviews
     .filter((r) => r.officeId === officeId)
@@ -263,7 +282,7 @@ function getTopRatedEntities(limit = 10) {
   return (prioritized.length ? prioritized : sorted).slice(0, limit);
 }
 
-// تقييم المدرب مسموح فقط لمن حجز معه كورس مؤكد عبر آفاق
+// تقييم المدرب متاح فقط لمن تم تأكيد حضوره للكورس
 function canUserRateTrainer(office) {
   const user = core()?.state?.user;
   if (!user || !office) return false;
@@ -278,6 +297,7 @@ function canUserRateTrainer(office) {
     (w) =>
       w.requestType === "course_booking" &&
       w.status === "approved" &&
+      w.attendanceStatus === "attended" &&
       (w.trainerId === trainerUid || trainerCourseIds.has(w.courseId))
   );
 }
@@ -295,7 +315,7 @@ async function submitOfficeReview(office, rating, comment) {
     return;
   }
   if (office.officeType === "trainer" && !canUserRateTrainer(office)) {
-    showToast(isAr ? "تقييم المدرب متاح فقط لمن حجز وحضر معه كورساً عبر آفاق." : "Only verified course attendees can rate this trainer.");
+    showToast(isAr ? "تقييم المدرب يُفتح فقط بعد حضور الكورس وتأكيد حضورك." : "Only confirmed course attendees can rate this trainer.");
     return;
   }
 
@@ -347,7 +367,6 @@ async function deleteOfficeReview(reviewId) {
   }
 }
 
-// ===== رد مبلغ الجدية (100 ج.م) للمدرب أو مركز التدريب عند الرفض أو الإلغاء من طرف آفاق =====
 async function refundTrainerDepositIfPaid(course, reasonAr = "إلغاء الكورس من طرف آفاق") {
   const amt = Number(course?.depositPaidEGP || 0);
   if (!amt || course?.depositRefunded || !course?.trainerId) return;
@@ -448,7 +467,6 @@ function openImageLightbox(src) {
   }
 }
 
-// ===== تحديث معاينة فورم الكورس + شرط البانر واللوجو الديناميكي (أوفلاين / أونلاين) =====
 function updateTrainerCreditPreview() {
   const type = document.getElementById("inpTrType")?.value || "trainer";
   const mode = document.getElementById("inpTrDeliveryMode")?.value || "offline";
@@ -468,9 +486,7 @@ function updateTrainerCreditPreview() {
   const entityWord = isCenter ? "مركز التدريب" : "المدرب الحر";
 
   if (titleWrap) titleWrap.classList.toggle("hidden", isCenter);
-  if (lblProv) {
-    lblProv.textContent = isCenter ? "اسم الأكاديمية أو مركز التدريب" : "اسم المدرب الكامل";
-  }
+  if (lblProv) lblProv.textContent = isCenter ? "اسم الأكاديمية أو مركز التدريب" : "اسم المدرب الكامل";
   if (locWrap) locWrap.classList.toggle("hidden", !isOffline);
   if (locInp) locInp.required = isOffline;
 
@@ -517,12 +533,9 @@ function updateAdminCourseProviderFields() {
   if (titleWrap) titleWrap.classList.toggle("hidden", pType !== "trainer");
   if (provWrap) provWrap.classList.toggle("hidden", pType === "afaq");
   if (locWrap) locWrap.classList.toggle("hidden", mode !== "offline");
-  if (lblProv) {
-    lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر: بالتعاون مع...)" : "اسم المدرب";
-  }
+  if (lblProv) lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر: بالتعاون مع...)" : "اسم المدرب";
 }
 
-// ===== نافذة الإبلاغ عن مخالفة (Report System) =====
 function openReportModal({ targetType, targetId, targetTitle, targetOwnerId = "", targetCollection = "" }) {
   const { state, t, showToast } = core();
   if (!state.user) {
@@ -580,7 +593,6 @@ async function handleReportSubmit(e) {
   }
 }
 
-// ===== نافذة اختيار باقة التمييز (7 أيام / 30 يوم) =====
 function openFeaturePlanModal(colName, docId, titleText) {
   const { state, t, showToast } = core();
   if (!state.user) {
@@ -986,6 +998,7 @@ function injectElements() {
     </div>
   `;
   document.body.appendChild(modals);
+  injectCourseModals();
 
   document.querySelectorAll("[data-close-s3]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1064,14 +1077,15 @@ function buildCVHtml(portfolio, email = "", afaqCerts = [], lang = core().state.
       ${bio ? `<div class="cv-section"><div class="cv-section-title">${t("bioLabel")}</div><div class="cv-text">${bio}</div></div>` : ""}
       ${exps.length ? `<div class="cv-section"><div class="cv-section-title">${t("experiencesHeading")}</div>${exps.map((ex) => `<div class="cv-list-item">• <strong>${escapeHtml(ex.role)}</strong>${ex.company ? ` — ${escapeHtml(ex.company)}` : ""}${ex.period ? ` (${escapeHtml(ex.period)})` : ""}</div>`).join("")}</div>` : ""}
       ${skillsList.length ? `<div class="cv-section"><div class="cv-section-title">${t("skillsLabel")}</div><div class="cv-skills">${skillsList.map((sk) => `<span class="cv-skill-item">${escapeHtml(sk)}</span>`).join("")}</div></div>` : ""}
-      ${(certs.length || verifiedCerts.length) ? `<div class="cv-section"><div class="cv-section-title">${t("certsHeading")}</div>${verifiedCerts.map((vc) => `<div class="cv-list-item">• <strong>[Afaq Verified: ${escapeHtml(vc.code)}]</strong> ${escapeHtml(vc.courseTitle)} (${escapeHtml(vc.issueDate || "")})</div>`).join("")}${certs.map((c) => `<div class="cv-list-item">• ${escapeHtml(c.title)}${c.issuer ? ` — ${escapeHtml(c.issuer)}` : ""}${c.year ? ` (${escapeHtml(c.year)})` : ""}</div>`).join("")}</div>` : ""}
+      ${(certs.length || verifiedCerts.length) ? `<div class="cv-section"><div class="cv-section-title">${t("certsHeading")}</div>${verifiedCerts.map((vc) => `<div class="cv-list-item">• <strong>[Trained by Afaq • ${escapeHtml(vc.code)}]</strong> ${escapeHtml(vc.courseTitleEn || vc.courseTitle)} (${escapeHtml(vc.issueDate || "")})</div>`).join("")}${certs.map((c) => `<div class="cv-list-item">• ${escapeHtml(c.title)}${c.issuer ? ` — ${escapeHtml(c.issuer)}` : ""}${c.year ? ` (${escapeHtml(c.year)})` : ""}</div>`).join("")}</div>` : ""}
     </div>
   `;
 }
 
 function openSingleCVPreview(portfolio, email = "", afaqCerts = []) {
   const { t } = core();
-  const html = buildCVHtml(portfolio, email, afaqCerts);
+  const merged = mergeUserCertificates(afaqCerts);
+  const html = buildCVHtml(portfolio, email, merged);
   document.getElementById("cvModalTitle").textContent = t("cvTitle");
   document.getElementById("cvPreviewContent").innerHTML = html;
   const printBtn = document.getElementById("btnPrintSingleCV");
@@ -1081,6 +1095,17 @@ function openSingleCVPreview(portfolio, email = "", afaqCerts = []) {
     window.print();
   };
   document.getElementById("cvPreviewModal").classList.remove("hidden");
+}
+
+function mergeUserCertificates(extraList = []) {
+  const seen = new Set();
+  const out = [];
+  [...s.myCertificates, ...(Array.isArray(extraList) ? extraList : [])].forEach((c) => {
+    if (!c?.code || seen.has(c.code)) return;
+    seen.add(c.code);
+    out.push(c);
+  });
+  return out;
 }
 
 function getEffectiveCourses() {
@@ -1194,6 +1219,15 @@ async function deleteHomePost(id) {
   await loadAllData();
 }
 
+function getCoursesCtx() {
+  return {
+    core, s, isSuperAdmin,
+    formatCourseProviderLine, formatCourseModeLine,
+    getEffectiveCourses, openChatThread,
+    openAccountWithTab, loadAllData
+  };
+}
+
 function getHomeCtx() {
   return {
     core, s, isSuperAdmin, isTrainerOrCenter, canPostOfficeAd,
@@ -1203,7 +1237,8 @@ function getHomeCtx() {
     formatCourseModeLine, openReportModal, openImageLightbox,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab,
     openManpowerModal, openHomePostModal, openTrainerCourseModal,
-    openCourseBookingModal, openAdminEditCourseModal, handleAdminCancelCourse,
+    openCourseBookingModal: (course) => openCourseBookingModalV2(course, getCoursesCtx()),
+    openAdminEditCourseModal, handleAdminCancelCourse,
     deleteHomePost, startDirectChat, renderOfficePostsList, openPostJobModal
   };
 }
@@ -1213,9 +1248,12 @@ function getAccountAdminCtx() {
     core, s, isSuperAdmin, isPageOwnerAccount,
     compressImageFile, loadTesseract, extractMainNumber,
     openImageLightbox, openSingleCVPreview, formatDateShort,
-    getSubscriptionPrice, getTrialDays, getCourseCommissionPct,
+    getSubscriptionPrice, getTrialDays, getCourseCommissionPct, getHardcopyCertPrice,
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine,
     formatCourseModeLine, openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
+    getEffectiveCourses, mergeUserCertificates, getCoursesCtx,
+    openCertificateA4Modal, openHardcopyCertModal, openTrainerAttendanceDashboard,
+    handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone,
     loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   };
 }
@@ -1327,8 +1365,9 @@ async function handleAdminCancelCourse(course) {
         sendNotification({
           userId: b.userId, type: "course_cancelled_admin",
           titleAr: "إلغاء كورس ورد المبلغ كاملاً لمحفظتك", titleEn: "Course Cancelled — Full Refund Issued",
-          bodyAr: `تم إلغاء كورس (${titleAr}) من الإدارة، وتم رد المبلغ كاملاً (${amt} ج.م) لمحفظتك.`,
-          bodyEn: `Course (${titleEn}) was cancelled by admin. Full refund (${amt} EGP) returned to your wallet.`
+          bodyAr: `تم إلغاء كورس (${titleAr}) ونزل المبلغ كاملاً (${amt} ج.م) في محفظتك بالتطبيق. إذا رغبت في استرداده نقداً تواصل مع الإدارة للتحويل بالطريقة المتفق عليها.`,
+          bodyEn: `Course (${titleEn}) was cancelled. Full refund (${amt} EGP) returned to your wallet.`,
+          route: { tab: "account", subTab: "wallet" }
         });
       } else {
         await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", cancelledByAdmin: true });
@@ -1346,87 +1385,9 @@ async function handleAdminCancelCourse(course) {
   } catch (err) { showToast(err.message); }
 }
 
-function openCourseBookingModal(course) {
-  const { state, t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
-  const title = getLocalizedText(course.title);
-  const price = Number(course.priceEGP || 0);
-  const bal = Number(state.userData?.balanceEGP || 0);
-  const canPayNow = bal >= price;
-  const fee15 = Math.round(price * 0.15);
-  const provLine = formatCourseProviderLine(course);
-  const modeLine = formatCourseModeLine(course);
-
-  document.getElementById("courseBookingTitle").textContent = t("bookCourseModalTitle");
-  document.getElementById("courseBookingBody").innerHTML = `
-    <div style="background:#F8FAFC;border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">
-      <div style="font-size:16px;font-weight:800;color:var(--navy);margin-bottom:6px">${escapeHtml(title)}</div>
-      <div class="muted-xs">📅 ${t("courseStarts")} <b>${escapeHtml(course.startDate || "2027-01-15")}</b>${course.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(course.duration))}` : ""}</div>
-      <div class="muted-xs" style="margin-top:4px;font-weight:800;color:var(--navy)">👨‍🏫 ${escapeHtml(provLine)}</div>
-      <div class="muted-xs" style="margin-top:4px;font-weight:700;color:#1D4ED8">${escapeHtml(modeLine)}</div>
-      <div class="muted-xs" style="margin-top:5px">💰 ${t("afaqPriceLabel")} <b>${price} ${t("egp")}</b> • ${t("walletBalance")}: <b>${bal} ${t("egp")}</b></div>
-      <div class="note-box" style="margin-top:10px">
-        • يمكنك إلغاء الحجز حتى قبل موعد بدء الكورس بيوم كامل.<br/>
-        • الحجز غير المؤكد يُلغى بدون خصم، والحجز المؤكد والمدفوع يُخصم منه 15% (${fee15} ${t("egp")}) ويُعاد الباقي للمحفظة.<br/>
-        • إذا ألغت الإدارة الكورس يعود المبلغ كاملاً (100%) لمحفظتك فوراً.<br/>
-        • بعد تأكيد حضورك للكورس، يُفتح لك تقييم المدرب في قسم «تقييم المدربين».
-      </div>
-    </div>
-    <div class="actions-row" style="margin-top:0">
-      ${canPayNow ? `<button id="btnBookPayNow" class="btn-primary full-width">${t("bookPayWalletBtn")}</button>` : ""}
-      <button id="btnBookUnconfirmed" class="${canPayNow ? "btn-outline" : "btn-primary"} full-width">${t("bookPendingBtn")}</button>
-    </div>
-  `;
-  document.getElementById("courseBookingModal").classList.remove("hidden");
-
-  const doBooking = async (payNow) => {
-    try {
-      if (payNow) {
-        const newBal = bal - price;
-        await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
-        state.userData.balanceEGP = newBal;
-      }
-      await addDoc(collection(db, "wallet_requests"), {
-        requestType: "course_booking",
-        userId: state.user.uid,
-        userEmail: state.user.email,
-        userName: state.userData?.name || "",
-        courseId: course.id,
-        trainerId: course.trainerId || "",
-        courseTitle: title,
-        courseStartDate: course.startDate || "2027-01-15",
-        amountEGP: price,
-        paidFromWallet: payNow,
-        status: payNow ? "approved" : "pending",
-        createdAt: serverTimestamp(),
-        createdAtMs: Date.now()
-      });
-      sendNotification({
-        userId: state.user.uid, type: "course_booked",
-        titleAr: payNow ? "تم تأكيد حجز الكورس ✓" : "تم تسجيل طلب حجز كورس",
-        titleEn: payNow ? "Course Booking Confirmed ✓" : "Course Reservation Logged",
-        bodyAr: `${title} — يبدأ في ${course.startDate || "2027-01-15"}`,
-        bodyEn: `${title} — Starts ${course.startDate || "2027-01-15"}`
-      });
-      sendNotification({
-        userId: "ADMIN", type: "course_booked",
-        titleAr: "حجز كورس جديد", titleEn: "New Course Booking",
-        bodyAr: `${state.userData?.name || state.user.email} حجز كورس (${title}) — ${payNow ? "مدفوع" : "غير مؤكد"}`,
-        bodyEn: `${state.userData?.name || state.user.email} booked (${title}) — ${payNow ? "Paid" : "Pending"}`
-      });
-      document.getElementById("courseBookingModal").classList.add("hidden");
-      showToast(payNow ? t("bookedPaidSuccess") : t("bookedPendingSuccess"));
-      core().refreshAccountUI();
-      await loadAllData();
-    } catch (err) { showToast(err.message); }
-  };
-
-  document.getElementById("btnBookPayNow")?.addEventListener("click", () => doBooking(true));
-  document.getElementById("btnBookUnconfirmed")?.addEventListener("click", () => doBooking(false));
-}
-
 async function handleHomePostSubmit(e) {
   e.preventDefault();
-  const { t, createBilingualText, showToast, sendNotification } = core();
+  const { state, t, createBilingualText, showToast, sendNotification } = core();
   const btn = document.getElementById("btnSubmitHomePost");
   btn.disabled = true;
   btn.textContent = t("translatingSaving");
@@ -1461,20 +1422,34 @@ async function handleHomePostSubmit(e) {
       if (mp > 0) payload.marketPriceEGP = mp;
       payload.duration = durBi;
     }
+
+    let savedId = s.editingCourseId;
     if (s.editingCourseId) {
       await setDoc(doc(db, "home_posts", s.editingCourseId), payload, { merge: true });
       if (s.editingCourseMeta?.approveOnSave && s.editingCourseMeta?.trainerId) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
           titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) باسم منصة آفاق للتدريب.`,
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به — يمكنك إدارة الحضور من «طلباتي».`,
           bodyEn: `Course (${titleBi.en}) is now live under Afaq Training.`
         });
+      }
+      if (type === "course") {
+        await ensureCourseGroupAndJoin(
+          { id: savedId, ...payload, trainerId: s.editingCourseMeta?.trainerId || state.user.uid },
+          s.editingCourseMeta?.trainerId || state.user.uid,
+          payload.providerName,
+          true
+        );
       }
       s.editingCourseId = null;
       s.editingCourseMeta = null;
     } else {
-      await addDoc(collection(db, "home_posts"), payload);
+      const docRef = await addDoc(collection(db, "home_posts"), payload);
+      savedId = docRef.id;
+      if (type === "course") {
+        await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: state.user.uid }, state.user.uid, payload.providerName, true);
+      }
     }
     document.getElementById("inpHomeType").disabled = false;
     document.getElementById("homePostModal").classList.add("hidden");
@@ -1522,7 +1497,6 @@ async function handleTrainerCourseSubmit(e) {
     return;
   }
 
-  // خصم جدية الـ 100 ج.م على كلٍ من المدرب الحر ومراكز التدريب
   const depositNeeded = !isSuperAdmin() && ["trainer", "center"].includes(providerType) ? getTrainerDepositEGP() : 0;
   const bal = Number(state.userData?.balanceEGP || 0);
 
@@ -1676,11 +1650,8 @@ function renderOfficePostsList(container, posts, emptyMsg) {
   );
   container.querySelectorAll(".btn-rep-office-post").forEach((btn) =>
     btn.addEventListener("click", () => openReportModal({
-      targetType: "office_post",
-      targetId: btn.dataset.id,
-      targetTitle: btn.dataset.title,
-      targetOwnerId: btn.dataset.owner,
-      targetCollection: "agency_posts"
+      targetType: "office_post", targetId: btn.dataset.id, targetTitle: btn.dataset.title,
+      targetOwnerId: btn.dataset.owner, targetCollection: "agency_posts"
     }))
   );
   container.querySelectorAll(".btn-del-office-post").forEach((btn) =>
@@ -1879,11 +1850,8 @@ function renderJobsListContent(searchQ = "") {
     listEl.querySelectorAll(".btn-feat-job").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
     listEl.querySelectorAll(".btn-rep-job").forEach((btn) =>
       btn.addEventListener("click", () => openReportModal({
-        targetType: "afaq_job",
-        targetId: btn.dataset.id,
-        targetTitle: btn.dataset.title,
-        targetOwnerId: btn.dataset.owner,
-        targetCollection: "jobs"
+        targetType: "afaq_job", targetId: btn.dataset.id, targetTitle: btn.dataset.title,
+        targetOwnerId: btn.dataset.owner, targetCollection: "jobs"
       }))
     );
     listEl.querySelectorAll(".btn-del-job").forEach((btn) =>
@@ -1898,7 +1866,6 @@ function renderJobsListContent(searchQ = "") {
     return;
   }
 
-  // الباحثون عن عمل
   if (!filtered.length) {
     listEl.innerHTML = `${specHeaderHtml}<div class="card empty-state"><p>${t("noJobsYet")}</p></div>`;
     document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
@@ -1959,11 +1926,8 @@ function renderJobsListContent(searchQ = "") {
   listEl.querySelectorAll(".btn-feat-sk").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
   listEl.querySelectorAll(".btn-rep-seeker").forEach((btn) =>
     btn.addEventListener("click", () => openReportModal({
-      targetType: "seeker_post",
-      targetId: btn.dataset.id,
-      targetTitle: btn.dataset.title,
-      targetOwnerId: btn.dataset.owner,
-      targetCollection: "jobs"
+      targetType: "seeker_post", targetId: btn.dataset.id, targetTitle: btn.dataset.title,
+      targetOwnerId: btn.dataset.owner, targetCollection: "jobs"
     }))
   );
   listEl.querySelectorAll(".btn-del-seeker").forEach((btn) =>
@@ -2115,7 +2079,7 @@ async function handlePostJobSubmit(e) {
           gmail: document.getElementById("chkShowMail").checked,
           phone: document.getElementById("chkShowPhone").checked
         },
-        portfolio: pf, afaqCertificates: state.userData?.afaqCertificates || [],
+        portfolio: pf, afaqCertificates: mergeUserCertificates(state.userData?.afaqCertificates || []),
         ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
     }
@@ -2150,7 +2114,7 @@ async function handleApply(itemId, source, btnEl) {
       jobId: itemId, source, jobTitle: item.title,
       companyName: item.agencyName || item.posterName || { ar: "منصة آفاق", en: "Afaq" },
       posterId: item.posterId || "afaq-admin", applicantId: state.user.uid, applicantEmail: state.user.email,
-      portfolioSnapshot: pf, afaqCertificates: state.userData?.afaqCertificates || [],
+      portfolioSnapshot: pf, afaqCertificates: mergeUserCertificates(state.userData?.afaqCertificates || []),
       status: "new", agencyNote: "", createdAt: serverTimestamp(), createdAtMs: Date.now()
     });
     sendNotification({
@@ -2176,6 +2140,7 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${t(key)}</span>`;
 }
 
+// ===== تبويب طلباتي (مع تأكيد الحجز المبدئي + جروب الكورس + الشهادات الورقية + داشبورد المدرب) =====
 function renderRequestsTab() {
   const tab = document.getElementById("tab-requests");
   if (!tab) return;
@@ -2193,20 +2158,103 @@ function renderRequestsTab() {
   ].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
 
   const bookings = s.myWalletRequests.filter((w) => w.requestType === "course_booking");
-  const walletOps = s.myWalletRequests.filter((w) => w.requestType !== "course_booking");
+  const hardcopyReqs = s.myWalletRequests.filter((w) => w.requestType === "cert_hardcopy");
+  const walletOps = s.myWalletRequests.filter((w) => !["course_booking", "cert_hardcopy"].includes(w.requestType));
   const manpowerReqs = s.myAgencyRequests.filter((r) => r.requestType === "manpower");
   const verifyReqs = s.myAgencyRequests.filter((r) => r.requestType === "office_verify");
   const myCourses = s.homePosts.filter((c) => c.type === "course" && c.trainerId === state.user.uid);
 
-  if (!myPosts.length && !s.myApplications.length && !bookings.length && !walletOps.length && !manpowerReqs.length && !verifyReqs.length && !myCourses.length) {
+  if (!myPosts.length && !s.myApplications.length && !bookings.length && !hardcopyReqs.length && !walletOps.length && !manpowerReqs.length && !verifyReqs.length && !myCourses.length) {
     tab.innerHTML = `<div class="card empty-state"><h2>📋 ${t("accTabRequests")}</h2><p style="margin-top:8px">${t("noMyRequestsYet")}</p></div>`;
     return;
   }
 
   tab.innerHTML = `
     <h2 style="font-size:17px;color:var(--navy);margin-bottom:10px">📋 ${t("accTabRequests")}</h2>
-    ${myPosts.length ? `
+
+    ${myCourses.length ? `
       <div class="section-card" style="margin-top:0">
+        <div class="section-title">🎓 ${t("myTrainerCoursesSection")} (${myCourses.length})</div>
+        ${myCourses.map((c) => `
+          <div class="applicant-card" style="margin-top:8px">
+            <div class="applicant-head">
+              <div>
+                <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
+                <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
+                <div class="muted-xs">${escapeHtml(formatCourseModeLine(c))}</div>
+                <div class="muted-xs">${c.priceEGP} ${t("egp")} • 📅 ${escapeHtml(c.startDate || "")}${c.depositPaidEGP ? ` • جدية: ${c.depositPaidEGP} ج.م` : ""}</div>
+              </div>
+              ${c.cancelled ? `<span class="status-badge status-cancelled">ملغي</span>` : getReqStatusBadge(c.approvalStatus || "pending")}
+            </div>
+            ${c.approvalStatus === "approved" && !c.cancelled ? `
+              <div class="actions-row">
+                <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 داشبورد الحضور والشهادات والتأجيل/الإلغاء</button>
+                <button class="btn-outline btn-sm btn-open-host-group" data-cid="${c.id}">💬 الشات الجماعي</button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
+
+    ${bookings.length ? `
+      <div class="section-card">
+        <div class="section-title">🎓 ${t("myBookingsSection")}</div>
+        ${bookings.map((w) => {
+          const isPending = w.status === "pending";
+          const isApproved = w.status === "approved";
+          const isOpen = w.status !== "cancelled" && w.status !== "rejected";
+          const allowedCancel = isOpen && canCancelAtLeastOneDayBefore(w.courseStartDate) && w.attendanceStatus !== "attended";
+          const fee15 = Math.round(Number(w.amountEGP || 0) * 0.15);
+          return `
+            <div class="applicant-card" style="margin-top:8px">
+              <div class="applicant-head">
+                <div>
+                  <div style="font-weight:800;color:var(--navy)">${escapeHtml(w.courseTitle)}</div>
+                  <div class="muted-xs">${w.amountEGP} ${t("egp")} • ${t("courseStarts")} ${escapeHtml(w.courseStartDate || "-")}</div>
+                  ${w.studentNameEn ? `<div class="muted-xs" dir="ltr" style="text-align:start">Cert Name: ${escapeHtml(w.studentNameEn)}</div>` : ""}
+                </div>
+                ${isPending ? `<span class="status-badge status-pending">حجز مبدئي لحين الشحن</span>` : getReqStatusBadge(w.status)}
+              </div>
+              <div class="actions-row">
+                ${isPending ? `<button class="btn-gold btn-sm btn-pay-pending-booking" data-wid="${w.id}">💳 دفع وتأكيد الحجز الآن (${w.amountEGP} ج.م)</button>` : ""}
+                ${isApproved ? `<button class="btn-primary btn-sm btn-open-student-group" data-wid="${w.id}">💬 دخول الشات الجماعي للكورس</button>` : ""}
+                ${w.certificateCode ? `<button class="btn-gold btn-sm btn-open-booking-cert" data-code="${escapeHtml(w.certificateCode)}">🏅 عرض وطباعة الشهادة (A4)</button>` : ""}
+                ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `${t("cancelBookingFeeBtn")} (${fee15} ${t("egp")})` : t("cancelBookingFreeBtn")}</button>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : ""}
+
+    ${hardcopyReqs.length ? `
+      <div class="section-card">
+        <div class="section-title">📦 طلبات الشهادات الورقية</div>
+        ${hardcopyReqs.map((h) => `
+          <div class="applicant-card" style="margin-top:8px">
+            <div class="applicant-head">
+              <div>
+                <div style="font-weight:800;color:var(--navy)">🏅 ${escapeHtml(h.courseTitle)} (${escapeHtml(h.certCode)})</div>
+                <div class="muted-xs">📍 ${escapeHtml(h.city)} — ${escapeHtml(h.address)} • 📞 ${escapeHtml(h.phone)}</div>
+                <div class="muted-xs">💰 ${h.amountEGP} ${t("egp")}</div>
+              </div>
+              ${h.status === "pending"
+                ? `<span class="status-badge status-pending">انتظار تأكيد دفع المبلغ</span>`
+                : `<span class="status-badge status-approved">مدفوع — جاري التجهيز للشحن ✓</span>`}
+            </div>
+            ${h.status === "pending" ? `
+              <div class="actions-row">
+                <button class="btn-gold btn-sm btn-pay-pending-hc" data-hid="${h.id}">💳 دفع وتأكيد الشهادة الورقية (${h.amountEGP} ج.م)</button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
+
+    ${myPosts.length ? `
+      <div class="section-card">
         <div class="section-title">📢 منشوراتي وإعلاناتي (${myPosts.length})</div>
         ${myPosts.map((p) => {
           const featured = isFeaturedActive(p);
@@ -2241,26 +2289,6 @@ function renderRequestsTab() {
       </div>
     ` : ""}
 
-    ${bookings.length ? `
-      <div class="section-card">
-        <div class="section-title">${t("myBookingsSection")}</div>
-        ${bookings.map((w) => {
-          const isOpen = w.status !== "cancelled" && w.status !== "rejected";
-          const allowed = isOpen && canCancelAtLeastOneDayBefore(w.courseStartDate);
-          const fee15 = Math.round(Number(w.amountEGP || 0) * 0.15);
-          return `
-            <div class="applicant-card" style="margin-top:8px">
-              <div class="applicant-head">
-                <div><div style="font-weight:800;color:var(--navy)">${escapeHtml(w.courseTitle)}</div><div class="muted-xs">${w.amountEGP} ${t("egp")} • ${t("courseStarts")} ${escapeHtml(w.courseStartDate || "-")}</div></div>
-                ${getReqStatusBadge(w.status)}
-              </div>
-              ${allowed ? `<div class="actions-row"><button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && w.status === "approved" ? `${t("cancelBookingFeeBtn")} (${fee15} ${t("egp")})` : t("cancelBookingFreeBtn")}</button></div>` : ""}
-            </div>
-          `;
-        }).join("")}
-      </div>
-    ` : ""}
-
     ${walletOps.length ? `
       <div class="section-card">
         <div class="section-title">${t("myWalletReqsSection")}</div>
@@ -2272,25 +2300,6 @@ function renderRequestsTab() {
                 <div class="muted-xs">${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
               </div>
               ${getReqStatusBadge(w.status)}
-            </div>
-          </div>
-        `).join("")}
-      </div>
-    ` : ""}
-
-    ${myCourses.length ? `
-      <div class="section-card">
-        <div class="section-title">${t("myTrainerCoursesSection")}</div>
-        ${myCourses.map((c) => `
-          <div class="applicant-card" style="margin-top:8px">
-            <div class="applicant-head">
-              <div>
-                <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
-                <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
-                <div class="muted-xs">${escapeHtml(formatCourseModeLine(c))}</div>
-                <div class="muted-xs">${c.priceEGP} ${t("egp")} • ${escapeHtml(c.startDate || "")}${c.depositPaidEGP ? ` • جدية: ${c.depositPaidEGP} ج.م` : ""}</div>
-              </div>
-              ${getReqStatusBadge(c.approvalStatus || "pending")}
             </div>
           </div>
         `).join("")}
@@ -2326,6 +2335,65 @@ function renderRequestsTab() {
     ` : ""}
   `;
 
+  // أحداث إدارة الكورس والحضور
+  tab.querySelectorAll(".btn-open-crs-dash").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const c = myCourses.find((x) => x.id === btn.dataset.cid);
+      if (c) openTrainerAttendanceDashboard(c, getCoursesCtx());
+    })
+  );
+  tab.querySelectorAll(".btn-open-host-group").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const c = myCourses.find((x) => x.id === btn.dataset.cid);
+      if (!c) return;
+      const chatId = await ensureCourseGroupAndJoin(c, state.user.uid, state.userData?.name || "المدرب", true);
+      if (chatId) {
+        openChatThread(chatId, `🎓 جروب: ${getLocalizedText(c.title)}`);
+        core().openTab("chat");
+      }
+    })
+  );
+
+  // أحداث الحجوزات المبدئية وجروب المتدرب والشهادة A4
+  tab.querySelectorAll(".btn-pay-pending-booking").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const w = bookings.find((x) => x.id === btn.dataset.wid);
+      if (w) confirmPendingCourseBooking(w, getCoursesCtx());
+    })
+  );
+  tab.querySelectorAll(".btn-open-student-group").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const w = bookings.find((x) => x.id === btn.dataset.wid);
+      if (!w) return;
+      const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || {
+        id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, trainerId: w.trainerId, providerName: w.providerName
+      };
+      const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, w.studentNameAr || w.userName, false);
+      if (chatId) {
+        openChatThread(chatId, `🎓 جروب: ${w.courseTitle}`);
+        core().openTab("chat");
+      }
+    })
+  );
+  tab.querySelectorAll(".btn-open-booking-cert").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const code = btn.dataset.code;
+      let cert = s.myCertificates.find((x) => x.code === code);
+      if (!cert) {
+        const snap = await getDoc(doc(db, "certificates", code));
+        if (snap.exists()) cert = snap.data();
+      }
+      if (cert) openCertificateA4Modal(cert, getCoursesCtx());
+    })
+  );
+
+  tab.querySelectorAll(".btn-pay-pending-hc").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const h = hardcopyReqs.find((x) => x.id === btn.dataset.hid);
+      if (h) payPendingHardcopyRequest(h, getCoursesCtx());
+    })
+  );
+
   tab.querySelectorAll(".btn-req-feature").forEach((btn) =>
     btn.addEventListener("click", () => openFeaturePlanModal(btn.dataset.col, btn.dataset.id, btn.dataset.title))
   );
@@ -2351,7 +2419,7 @@ function renderRequestsTab() {
         title: isPaid ? t("cancelBookingFeeBtn") : t("cancelBookingFreeBtn"),
         bodyHtml: isPaid
           ? `سيتم إلغاء حجزك في (${escapeHtml(w.courseTitle)}) وخصم 15% (${fee} ${t("egp")}) وإعادة ${refund} ${t("egp")} لمحفظتك.`
-          : `سيتم إلغاء الحجز غير المؤكد في (${escapeHtml(w.courseTitle)}) بدون أي خصم.`
+          : `سيتم إلغاء الحجز المبدئي في (${escapeHtml(w.courseTitle)}) بدون أي خصم.`
       });
       if (!ok) return;
       btn.disabled = true;
@@ -2379,7 +2447,7 @@ function renderRequestsTab() {
   });
 }
 
-// ===== الدردشة المباشرة =====
+// ===== الدردشة الفردية والشات الجماعي للكورسات (بالتحكم الفوري في القفل والفتح) =====
 function stopChatListeners() {
   if (typeof s.chatsUnsub === "function") { s.chatsUnsub(); s.chatsUnsub = null; }
   if (typeof s.messagesUnsub === "function") { s.messagesUnsub(); s.messagesUnsub = null; }
@@ -2395,7 +2463,8 @@ function startChatsListener() {
   const q = isSuperAdmin() ? collection(db, "chats") : query(collection(db, "chats"), where("participants", "array-contains", user.uid));
   s.chatsUnsub = onSnapshot(q, (snap) => {
     s.myChats = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
-    renderChatTab();
+    if (s.activeChatId) refreshActiveGroupControls();
+    else renderChatTab();
   }, () => {});
 }
 
@@ -2434,6 +2503,52 @@ function openChatThread(chatId, peerName) {
   }, () => {});
 }
 
+function refreshActiveGroupControls() {
+  const statusWrap = document.getElementById("chatGroupStatusWrap");
+  const formEl = document.getElementById("chatSendForm");
+  const lockedEl = document.getElementById("chatDisabledNotice");
+  if (!statusWrap || !s.activeChatId) return;
+
+  const { state, escapeHtml } = core();
+  const chatObj = s.myChats.find((c) => c.id === s.activeChatId);
+  if (!chatObj?.isCourseGroup) {
+    statusWrap.innerHTML = "";
+    formEl?.classList.remove("hidden");
+    lockedEl?.classList.add("hidden");
+    return;
+  }
+
+  const ws = getCourseGroupWriteState(chatObj, state.user?.uid, isSuperAdmin());
+  statusWrap.innerHTML = `
+    <div class="chat-lock-banner ${ws.isOpenForStudents ? "open" : ""}">${escapeHtml(ws.statusText)}</div>
+    ${ws.canControl ? `
+      <div class="chat-group-controls">
+        <span class="muted-xs" style="font-weight:800;color:var(--navy)">تحكم الشات الجماعي:</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="${ws.mode === "open" ? "btn-success" : "btn-outline"} btn-sm btn-grp-mode" data-mode="open">🔓 فتح للكل</button>
+          <button type="button" class="${ws.mode === "locked" ? "btn-danger-outline" : "btn-outline"} btn-sm btn-grp-mode" data-mode="locked">🔒 قفل للمدرب فقط</button>
+          <button type="button" class="${ws.mode === "auto" ? "btn-gold" : "btn-outline"} btn-sm btn-grp-mode" data-mode="auto">⏳ تلقائي (3 أيام)</button>
+        </div>
+      </div>
+    ` : ""}
+  `;
+
+  statusWrap.querySelectorAll(".btn-grp-mode").forEach((b) =>
+    b.addEventListener("click", () => toggleCourseGroupLock(chatObj, b.dataset.mode, getCoursesCtx()))
+  );
+
+  if (ws.canSend) {
+    formEl?.classList.remove("hidden");
+    lockedEl?.classList.add("hidden");
+  } else {
+    formEl?.classList.add("hidden");
+    if (lockedEl) {
+      lockedEl.textContent = "🔒 الكتابة في هذا الجروب مقفولة حالياً للمتدربين — يمكنك قراءة تعليمات المدرب والمركز فقط.";
+      lockedEl.classList.remove("hidden");
+    }
+  }
+}
+
 function renderChatMessagesOnly() {
   const area = document.getElementById("chatMessagesArea");
   if (!area) return;
@@ -2469,13 +2584,16 @@ function renderChatTab() {
           <strong style="font-size:14px">${escapeHtml(s.activeChatPeerName)}</strong>
           <span></span>
         </div>
+        <div id="chatGroupStatusWrap"></div>
         <div id="chatMessagesArea" class="chat-messages-area"></div>
+        <div id="chatDisabledNotice" class="chat-disabled-bar hidden"></div>
         <form id="chatSendForm" class="chat-input-bar">
           <input type="text" id="inpChatMsg" class="input" required autocomplete="off" placeholder="${t("chatInputPlaceholder")}" />
           <button type="submit" class="btn-primary btn-sm">${t("sendBtn")}</button>
         </form>
       </div>
     `;
+    refreshActiveGroupControls();
     renderChatMessagesOnly();
 
     document.getElementById("btnCloseChatThread").addEventListener("click", () => {
@@ -2485,6 +2603,14 @@ function renderChatTab() {
     });
     document.getElementById("chatSendForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const chatObj = s.myChats.find((c) => c.id === s.activeChatId);
+      if (chatObj?.isCourseGroup) {
+        const ws = getCourseGroupWriteState(chatObj, state.user?.uid, isSuperAdmin());
+        if (!ws.canSend) {
+          core().showToast("الكتابة غير متاحة حالياً في جروب الكورس.");
+          return;
+        }
+      }
       const inp = document.getElementById("inpChatMsg");
       const text = inp.value.trim();
       if (!text || !s.activeChatId) return;
@@ -2511,6 +2637,18 @@ function renderChatTab() {
       ${!s.myChats.length
         ? `<div class="card empty-state"><p>${t("chatEmptyList")}</p></div>`
         : s.myChats.map((c) => {
+            if (c.isCourseGroup) {
+              const title = `🎓 جروب: ${c.courseTitle || "كورس آفاق"}`;
+              return `
+                <div class="chat-list-item" data-cid="${c.id}" data-peer="${escapeHtml(title)}">
+                  <div>
+                    <div class="chat-peer-name">${escapeHtml(title)} <span class="chat-group-badge">جماعي</span></div>
+                    <div class="chat-last-msg">${escapeHtml(c.lastMessage || "...")}</div>
+                  </div>
+                  <span class="muted-xs">${formatDateShort(c.updatedAtMs)}</span>
+                </div>
+              `;
+            }
             const names = c.participantNames || {};
             const parts = c.participants || [];
             let peerName = "";
@@ -2674,23 +2812,28 @@ async function loadAllData() {
   s.appliedJobIds = new Set();
   s.myWalletRequests = [];
   s.myAgencyRequests = [];
+  s.myCertificates = [];
   s.adminVerifyReqs = [];
   s.adminWalletReqs = [];
   s.adminManpowerReqs = [];
   s.adminPendingCourses = [];
+  s.adminCourseChangeReqs = [];
+  s.adminHardcopyReqs = [];
   s.adminReports = [];
 
   if (user) {
     try {
-      const [appSnap, walSnap, agReqSnap] = await Promise.all([
+      const [appSnap, walSnap, agReqSnap, certSnap] = await Promise.all([
         getDocs(query(collection(db, "applications"), where("applicantId", "==", user.uid))),
         getDocs(query(collection(db, "wallet_requests"), where("userId", "==", user.uid))),
-        getDocs(query(collection(db, "agency_requests"), where("userId", "==", user.uid)))
+        getDocs(query(collection(db, "agency_requests"), where("userId", "==", user.uid))),
+        getDocs(query(collection(db, "certificates"), where("studentEmail", "==", user.email.toLowerCase())))
       ]);
       s.myApplications = appSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       s.myApplications.forEach((a) => s.appliedJobIds.add(a.jobId));
       s.myWalletRequests = walSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       s.myAgencyRequests = agReqSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      s.myCertificates = certSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     } catch (_) {}
 
     if (isSuperAdmin()) {
@@ -2704,7 +2847,10 @@ async function loadAllData() {
         const agList = allAgReqs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
         s.adminVerifyReqs = agList.filter((x) => x.requestType === "office_verify");
         s.adminManpowerReqs = agList.filter((x) => x.requestType === "manpower");
-        s.adminWalletReqs = allWalReqs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        s.adminCourseChangeReqs = agList.filter((x) => ["course_postpone_req", "course_cancel_req"].includes(x.requestType));
+        const walList = allWalReqs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        s.adminWalletReqs = walList;
+        s.adminHardcopyReqs = walList.filter((x) => x.requestType === "cert_hardcopy");
         s.adminReports = allReports.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       } catch (_) {}
     }
