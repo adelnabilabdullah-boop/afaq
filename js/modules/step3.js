@@ -1,4 +1,4 @@
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=13";
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=14";
 import {
   doc,
   getDoc,
@@ -26,9 +26,9 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=13";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=13";
-import { renderAccountExtrasView } from "./account-admin.js?v=13";
+} from "../data/catalog.js?v=14";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=14";
+import { renderAccountExtrasView } from "./account-admin.js?v=14";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -157,14 +157,25 @@ function formatCourseProviderLine(c) {
   if (c.providerDisplay) return c.providerDisplay;
   if (c.providerType === "center" && c.providerName) {
     return isAr
-      ? `كورس من آفاق بالتعاون مع ${c.providerName}`
-      : `Afaq Course in collaboration with ${c.providerName}`;
+      ? `آفاق للتدريب بالتعاون مع ${c.providerName}`
+      : `Afaq Training in collaboration with ${c.providerName}`;
   }
   if (c.providerType === "trainer" && c.providerName) {
     const prefix = c.trainerTitle ? `${c.trainerTitle} ` : "";
-    return isAr ? `آفاق | ${prefix}${c.providerName}` : `Afaq | ${prefix}${c.providerName}`;
+    return isAr ? `آفاق للتدريب | ${prefix}${c.providerName}` : `Afaq Training | ${prefix}${c.providerName}`;
   }
-  return c.providerName || (isAr ? "منصة آفاق | Afaq" : "Afaq Platform");
+  return c.providerName || (isAr ? "آفاق للتدريب | Afaq" : "Afaq Training");
+}
+
+function formatCourseModeLine(c) {
+  const isAr = core()?.state?.lang === "ar";
+  const loc = core().getLocalizedText(c.trainingLocation);
+  if (c.deliveryMode === "offline") {
+    return isAr
+      ? `📍 أوفلاين (حضوري)${loc ? ` — ${loc}` : ""}`
+      : `📍 Offline${loc ? ` — ${loc}` : ""}`;
+  }
+  return isAr ? "🌐 أونلاين (عن بُعد)" : "🌐 Online";
 }
 
 // النشر المباشر متاح فقط لمكاتب إلحاق العمالة وشركات السياحة (وللإدارة)
@@ -178,7 +189,7 @@ function canPostOfficeAd(targetType = "") {
   return Boolean(sub?.active);
 }
 
-// فحص هل الجهة مشتركة حالياً أم انتهى اشتراكها (لتنزل آخر الصفحة كـ غير مسجل من آفاق)
+// فحص هل الجهة مشتركة حالياً أم انتهى اشتراكها
 function isEntitySubscribed(office) {
   if (!office) return true;
   if (office.isSeed) return true;
@@ -187,7 +198,6 @@ function isEntitySubscribed(office) {
   const trialEnd = Number(office.subTrialEndsAtMs || 0);
   const now = Date.now();
   if (paidEnd > now || trialEnd > now) return true;
-  // الحسابات القديمة الموثّقة قبل إضافة تواريخ الاشتراك تظل نشطة حتى يُحدَّد لها تاريخ
   if (office.verified && paidEnd === 0 && trialEnd === 0) return true;
   return false;
 }
@@ -337,7 +347,7 @@ async function deleteOfficeReview(reviewId) {
   }
 }
 
-// ===== رد مبلغ الجدية (100 ج.م) للمدرب عند الرفض أو الإلغاء من طرف آفاق =====
+// ===== رد مبلغ الجدية (100 ج.م) للمدرب أو مركز التدريب عند الرفض أو الإلغاء من طرف آفاق =====
 async function refundTrainerDepositIfPaid(course, reasonAr = "إلغاء الكورس من طرف آفاق") {
   const amt = Number(course?.depositPaidEGP || 0);
   if (!amt || course?.depositRefunded || !course?.trainerId) return;
@@ -438,41 +448,75 @@ function openImageLightbox(src) {
   }
 }
 
+// ===== تحديث معاينة فورم الكورس + شرط البانر واللوجو الديناميكي (أوفلاين / أونلاين) =====
 function updateTrainerCreditPreview() {
   const type = document.getElementById("inpTrType")?.value || "trainer";
+  const mode = document.getElementById("inpTrDeliveryMode")?.value || "offline";
   const titleWrap = document.getElementById("trTitlePrefixWrap");
   const titleVal = document.getElementById("inpTrTitlePrefix")?.value || "المدرب";
   const nameVal = (document.getElementById("inpTrProvider")?.value || "").trim() || (type === "center" ? "أكاديمية ..." : "الاسم");
   const lblProv = document.getElementById("lblTrProvider");
   const prevBox = document.getElementById("trCreditPreview");
   const depNote = document.getElementById("trainerCourseNoteBox");
+  const locWrap = document.getElementById("trLocationWrap");
+  const locInp = document.getElementById("inpTrLocation");
+  const brandBox = document.getElementById("trBrandingConditionBox");
+  const lblBrandAgree = document.getElementById("lblTrBrandingAgree");
 
-  if (titleWrap) titleWrap.classList.toggle("hidden", type !== "trainer");
+  const isCenter = type === "center";
+  const isOffline = mode === "offline";
+  const entityWord = isCenter ? "مركز التدريب" : "المدرب الحر";
+
+  if (titleWrap) titleWrap.classList.toggle("hidden", isCenter);
   if (lblProv) {
-    lblProv.textContent = type === "center" ? "اسم الأكاديمية أو مركز التدريب" : "اسم المدرب الكامل";
+    lblProv.textContent = isCenter ? "اسم الأكاديمية أو مركز التدريب" : "اسم المدرب الكامل";
   }
+  if (locWrap) locWrap.classList.toggle("hidden", !isOffline);
+  if (locInp) locInp.required = isOffline;
+
   if (prevBox) {
-    prevBox.textContent = type === "center"
-      ? `سيظهر على الكورس: كورس من آفاق بالتعاون مع ${nameVal}`
-      : `سيظهر على الكورس: آفاق | ${titleVal} ${nameVal}`;
+    prevBox.textContent = isCenter
+      ? `سيظهر على الكورس: آفاق للتدريب بالتعاون مع ${nameVal} (${isOffline ? "أوفلاين" : "أونلاين"})`
+      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} (${isOffline ? "أوفلاين" : "أونلاين"})`;
   }
+
   if (depNote) {
     const dep = getTrainerDepositEGP();
     const comm = getCourseCommissionPct();
-    depNote.innerHTML = type === "trainer"
-      ? `🎓 <b>شروط المدرب الحر:</b> يُخصم مبلغ جدية <b>${dep} ج.م</b> من المحفظة عند الإرسال + عمولة آفاق <b>${comm}%</b>.<br/>• يُرد مبلغ الجدية (100%) إذا رفضت أو ألغت آفاق الكورس، ولا يُرد إذا ألغاه المدرب.`
-      : `🏫 <b>شراكة مراكز التدريب:</b> يُنشر الكورس بعد المراجعة باسم <b>منصة آفاق بالتعاون مع المركز</b> (عمولة آفاق ${comm}%).`;
+    depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
+      • يُخصم مبلغ جدية <b>${dep} ج.م</b> من المحفظة عند الإرسال + عمولة آفاق <b>${comm}%</b>.<br/>
+      • يُرد مبلغ الجدية (100%) تلقائياً إذا رفضت أو ألغت آفاق الكورس، ولا يُرد إذا ألغاه ${entityWord}.<br/>
+      • يحق لإدارة آفاق مراجعة وتعديل تفاصيل الكورس قبل الموافقة والنشر.`;
+  }
+
+  if (brandBox) {
+    if (isOffline) {
+      brandBox.innerHTML = `<strong>📢 شرط إلزامي للكورس الأوفلاين (الحضوري):</strong><br/>
+        يلتزم <b>${entityWord}</b> بوضع <b>بانر رسمي</b> داخل مكان التدريب يحمل <b>شعار (لوجو) منصة آفاق</b> بجانب <b>اسم ${isCenter ? "مركز التدريب" : "المدرب"}</b> طوال فترة الكورس.`;
+    } else {
+      brandBox.innerHTML = `<strong>📢 شرط إلزامي للكورس الأونلاين:</strong><br/>
+        يلتزم <b>${entityWord}</b> بوضع <b>شعار (لوجو) منصة آفاق</b> بشكل واضح داخل <b>العرض التقديمي (البريزنتيشن / Slides)</b> طوال جلسات الكورس.`;
+    }
+  }
+
+  if (lblBrandAgree) {
+    lblBrandAgree.textContent = isOffline
+      ? `أوافق وأتعهد بوضع بانر يحمل شعار (لوجو) آفاق بجانب ${isCenter ? "اسم المركز" : "اسمي"} في مكان التدريب *`
+      : `أوافق وأتعهد بوضع شعار (لوجو) آفاق داخل العرض التقديمي (البريزنتيشن) طوال الكورس *`;
   }
 }
 
 function updateAdminCourseProviderFields() {
   const pType = document.getElementById("inpHomeProviderType")?.value || "afaq";
+  const mode = document.getElementById("inpHomeDeliveryMode")?.value || "online";
   const titleWrap = document.getElementById("homeTrainerTitleWrap");
   const provWrap = document.getElementById("homeProviderNameWrap");
   const lblProv = document.getElementById("lblHomeProviderName");
+  const locWrap = document.getElementById("homeLocationWrap");
 
   if (titleWrap) titleWrap.classList.toggle("hidden", pType !== "trainer");
   if (provWrap) provWrap.classList.toggle("hidden", pType === "afaq");
+  if (locWrap) locWrap.classList.toggle("hidden", mode !== "offline");
   if (lblProv) {
     lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر: بالتعاون مع...)" : "اسم المدرب";
   }
@@ -536,7 +580,7 @@ async function handleReportSubmit(e) {
   }
 }
 
-// ===== نافذة اختيار باقة التمييز (7 أيام / 30 يوم) لإعلان منشور مسبقاً =====
+// ===== نافذة اختيار باقة التمييز (7 أيام / 30 يوم) =====
 function openFeaturePlanModal(colName, docId, titleText) {
   const { state, t, showToast } = core();
   if (!state.user) {
@@ -825,9 +869,9 @@ function injectElements() {
             <div class="form-group"><label class="form-label">العنوان / Title</label><input type="text" id="inpHomeTitle" class="input" required /></div>
             <div id="homeCourseExtra" class="hidden">
               <div class="form-group">
-                <label class="form-label">مُقدّم الكورس باسم آفاق</label>
+                <label class="form-label">مُقدّم الكورس باسم آفاق للتدريب</label>
                 <select id="inpHomeProviderType" class="select-input">
-                  <option value="afaq">منصة آفاق مباشرة (منصة آفاق | Afaq)</option>
+                  <option value="afaq">آفاق للتدريب مباشرة</option>
                   <option value="center">بالتعاون مع مركز تدريب / أكاديمية</option>
                   <option value="trainer">بالتعاون مع مدرب حر (مع اختيار اللقب)</option>
                 </select>
@@ -838,16 +882,27 @@ function injectElements() {
               </div>
               <div id="homeProviderNameWrap" class="form-group hidden">
                 <label class="form-label" id="lblHomeProviderName">اسم المركز أو المدرب</label>
-                <input type="text" id="inpHomeProvider" class="input" placeholder="مثال: أكاديمية النخبة أو أحمد علي" />
+                <input type="text" id="inpHomeProvider" class="input" placeholder="مثال: أكاديمية النخبة أو عمر أحمد" />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">نظام الحضور / Mode</label>
+                  <select id="inpHomeDeliveryMode" class="select-input">
+                    <option value="offline">أوفلاين / حضوري (في مقر التدريب)</option>
+                    <option value="online">أونلاين (عبر الإنترنت)</option>
+                  </select>
+                </div>
+                <div class="form-group"><label class="form-label">المدة / Duration</label><input type="text" id="inpHomeDuration" class="input" placeholder="4 أسابيع / 12 محاضرة" /></div>
+              </div>
+              <div id="homeLocationWrap" class="form-group">
+                <label class="form-label">📍 مكان التدريب (للكورس الأوفلاين)</label>
+                <input type="text" id="inpHomeLocation" class="input" placeholder="العنوان أو اسم قاعة/مركز التدريب..." />
               </div>
               <div class="form-row">
                 <div class="form-group"><label class="form-label">تاريخ البدء / Start Date</label><input type="date" id="inpHomeStart" class="input" value="2027-01-15" /></div>
                 <div class="form-group"><label class="form-label">سعر آفاق (ج.م) / Price</label><input type="number" id="inpHomePrice" class="input" value="500" /></div>
               </div>
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">سعر السوق (اختياري)</label><input type="number" id="inpHomeMarketPrice" class="input" placeholder="1000" /></div>
-                <div class="form-group"><label class="form-label">المدة / Duration</label><input type="text" id="inpHomeDuration" class="input" placeholder="4 أسابيع + شهادة" /></div>
-              </div>
+              <div class="form-group"><label class="form-label">سعر السوق المقارن (اختياري)</label><input type="number" id="inpHomeMarketPrice" class="input" placeholder="1000" /></div>
             </div>
             <div class="form-group"><label class="form-label">التفاصيل / Details</label><textarea id="inpHomeBody" class="textarea" required></textarea></div>
             <button type="submit" id="btnSubmitHomePost" class="btn-primary full-width"></button>
@@ -868,8 +923,8 @@ function injectElements() {
             <div class="form-group">
               <label class="form-label">نوع المُقدّم</label>
               <select id="inpTrType" class="select-input">
-                <option value="trainer">مدرب حر (يُعرض: آفاق | [اللقب] [الاسم])</option>
-                <option value="center">مركز تدريب / أكاديمية (يُعرض: كورس من آفاق بالتعاون مع [اسم المركز])</option>
+                <option value="trainer">مدرب حر (يُعرض: آفاق للتدريب | [اللقب] [الاسم])</option>
+                <option value="center">مركز تدريب / أكاديمية (يُعرض: آفاق للتدريب بالتعاون مع [اسم المركز])</option>
               </select>
             </div>
             <div id="trTitlePrefixWrap" class="form-group">
@@ -880,14 +935,34 @@ function injectElements() {
               <label class="form-label" id="lblTrProvider">الاسم</label>
               <input type="text" id="inpTrProvider" class="input" required />
             </div>
-            <div id="trCreditPreview" class="note-box" style="margin-top:-4px;margin-bottom:10px;font-weight:800"></div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">نظام الكورس</label>
+                <select id="inpTrDeliveryMode" class="select-input">
+                  <option value="offline">📍 أوفلاين / حضوري</option>
+                  <option value="online">🌐 أونلاين (عن بُعد)</option>
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label" id="lblTrDur"></label><input type="text" id="inpTrDur" class="input" placeholder="مثال: 4 أسابيع" required /></div>
+            </div>
+            <div id="trLocationWrap" class="form-group">
+              <label class="form-label">📍 مكان التدريب / العنوان التفصيلي (إلزامي للأوفلاين) *</label>
+              <input type="text" id="inpTrLocation" class="input" placeholder="مثال: القاهرة - مدينة نصر - قاعة ..." required />
+            </div>
+            <div id="trCreditPreview" class="note-box" style="margin-top:-2px;margin-bottom:10px;font-weight:800"></div>
             <div class="form-group"><label class="form-label" id="lblTrTitle"></label><input type="text" id="inpTrTitle" class="input" required /></div>
             <div class="form-row">
               <div class="form-group"><label class="form-label" id="lblTrStart"></label><input type="date" id="inpTrStart" class="input" value="2027-01-25" required /></div>
               <div class="form-group"><label class="form-label" id="lblTrPrice"></label><input type="number" id="inpTrPrice" class="input" min="50" required /></div>
             </div>
-            <div class="form-group"><label class="form-label" id="lblTrDur"></label><input type="text" id="inpTrDur" class="input" required /></div>
             <div class="form-group"><label class="form-label" id="lblTrDetails"></label><textarea id="inpTrDetails" class="textarea" required></textarea></div>
+            <div class="doc-capture-box" style="background:#FFFBEB;border-color:#F59E0B">
+              <div id="trBrandingConditionBox" style="font-size:12px;color:#78350F;line-height:1.65;margin-bottom:8px"></div>
+              <label class="checkbox-row" style="margin-bottom:0;font-weight:800">
+                <input type="checkbox" id="chkTrBrandingAgree" required />
+                <span id="lblTrBrandingAgree"></span>
+              </label>
+            </div>
             <button type="submit" id="btnSubmitTrainerCourse" class="btn-primary full-width"></button>
           </form>
         </div>
@@ -934,10 +1009,12 @@ function injectElements() {
     document.getElementById("homeCourseExtra").classList.toggle("hidden", e.target.value !== "course");
   });
   document.getElementById("inpHomeProviderType").addEventListener("change", updateAdminCourseProviderFields);
+  document.getElementById("inpHomeDeliveryMode").addEventListener("change", updateAdminCourseProviderFields);
 
   document.getElementById("inpTrType").addEventListener("change", updateTrainerCreditPreview);
   document.getElementById("inpTrTitlePrefix").addEventListener("change", updateTrainerCreditPreview);
   document.getElementById("inpTrProvider").addEventListener("input", updateTrainerCreditPreview);
+  document.getElementById("inpTrDeliveryMode").addEventListener("change", updateTrainerCreditPreview);
 
   document.getElementById("postJobForm").addEventListener("submit", handlePostJobSubmit);
   document.getElementById("manpowerForm").addEventListener("submit", handleManpowerSubmit);
@@ -1101,6 +1178,7 @@ function openHomePostModal(defaultType = "advice") {
   document.getElementById("inpHomeType").disabled = false;
   document.getElementById("inpHomeType").value = defaultType;
   document.getElementById("inpHomeProviderType").value = "afaq";
+  document.getElementById("inpHomeDeliveryMode").value = "offline";
   document.getElementById("inpHomeStart").value = "2027-01-15";
   document.getElementById("homeCourseExtra").classList.toggle("hidden", defaultType !== "course");
   updateAdminCourseProviderFields();
@@ -1122,7 +1200,7 @@ function getHomeCtx() {
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType,
     getOfficeRatingStats, getOfficeReviews, sortOfficesByRating, getTopRatedEntities,
     isEntitySubscribed, canUserRateTrainer, submitOfficeReview, deleteOfficeReview,
-    openReportModal, openImageLightbox,
+    formatCourseModeLine, openReportModal, openImageLightbox,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab,
     openManpowerModal, openHomePostModal, openTrainerCourseModal,
     openCourseBookingModal, openAdminEditCourseModal, handleAdminCancelCourse,
@@ -1137,7 +1215,7 @@ function getAccountAdminCtx() {
     openImageLightbox, openSingleCVPreview, formatDateShort,
     getSubscriptionPrice, getTrialDays, getCourseCommissionPct,
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine,
-    openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
+    formatCourseModeLine, openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
     loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   };
 }
@@ -1203,6 +1281,8 @@ function openAdminEditCourseModal(course, approveOnSave = false) {
   document.getElementById("inpHomeProviderType").value = pType;
   document.getElementById("inpHomeTrainerTitle").value = course.trainerTitle || "المدرب";
   document.getElementById("inpHomeProvider").value = pType === "afaq" ? "" : (course.providerName || "");
+  document.getElementById("inpHomeDeliveryMode").value = course.deliveryMode || "online";
+  document.getElementById("inpHomeLocation").value = getLocalizedText(course.trainingLocation);
   updateAdminCourseProviderFields();
 
   document.getElementById("inpHomeTitle").value = getLocalizedText(course.title);
@@ -1223,11 +1303,10 @@ async function handleAdminCancelCourse(course) {
         title: course.title, body: course.body, startDate: course.startDate,
         priceEGP: course.priceEGP, duration: course.duration,
         providerType: course.providerType || "afaq",
-        providerName: course.providerName || "منصة آفاق | Afaq", createdAtMs: course.createdAtMs || Date.now()
+        providerName: course.providerName || "آفاق للتدريب | Afaq", createdAtMs: course.createdAtMs || Date.now()
       });
     } else {
       await updateDoc(doc(db, "home_posts", course.id), { cancelled: true });
-      // رد مبلغ الجدية للمدرب 100% لأن الإلغاء من طرف آفاق
       await refundTrainerDepositIfPaid(course, "إلغاء الكورس من طرف آفاق");
     }
 
@@ -1275,13 +1354,15 @@ function openCourseBookingModal(course) {
   const canPayNow = bal >= price;
   const fee15 = Math.round(price * 0.15);
   const provLine = formatCourseProviderLine(course);
+  const modeLine = formatCourseModeLine(course);
 
   document.getElementById("courseBookingTitle").textContent = t("bookCourseModalTitle");
   document.getElementById("courseBookingBody").innerHTML = `
     <div style="background:#F8FAFC;border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">
       <div style="font-size:16px;font-weight:800;color:var(--navy);margin-bottom:6px">${escapeHtml(title)}</div>
-      <div class="muted-xs">📅 ${t("courseStarts")} <b>${escapeHtml(course.startDate || "2027-01-15")}</b></div>
+      <div class="muted-xs">📅 ${t("courseStarts")} <b>${escapeHtml(course.startDate || "2027-01-15")}</b>${course.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(course.duration))}` : ""}</div>
       <div class="muted-xs" style="margin-top:4px;font-weight:800;color:var(--navy)">👨‍🏫 ${escapeHtml(provLine)}</div>
+      <div class="muted-xs" style="margin-top:4px;font-weight:700;color:#1D4ED8">${escapeHtml(modeLine)}</div>
       <div class="muted-xs" style="margin-top:5px">💰 ${t("afaqPriceLabel")} <b>${price} ${t("egp")}</b> • ${t("walletBalance")}: <b>${bal} ${t("egp")}</b></div>
       <div class="note-box" style="margin-top:10px">
         • يمكنك إلغاء الحجز حتى قبل موعد بدء الكورس بيوم كامل.<br/>
@@ -1351,14 +1432,18 @@ async function handleHomePostSubmit(e) {
   btn.textContent = t("translatingSaving");
   try {
     const type = document.getElementById("inpHomeType").value;
-    const [titleBi, bodyBi, durBi] = await Promise.all([
+    const deliveryMode = document.getElementById("inpHomeDeliveryMode")?.value || "online";
+    const locRaw = deliveryMode === "offline" ? (document.getElementById("inpHomeLocation")?.value || "").trim() : "";
+
+    const [titleBi, bodyBi, durBi, locBi] = await Promise.all([
       createBilingualText(document.getElementById("inpHomeTitle").value),
       createBilingualText(document.getElementById("inpHomeBody").value),
-      createBilingualText(document.getElementById("inpHomeDuration").value)
+      createBilingualText(document.getElementById("inpHomeDuration").value),
+      createBilingualText(locRaw)
     ]);
     const payload = {
       type, title: titleBi, body: bodyBi, cancelled: false, approvalStatus: "approved",
-      publishedBy: "آفاق | Afaq", createdAt: serverTimestamp(), createdAtMs: Date.now()
+      publishedBy: "آفاق للتدريب | Afaq", createdAt: serverTimestamp(), createdAtMs: Date.now()
     };
     if (type === "course") {
       const pType = document.getElementById("inpHomeProviderType").value || "afaq";
@@ -1366,8 +1451,10 @@ async function handleHomePostSubmit(e) {
       const trTitle = document.getElementById("inpHomeTrainerTitle").value || "المدرب";
       payload.providerType = pType;
       payload.trainerTitle = pType === "trainer" ? trTitle : "";
-      payload.providerName = pType === "afaq" ? "منصة آفاق | Afaq" : (rawProv || "منصة آفاق | Afaq");
+      payload.providerName = pType === "afaq" ? "آفاق للتدريب | Afaq" : (rawProv || "آفاق للتدريب | Afaq");
       payload.providerDisplay = "";
+      payload.deliveryMode = deliveryMode;
+      payload.trainingLocation = locBi;
       payload.startDate = document.getElementById("inpHomeStart").value || "2027-01-15";
       payload.priceEGP = Number(document.getElementById("inpHomePrice").value || 0);
       const mp = Number(document.getElementById("inpHomeMarketPrice").value || 0);
@@ -1379,9 +1466,9 @@ async function handleHomePostSubmit(e) {
       if (s.editingCourseMeta?.approveOnSave && s.editingCourseMeta?.trainerId) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
-          titleAr: "تمت الموافقة على نشر كورسك باسم آفاق ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) باسم منصة آفاق.`,
-          bodyEn: `Course (${titleBi.en}) is now live under Afaq.`
+          titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) باسم منصة آفاق للتدريب.`,
+          bodyEn: `Course (${titleBi.en}) is now live under Afaq Training.`
         });
       }
       s.editingCourseId = null;
@@ -1411,7 +1498,9 @@ function openTrainerCourseModal() {
   const defaultType = state.userData?.role === "center" ? "center" : "trainer";
   document.getElementById("inpTrType").value = defaultType;
   document.getElementById("inpTrTitlePrefix").value = "المدرب";
+  document.getElementById("inpTrDeliveryMode").value = "offline";
   document.getElementById("inpTrProvider").value = core().getLocalizedText(state.userData?.companyName) || state.userData?.name || "";
+  document.getElementById("chkTrBrandingAgree").checked = false;
   updateTrainerCreditPreview();
   document.getElementById("trainerCourseModal").classList.remove("hidden");
 }
@@ -1420,11 +1509,25 @@ async function handleTrainerCourseSubmit(e) {
   e.preventDefault();
   const { state, t, createBilingualText, showToast, sendNotification } = core();
   const providerType = document.getElementById("inpTrType").value || "trainer";
-  const depositNeeded = !isSuperAdmin() && providerType === "trainer" ? getTrainerDepositEGP() : 0;
+  const deliveryMode = document.getElementById("inpTrDeliveryMode").value || "offline";
+  const trainingLocRaw = deliveryMode === "offline" ? (document.getElementById("inpTrLocation").value || "").trim() : "";
+  const agreedBranding = document.getElementById("chkTrBrandingAgree")?.checked;
+
+  if (deliveryMode === "offline" && !trainingLocRaw) {
+    showToast("يرجى كتابة مكان وعنوان التدريب للكورس الأوفلاين.");
+    return;
+  }
+  if (!agreedBranding) {
+    showToast("يرجى الموافقة على شرط شعار (لوجو) آفاق قبل إرسال الكورس.");
+    return;
+  }
+
+  // خصم جدية الـ 100 ج.م على كلٍ من المدرب الحر ومراكز التدريب
+  const depositNeeded = !isSuperAdmin() && ["trainer", "center"].includes(providerType) ? getTrainerDepositEGP() : 0;
   const bal = Number(state.userData?.balanceEGP || 0);
 
   if (depositNeeded > 0 && bal < depositNeeded) {
-    showToast(`مطلوب رصيد جدية كورس (${depositNeeded} ${t("egp")}) في محفظتك أولاً (يُرد 100% لو تم الإلغاء من طرف آفاق).`);
+    showToast(`مطلوب رصيد جدية كورس (${depositNeeded} ${t("egp")}) في محفظتك أولاً (يُرد 100% لو تم الرفض أو الإلغاء من طرف آفاق).`);
     document.getElementById("trainerCourseModal").classList.add("hidden");
     openAccountWithTab("wallet");
     return;
@@ -1449,7 +1552,7 @@ async function handleTrainerCourseSubmit(e) {
           userName: state.userData?.name || "",
           amountEGP: depositNeeded,
           method: "wallet",
-          reference: `COURSE-DEPOSIT: ${document.getElementById("inpTrTitle").value.trim().slice(0, 40)}`,
+          reference: `COURSE-DEPOSIT (${providerType}): ${document.getElementById("inpTrTitle").value.trim().slice(0, 35)}`,
           status: "approved",
           createdAt: serverTimestamp(),
           createdAtMs: Date.now()
@@ -1458,11 +1561,16 @@ async function handleTrainerCourseSubmit(e) {
       core().refreshAccountUI();
     }
 
-    const [titleBi, durBi, bodyBi] = await Promise.all([
+    const [titleBi, durBi, bodyBi, locBi] = await Promise.all([
       createBilingualText(document.getElementById("inpTrTitle").value),
       createBilingualText(document.getElementById("inpTrDur").value),
-      createBilingualText(document.getElementById("inpTrDetails").value)
+      createBilingualText(document.getElementById("inpTrDetails").value),
+      createBilingualText(trainingLocRaw)
     ]);
+
+    const brandingTermText = deliveryMode === "offline"
+      ? `تعهّد بوضع بانر يحمل لوجو آفاق + اسم ${providerType === "center" ? "المركز" : "المدرب"} في مكان التدريب`
+      : "تعهّد بوضع لوجو آفاق داخل العرض التقديمي (البريزنتيشن) طوال الكورس";
 
     await addDoc(collection(db, "home_posts"), {
       type: "course",
@@ -1474,6 +1582,10 @@ async function handleTrainerCourseSubmit(e) {
       trainerTitle,
       providerName,
       providerDisplay: "",
+      deliveryMode,
+      trainingLocation: locBi,
+      brandingTermsAccepted: true,
+      brandingTermText,
       depositPaidEGP: depositNeeded,
       depositRefunded: false,
       commissionPct: getCourseCommissionPct(),
@@ -1486,11 +1598,11 @@ async function handleTrainerCourseSubmit(e) {
       createdAtMs: Date.now()
     });
 
-    const creditPreview = providerType === "center" ? `بالتعاون مع ${providerName}` : `${trainerTitle} ${providerName}`;
+    const creditPreview = providerType === "center" ? `مركز ${providerName}` : `${trainerTitle} ${providerName}`;
     sendNotification({
       userId: "ADMIN",
       type: "trainer_course_pending",
-      titleAr: "كورس جديد مرسل للمراجعة",
+      titleAr: `كورس ${deliveryMode === "offline" ? "أوفلاين" : "أونلاين"} جديد للمراجعة`,
       titleEn: "New Course Pending Review",
       bodyAr: `(${creditPreview}) أرسل كورس (${titleBi.ar})${depositNeeded ? ` — تم سداد جدية ${depositNeeded} ج.م` : ""}.`,
       bodyEn: `(${creditPreview}) submitted (${titleBi.en}) for review.`
@@ -2175,6 +2287,7 @@ function renderRequestsTab() {
               <div>
                 <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
                 <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
+                <div class="muted-xs">${escapeHtml(formatCourseModeLine(c))}</div>
                 <div class="muted-xs">${c.priceEGP} ${t("egp")} • ${escapeHtml(c.startDate || "")}${c.depositPaidEGP ? ` • جدية: ${c.depositPaidEGP} ج.م` : ""}</div>
               </div>
               ${getReqStatusBadge(c.approvalStatus || "pending")}
