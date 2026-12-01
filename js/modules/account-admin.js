@@ -1,5 +1,5 @@
-// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، بورتفوليو الجهات والمدربين، ولوحة الإدارة (v14) =====
-import { db } from "../config/firebase.js?v=14";
+// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، الشهادات A4، ولوحة الإدارة الشاملة (v15) =====
+import { db } from "../config/firebase.js?v=15";
 import {
   doc,
   getDoc,
@@ -13,7 +13,7 @@ import {
   where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { SPECIALTY_KEYS } from "../data/catalog.js?v=14";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=15";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -69,13 +69,21 @@ export function renderAccountExtrasView(ctx) {
   else if (s.accountSubTab === "admin") renderAdminPanelSection(body, ctx);
 }
 
-// ===== 1. السيرة الذاتية والبورتفوليو الفردي (CV A4) =====
+// ===== 1. السيرة الذاتية والبورتفوليو الفردي (CV A4) + شهادات آفاق الاحترافية =====
 function renderPortfolioSection(body, ctx) {
-  const { core, s, compressImageFile, openSingleCVPreview } = ctx;
+  const {
+    core, s, compressImageFile, openSingleCVPreview,
+    mergeUserCertificates, getCoursesCtx, openCertificateA4Modal,
+    openHardcopyCertModal, getHardcopyCertPrice
+  } = ctx;
   const { state, t, escapeHtml, getLocalizedText } = core();
   const u = state.userData;
   const p = u.portfolio || {};
-  const afaqCerts = Array.isArray(u.afaqCertificates) ? u.afaqCertificates : [];
+  const afaqCerts = mergeUserCertificates
+    ? mergeUserCertificates(u.afaqCertificates || [])
+    : (Array.isArray(u.afaqCertificates) ? u.afaqCertificates : []);
+  const hcPrice = getHardcopyCertPrice ? getHardcopyCertPrice() : 300;
+
   s.tempPhotoBase64 = p.photoBase64 || "";
   s.draftExperiences = Array.isArray(p.experiences) ? [...p.experiences] : [];
   s.draftCertificates = Array.isArray(p.certificates) ? [...p.certificates] : [];
@@ -118,7 +126,25 @@ function renderPortfolioSection(body, ctx) {
     <div class="section-card" style="margin-top:0">
       <div class="section-title">${t("portfolioTitle")}</div>
       <p class="muted-sm">${t("portfolioSubtitle")}</p>
-      ${afaqCerts.length ? `<div style="margin:10px 0"><div class="form-label">🏅 ${t("afaqCertsHeading")}</div>${afaqCerts.map((ac) => `<div class="afaq-cert-pill"><strong>${escapeHtml(ac.courseTitle)}</strong> — <span>QR: ${escapeHtml(ac.code)}</span> (${escapeHtml(ac.issueDate || "")})</div>`).join("")}</div>` : ""}
+
+      ${afaqCerts.length ? `
+        <div style="margin:12px 0">
+          <div class="form-label">🏅 ${t("afaqCertsHeading")} (تم تدريبه بواسطة آفاق)</div>
+          ${afaqCerts.map((ac, idx) => `
+            <div class="afaq-cert-card">
+              <div class="afaq-cert-card-title">✓ ${escapeHtml(ac.courseTitleEn || ac.courseTitle || "Afaq Course")}</div>
+              <div class="afaq-cert-card-meta">
+                <b>تم تدريبه بواسطة منصة آفاق للتدريب</b> • كود التحقق: <b>${escapeHtml(ac.code)}</b> • ${escapeHtml(ac.issueDate || "")}
+                ${ac.studentNameEn ? `<br/>الاسم بالشهادة: <b dir="ltr">${escapeHtml(ac.studentNameEn)}</b>` : ""}
+              </div>
+              <div class="actions-row" style="margin-top:8px">
+                <button type="button" class="btn-primary btn-sm btn-pf-view-cert" data-cidx="${idx}">🏅 عرض وطباعة الشهادة (A4)</button>
+                <button type="button" class="btn-gold btn-sm btn-pf-hardcopy-cert" data-cidx="${idx}">📦 طلبها ورقياً (${hcPrice} ج.م)</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
 
       <form id="portfolioForm">
         <div class="form-group">
@@ -178,6 +204,19 @@ function renderPortfolioSection(body, ctx) {
 
   drawExps();
   drawCerts();
+
+  body.querySelectorAll(".btn-pf-view-cert").forEach((b) =>
+    b.addEventListener("click", () => {
+      const cert = afaqCerts[Number(b.dataset.cidx)];
+      if (cert && openCertificateA4Modal) openCertificateA4Modal(cert, getCoursesCtx());
+    })
+  );
+  body.querySelectorAll(".btn-pf-hardcopy-cert").forEach((b) =>
+    b.addEventListener("click", () => {
+      const cert = afaqCerts[Number(b.dataset.cidx)];
+      if (cert && openHardcopyCertModal) openHardcopyCertModal(cert, getCoursesCtx());
+    })
+  );
 
   document.getElementById("btnAddExpItem").addEventListener("click", () => {
     const role = document.getElementById("inpExpRole").value.trim();
@@ -367,7 +406,7 @@ function renderWalletSection(body, ctx) {
   });
 }
 
-// ===== 3. التوثيق الديناميكي حسب نوع الحساب (كاميرا + رفع ملف + OCR + تجديد الأوراق + الاشتراكات) =====
+// ===== 3. التوثيق الديناميكي حسب نوع الحساب =====
 function getRequiredDocsForRole(role, companyScope) {
   if (role === "company") {
     if (companyScope === "outside_egypt") {
@@ -560,9 +599,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     renderDynamicVerifyAndSubSection(body, ctx);
   });
 
-  document.getElementById("inpVerifyDocExpiry")?.addEventListener("change", (e) => {
-    s.verifyDocExpiry = e.target.value;
-  });
+  document.getElementById("inpVerifyDocExpiry")?.addEventListener("change", (e) => { s.verifyDocExpiry = e.target.value; });
   document.getElementById("inpVerifyTrainerTitle")?.addEventListener("change", (e) => { s.verifyTrainerTitle = e.target.value; });
   document.getElementById("inpVerifyPlacesTaught")?.addEventListener("input", (e) => { s.verifyPlacesTaught = e.target.value; });
   document.getElementById("inpVerifyPlacesTrained")?.addEventListener("input", (e) => { s.verifyPlacesTrained = e.target.value; });
@@ -588,10 +625,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
       await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal, subPaidEndsAtMs: newEnd });
       try {
         await setDoc(doc(db, "agency_pages", state.user.uid), {
-          ownerId: state.user.uid,
-          officeType: role,
-          subPaidEndsAtMs: newEnd,
-          updatedAtMs: Date.now()
+          ownerId: state.user.uid, officeType: role, subPaidEndsAtMs: newEnd, updatedAtMs: Date.now()
         }, { merge: true });
       } catch (_) {}
       await addDoc(collection(db, "wallet_requests"), {
@@ -694,21 +728,12 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
       const reqRole = isPageOwnerAccount() ? role : "agency";
 
       const payload = {
-        requestType: "office_verify",
-        isRenewal,
-        userId: state.user.uid,
-        userEmail: state.user.email,
-        officeName,
-        officeCity,
-        requestedRole: reqRole,
+        requestType: "office_verify", isRenewal,
+        userId: state.user.uid, userEmail: state.user.email,
+        officeName, officeCity, requestedRole: reqRole,
         companyScope: reqRole === "company" ? (s.verifyCompanyScope || "inside_egypt") : "",
-        docs: submittedDocs,
-        docExpiryDate: docExpiry,
-        crExpiry: docExpiry,
-        hasManualEdits,
-        status: "pending",
-        createdAt: serverTimestamp(),
-        createdAtMs: Date.now()
+        docs: submittedDocs, docExpiryDate: docExpiry, crExpiry: docExpiry,
+        hasManualEdits, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       };
 
       if (reqRole === "trainer") {
@@ -722,8 +747,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
       await addDoc(collection(db, "agency_requests"), payload);
 
       sendNotification({
-        userId: "ADMIN",
-        type: "office_verify_request",
+        userId: "ADMIN", type: "office_verify_request",
         titleAr: hasManualEdits
           ? `⚠️ طلب ${isRenewal ? "تجديد" : "توثيق"} (تم تعديل أرقام OCR يدوياً)`
           : `طلب ${isRenewal ? "تجديد مستندات" : "توثيق حساب"} جديد (${reqRole})`,
@@ -999,23 +1023,16 @@ function renderAccountSettingsSection(body, ctx) {
       ]);
       const keepVerified = Boolean(myPage.verified ?? state.userData.verified);
       const pageData = {
-        ownerId: state.user.uid,
-        officeType: state.userData.role,
-        verified: keepVerified,
-        activated: keepVerified,
+        ownerId: state.user.uid, officeType: state.userData.role,
+        verified: keepVerified, activated: keepVerified,
         subTrialEndsAtMs: Number(state.userData?.subTrialEndsAtMs || myPage.subTrialEndsAtMs || 0),
         subPaidEndsAtMs: Number(state.userData?.subPaidEndsAtMs || myPage.subPaidEndsAtMs || 0),
         logoBase64: s.tempEntityLogoBase64 || "",
-        name: nameBi,
-        city: cityBi,
-        address: addressBi,
-        workingHours: hoursBi,
+        name: nameBi, city: cityBi, address: addressBi, workingHours: hoursBi,
         phone: document.getElementById("inpOfPhone").value.trim(),
         website: document.getElementById("inpOfWebsite").value.trim(),
         license: document.getElementById("inpOfLicense")?.value.trim() || "",
-        about: aboutBi,
-        services: s.draftEntityServices,
-        updatedAtMs: Date.now()
+        about: aboutBi, services: s.draftEntityServices, updatedAtMs: Date.now()
       };
       if (isTrainer) {
         pageData.trainerTitle = document.getElementById("inpOfTrainerTitle")?.value || "المدرب";
@@ -1032,22 +1049,29 @@ function renderAccountSettingsSection(body, ctx) {
   });
 }
 
-// ===== 5. لوحة الإدارة الشاملة (توثيق وتجديد، بلاغات، محفظة، كورسات، عمالة، شهادات، أسعار وإعدادات) =====
+// ===== 5. لوحة الإدارة الشاملة =====
 function renderAdminPanelSection(body, ctx) {
   const {
     core, s, getReqStatusBadge, openImageLightbox, formatCourseProviderLine,
     formatCourseModeLine, openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
-    loadAllData, renderHomeTab, getTrialDays, getCourseCommissionPct, refundTrainerDepositIfPaid
+    loadAllData, renderHomeTab, getTrialDays, getCourseCommissionPct,
+    refundTrainerDepositIfPaid, getEffectiveCourses, getCoursesCtx,
+    openTrainerAttendanceDashboard, handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone
   } = ctx;
   const { t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
   const pendingReportsCount = (s.adminReports || []).filter((r) => r.status === "pending").length;
+  const pendingCourseChanges = (s.adminCourseChangeReqs || []).filter((r) => r.status === "pending");
+  const totalCoursesAlerts = s.adminPendingCourses.length + pendingCourseChanges.length;
+  const pendingWalletCount = s.adminWalletReqs.filter(
+    (x) => (x.status === "pending" && x.requestType !== "course_booking") || (x.requestType === "cert_hardcopy" && x.shippingStatus === "paid_preparing")
+  ).length;
 
   body.innerHTML = `
     <div class="sub-tabs" style="margin-top:0">
       <button class="sub-tab-btn ${s.adminSubTab === "verify" ? "active" : ""}" data-admtab="verify">${t("adminTabVerify")} (${s.adminVerifyReqs.filter((x) => x.status === "pending").length})</button>
       <button class="sub-tab-btn ${s.adminSubTab === "reports" ? "active" : ""}" data-admtab="reports">🚩 البلاغات (${pendingReportsCount})</button>
-      <button class="sub-tab-btn ${s.adminSubTab === "wallet" ? "active" : ""}" data-admtab="wallet">${t("adminTabWallet")} (${s.adminWalletReqs.filter((x) => x.status === "pending" && x.requestType !== "course_booking").length})</button>
-      <button class="sub-tab-btn ${s.adminSubTab === "courses" ? "active" : ""}" data-admtab="courses">${t("adminTabCourses")} (${s.adminPendingCourses.length})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "wallet" ? "active" : ""}" data-admtab="wallet">${t("adminTabWallet")} (${pendingWalletCount})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "courses" ? "active" : ""}" data-admtab="courses">🎓 الكورسات (${totalCoursesAlerts})</button>
       <button class="sub-tab-btn ${s.adminSubTab === "manpower" ? "active" : ""}" data-admtab="manpower">${t("adminTabManpower")} (${s.adminManpowerReqs.length})</button>
       <button class="sub-tab-btn ${s.adminSubTab === "certs" ? "active" : ""}" data-admtab="certs">${t("adminTabCerts")}</button>
       <button class="sub-tab-btn ${s.adminSubTab === "notifs" ? "active" : ""}" data-admtab="notifs">⚙️ الإعدادات والأسعار</button>
@@ -1131,27 +1155,14 @@ function renderAdminPanelSection(body, ctx) {
 
           await updateDoc(doc(db, "agency_requests", req.id), { status: "approved", approvedExpiryDate: finalExp });
           await setDoc(doc(db, "users", req.userId), {
-            role: officeRole,
-            verified: true,
-            status: "active",
-            companyName: nameBi,
-            officeCity: cityBi,
-            docExpiryDate: finalExp,
-            commercialRegisterExpiry: finalExp,
-            subTrialEndsAtMs: trialEnd
+            role: officeRole, verified: true, status: "active", companyName: nameBi, officeCity: cityBi,
+            docExpiryDate: finalExp, commercialRegisterExpiry: finalExp, subTrialEndsAtMs: trialEnd
           }, { merge: true });
 
           const pagePayload = {
-            ownerId: req.userId,
-            officeType: officeRole,
-            verified: true,
-            activated: true,
-            subTrialEndsAtMs: trialEnd,
-            subPaidEndsAtMs: Number(uOld.subPaidEndsAtMs || 0),
-            name: nameBi,
-            city: cityBi,
-            license: req.docs?.license?.val || req.docs?.cr?.val || "",
-            updatedAtMs: Date.now()
+            ownerId: req.userId, officeType: officeRole, verified: true, activated: true,
+            subTrialEndsAtMs: trialEnd, subPaidEndsAtMs: Number(uOld.subPaidEndsAtMs || 0),
+            name: nameBi, city: cityBi, license: req.docs?.license?.val || req.docs?.cr?.val || "", updatedAtMs: Date.now()
           };
           if (officeRole === "trainer") {
             const [bioBi, taughtBi, trainedBi] = await Promise.all([
@@ -1170,8 +1181,7 @@ function renderAdminPanelSection(body, ctx) {
           await setDoc(doc(db, "agency_pages", req.userId), pagePayload, { merge: true });
 
           sendNotification({
-            userId: req.userId,
-            type: "office_verified",
+            userId: req.userId, type: "office_verified",
             titleAr: req.isRenewal ? "تم اعتماد تجديد مستنداتك بنجاح ✓" : "تم توثيق واعتماد حسابك على آفاق ✓",
             titleEn: req.isRenewal ? "Document Renewal Approved ✓" : "Your Account is Verified ✓",
             bodyAr: req.isRenewal
@@ -1197,7 +1207,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 2. تبويب البلاغات والشكاوى (🚩 Reports)
+  // 2. تبويب البلاغات (🚩 Reports)
   if (s.adminSubTab === "reports") {
     const reps = s.adminReports || [];
     if (!reps.length) { sub.innerHTML = `<div class="card empty-state"><p>لا توجد بلاغات واردة حالياً.</p></div>`; return; }
@@ -1269,25 +1279,86 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 3. المحفظة (شحن / سحب / اشتراكات / جدية الكورسات)
+  // 3. المحفظة + طلبات الشهادات الورقية (300 ج.م)
   if (s.adminSubTab === "wallet") {
-    const ops = s.adminWalletReqs.filter((w) => w.requestType !== "course_booking");
-    if (!ops.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
-    sub.innerHTML = ops.map((w) => `
-      <div class="admin-audit-card">
-        <div class="applicant-head">
-          <div>
-            <div style="font-weight:800;color:var(--navy)">
-              ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس (مدرب / مركز)" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
+    const hardcopies = s.adminHardcopyReqs || [];
+    const ops = s.adminWalletReqs.filter((w) => !["course_booking", "cert_hardcopy"].includes(w.requestType));
+
+    if (!hardcopies.length && !ops.length) {
+      sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`;
+      return;
+    }
+
+    sub.innerHTML = `
+      ${hardcopies.length ? `
+        <div class="section-title" style="margin-bottom:8px">📦 طلبات الشهادات الورقية (${hardcopies.length})</div>
+        ${hardcopies.map((h) => `
+          <div class="admin-audit-card" style="border-color:#EAB308;background:#FFFDF7">
+            <div class="applicant-head">
+              <div>
+                <div style="font-weight:800;color:var(--navy)">🏅 ${escapeHtml(h.courseTitle)} (${escapeHtml(h.certCode)})</div>
+                <div class="muted-xs">👤 ${escapeHtml(h.userName)} • <b dir="ltr">${escapeHtml(h.studentNameEn || "")}</b></div>
+                <div class="muted-xs">📍 ${escapeHtml(h.city)} — ${escapeHtml(h.address)}</div>
+                <div class="muted-xs">📞 ${escapeHtml(h.phone)} • 💰 ${h.amountEGP} ${t("egp")} ${h.notes ? `• ملاحظة: ${escapeHtml(h.notes)}` : ""}</div>
+              </div>
+              ${h.shippingStatus === "shipped"
+                ? `<span class="status-badge status-approved">تم الشحن ✓</span>`
+                : h.status === "approved"
+                  ? `<span class="status-badge status-interview">مدفوع — جاري التجهيز</span>`
+                  : `<span class="status-badge status-pending">انتظار الدفع</span>`}
             </div>
-            <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
+            <div class="contact-actions-bar">
+              <button class="btn-contact btn-chat btn-chat-hc" data-uid="${h.userId}" data-name="${escapeHtml(h.userName)}">💬 شات</button>
+              <a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(h.phone, `مرحباً ${h.userName} — بخصوص طلب الشهادة الورقية (${h.certCode}) من منصة آفاق`)}">🟢 واتساب</a>
+              <a class="btn-contact btn-call" href="tel:${escapeHtml(h.phone)}">📞 اتصال</a>
+              ${h.status === "approved" && h.shippingStatus !== "shipped" ? `<button class="btn-success btn-sm btn-mark-hc-shipped" data-id="${h.id}">🚚 تم الشحن والتسليم ✓</button>` : ""}
+            </div>
           </div>
-          ${getReqStatusBadge(w.status)}
-        </div>
-        ${w.proofBase64 ? `<img src="${w.proofBase64}" class="doc-preview-img btn-zoom-proof" alt="Proof" />` : ""}
-        ${w.status === "pending" ? `<div class="actions-row"><button class="btn-success btn-adm-approve-wal" data-id="${w.id}">${t("adminApproveBtn")}</button><button class="btn-danger-outline btn-adm-reject-wal" data-id="${w.id}">${t("adminRejectBtn")}</button></div>` : ""}
-      </div>
-    `).join("");
+        `).join("")}
+      ` : ""}
+
+      ${ops.length ? `
+        <div class="section-title" style="margin:10px 0 8px">💳 عمليات الشحن والسحب والاشتراكات</div>
+        ${ops.map((w) => `
+          <div class="admin-audit-card">
+            <div class="applicant-head">
+              <div>
+                <div style="font-weight:800;color:var(--navy)">
+                  ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس (مدرب / مركز)" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
+                </div>
+                <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
+              </div>
+              ${getReqStatusBadge(w.status)}
+            </div>
+            ${w.proofBase64 ? `<img src="${w.proofBase64}" class="doc-preview-img btn-zoom-proof" alt="Proof" />` : ""}
+            ${w.status === "pending" ? `<div class="actions-row"><button class="btn-success btn-adm-approve-wal" data-id="${w.id}">${t("adminApproveBtn")}</button><button class="btn-danger-outline btn-adm-reject-wal" data-id="${w.id}">${t("adminRejectBtn")}</button></div>` : ""}
+          </div>
+        `).join("")}
+      ` : ""}
+    `;
+
+    sub.querySelectorAll(".btn-chat-hc").forEach((b) =>
+      b.addEventListener("click", () => startDirectChat(b.dataset.uid, b.dataset.name))
+    );
+    sub.querySelectorAll(".btn-mark-hc-shipped").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const h = hardcopies.find((x) => x.id === btn.dataset.id);
+        if (!h) return;
+        btn.disabled = true;
+        await updateDoc(doc(db, "wallet_requests", h.id), { shippingStatus: "shipped", shippedAtMs: Date.now() });
+        sendNotification({
+          userId: h.userId,
+          type: "cert_issued",
+          titleAr: "🚚 تم شحن شهادتك الورقية المعتمدة من آفاق ✓",
+          titleEn: "Your Hardcopy Certificate Has Been Shipped ✓",
+          bodyAr: `تم تجهيز وشحن شهادتك الورقية (${h.certCode}) إلى عنوانك (${h.city} — ${h.address}).`,
+          bodyEn: `Your hardcopy certificate (${h.certCode}) has been shipped.`,
+          route: { tab: "requests" }
+        });
+        showToast("تم تأكيد الشحن وإرسال إشعار للمتدرب ✓");
+        await loadAllData();
+      })
+    );
 
     sub.querySelectorAll(".btn-zoom-proof").forEach((img) => img.addEventListener("click", () => openImageLightbox(img.src)));
     sub.querySelectorAll(".btn-adm-approve-wal").forEach((btn) =>
@@ -1326,39 +1397,124 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 4. مراجعة كورسات المدربين والمراكز (أوفلاين/أونلاين + مكان التدريب + شرط اللوجو + عمولة آفاق + رد الجدية)
+  // 4. مراجعة الكورسات + طلبات التأجيل والإلغاء + داشبورد الحضور للكورسات الجارية
   if (s.adminSubTab === "courses") {
     const commPct = getCourseCommissionPct();
-    if (!s.adminPendingCourses.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
-    sub.innerHTML = s.adminPendingCourses.map((c) => {
-      const price = Number(c.priceEGP || 0);
-      const afaqShare = Math.round((price * commPct) / 100);
-      const trainerNet = Math.max(0, price - afaqShare);
-      const modeText = formatCourseModeLine ? formatCourseModeLine(c) : "";
-      return `
-        <div class="admin-audit-card">
-          <div class="applicant-head">
-            <div>
-              <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
-              <div class="muted-xs" style="font-weight:700;color:var(--navy)">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
-              <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-top:2px">${escapeHtml(modeText)}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""}</div>
-              <div class="muted-xs">${escapeHtml(c.trainerEmail || "")} • 📅 ${escapeHtml(c.startDate || "")} • 💰 ${price} ${t("egp")}</div>
-              <div class="muted-xs" style="margin-top:3px;color:#15803D;font-weight:700">
-                عمولة آفاق (${commPct}%): ${afaqShare} ج.م • صافي المدرب/المركز لكل متدرب: ${trainerNet} ج.م
-                ${c.depositPaidEGP ? ` • جدية مدفوعة: ${c.depositPaidEGP} ج.م` : ""}
+    const changeReqs = s.adminCourseChangeReqs || [];
+    const activeCourses = getEffectiveCourses ? getEffectiveCourses().filter((c) => !c.isSeed) : [];
+
+    sub.innerHTML = `
+      ${changeReqs.length ? `
+        <div class="section-title" style="margin-bottom:8px">⚠️ طلبات تأجيل وإلغاء الكورسات (${pendingCourseChanges.length} قيد المراجعة)</div>
+        ${changeReqs.map((r) => {
+          const isPostpone = r.requestType === "course_postpone_req";
+          return `
+            <div class="admin-audit-card" style="border-color:${isPostpone ? "#F59E0B" : "#EF4444"}">
+              <div class="applicant-head">
+                <div>
+                  <span class="report-reason-badge" style="${isPostpone ? "background:#FEF3C7;color:#92400E;border-color:#FCD34D" : ""}">
+                    ${isPostpone ? "📅 طلب تأجيل كورس" : "⛔ طلب إلغاء كورس"}
+                  </span>
+                  <div style="font-weight:800;color:var(--navy)">${escapeHtml(r.courseTitle)}</div>
+                  <div class="muted-xs">المُقدّم: ${escapeHtml(r.userName || r.userEmail)} • الموعد الحالي: ${escapeHtml(r.oldStartDate || "-")}</div>
+                  ${isPostpone ? `<div class="muted-xs" style="color:#1D4ED8;font-weight:800">الموعد الجديد المقترح: ${escapeHtml(r.newStartDate || "-")}</div>` : ""}
+                </div>
+                ${getReqStatusBadge(r.status)}
               </div>
+              <div class="note-box"><strong>السبب:</strong> ${escapeHtml(r.reason || "-")}</div>
+              ${r.status === "pending" ? `
+                <div class="actions-row">
+                  <button class="${isPostpone ? "btn-success" : "btn-danger"} btn-sm btn-adm-approve-crs-chg" data-id="${r.id}">
+                    ${isPostpone ? "✓ اعتماد التأجيل وإشعار المتدربين" : "✓ اعتماد الإلغاء (رد للمحافظ بدون رد الجدية)"}
+                  </button>
+                  <button class="btn-outline btn-sm btn-adm-reject-crs-chg" data-id="${r.id}">رفض الطلب</button>
+                </div>
+              ` : ""}
             </div>
-            ${getReqStatusBadge("pending")}
+          `;
+        }).join("")}
+      ` : ""}
+
+      <div class="section-title" style="margin:10px 0 8px">🆕 كورسات جديدة للمراجعة (${s.adminPendingCourses.length})</div>
+      ${!s.adminPendingCourses.length
+        ? `<div class="card empty-state" style="padding:14px"><p>لا توجد كورسات جديدة قيد المراجعة حالياً.</p></div>`
+        : s.adminPendingCourses.map((c) => {
+            const price = Number(c.priceEGP || 0);
+            const afaqShare = Math.round((price * commPct) / 100);
+            const trainerNet = Math.max(0, price - afaqShare);
+            const modeText = formatCourseModeLine ? formatCourseModeLine(c) : "";
+            return `
+              <div class="admin-audit-card">
+                <div class="applicant-head">
+                  <div>
+                    <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
+                    <div class="muted-xs" style="font-weight:700;color:var(--navy)">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
+                    <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-top:2px">${escapeHtml(modeText)}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""}</div>
+                    <div class="muted-xs">${escapeHtml(c.trainerEmail || "")} • 📅 ${escapeHtml(c.startDate || "")} • 💰 ${price} ${t("egp")}</div>
+                    <div class="muted-xs" style="margin-top:3px;color:#15803D;font-weight:700">
+                      عمولة آفاق (${commPct}%): ${afaqShare} ج.م • صافي المدرب/المركز لكل متدرب: ${trainerNet} ج.م
+                      ${c.depositPaidEGP ? ` • جدية مدفوعة: ${c.depositPaidEGP} ج.م` : ""}
+                    </div>
+                  </div>
+                  ${getReqStatusBadge("pending")}
+                </div>
+                ${c.brandingTermText ? `<div class="admin-audit-ok" style="margin:6px 0">✓ ${escapeHtml(c.brandingTermText)}</div>` : ""}
+                <div class="job-desc">${escapeHtml(getLocalizedText(c.body))}</div>
+                <div class="actions-row">
+                  <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">تعديل وموافقة ونشر باسم آفاق للتدريب ✓</button>
+                  <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض الكورس (مع رد الجدية)</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+
+      ${activeCourses.length ? `
+        <div class="section-title" style="margin:14px 0 8px">📋 الكورسات المنشورة الحالية (مراقبة الحضور والشهادات)</div>
+        ${activeCourses.map((c) => `
+          <div class="admin-audit-card">
+            <div class="applicant-head">
+              <div>
+                <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
+                <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")}</div>
+              </div>
+              <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 الحضور والجروب</button>
+            </div>
           </div>
-          ${c.brandingTermText ? `<div class="admin-audit-ok" style="margin:6px 0">✓ ${escapeHtml(c.brandingTermText)}</div>` : ""}
-          <div class="job-desc">${escapeHtml(getLocalizedText(c.body))}</div>
-          <div class="actions-row">
-            <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">تعديل وموافقة ونشر باسم آفاق للتدريب ✓</button>
-            <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض الكورس (مع رد الجدية)</button>
-          </div>
-        </div>
-      `;
-    }).join("");
+        `).join("")}
+      ` : ""}
+    `;
+
+    sub.querySelectorAll(".btn-adm-approve-crs-chg").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = changeReqs.find((x) => x.id === btn.dataset.id);
+        if (!r) return;
+        btn.disabled = true;
+        if (r.requestType === "course_postpone_req") {
+          await handleAdminApproveCoursePostpone(r, getCoursesCtx());
+        } else {
+          await handleAdminApproveCourseCancel(r, getCoursesCtx());
+        }
+      })
+    );
+
+    sub.querySelectorAll(".btn-adm-reject-crs-chg").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = changeReqs.find((x) => x.id === btn.dataset.id);
+        await updateDoc(doc(db, "agency_requests", btn.dataset.id), { status: "rejected" });
+        if (r) {
+          sendNotification({
+            userId: r.userId,
+            type: "trainer_course_rejected",
+            titleAr: "رفض طلب تعديل/إلغاء الكورس",
+            titleEn: "Course Change Request Declined",
+            bodyAr: `لم توافق إدارة آفاق على طلب ${r.requestType === "course_postpone_req" ? "تأجيل" : "إلغاء"} كورس (${r.courseTitle}) — يرجى التواصل مع الإدارة.`,
+            bodyEn: `Your change request for (${r.courseTitle}) was declined.`
+          });
+        }
+        showToast("تم رفض الطلب وإخطار صاحب الكورس.");
+        await loadAllData();
+      })
+    );
 
     sub.querySelectorAll(".btn-adm-edit-approve-crs").forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -1381,6 +1537,12 @@ function renderAdminPanelSection(body, ctx) {
         }
         showToast(t("reqStatusRejected"));
         await loadAllData();
+      })
+    );
+    sub.querySelectorAll(".btn-adm-open-crs-dash").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const c = activeCourses.find((x) => x.id === btn.dataset.cid);
+        if (c && openTrainerAttendanceDashboard) openTrainerAttendanceDashboard(c, getCoursesCtx());
       })
     );
     return;
@@ -1407,15 +1569,15 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 6. إصدار شهادات QR
+  // 6. إصدار شهادة QR يدوياً من الإدارة
   if (s.adminSubTab === "certs") {
     sub.innerHTML = `
       <div class="section-card" style="margin-top:0">
         <div class="section-title">🏅 ${t("issueCertTitle")}</div>
         <form id="issueCertForm" style="margin-top:10px">
           <div class="form-group"><label class="form-label">${t("issueCertEmail")}</label><input type="email" id="inpCertEmail" class="input" required placeholder="user@gmail.com" /></div>
-          <div class="form-group"><label class="form-label">${t("issueCertStudentEn")}</label><input type="text" id="inpCertStudent" class="input" required /></div>
-          <div class="form-group"><label class="form-label">${t("issueCertCourse")}</label><input type="text" id="inpCertCourse" class="input" required /></div>
+          <div class="form-group"><label class="form-label">الاسم الرباعي بالإنجليزية (للشهادة) *</label><input type="text" id="inpCertStudent" class="input" dir="ltr" required placeholder="Adel Nabil Abdalla Mohamed" /></div>
+          <div class="form-group"><label class="form-label">اسم الكورس بالإنجليزية (للشهادة) *</label><input type="text" id="inpCertCourse" class="input" dir="ltr" required placeholder="Construction Site Management" /></div>
           <button type="submit" id="btnIssueCert" class="btn-primary full-width">${t("issueCertBtn")}</button>
         </form>
       </div>
@@ -1427,17 +1589,25 @@ function renderAdminPanelSection(body, ctx) {
       const email = document.getElementById("inpCertEmail").value.trim().toLowerCase();
       const studentName = document.getElementById("inpCertStudent").value.trim();
       const courseTitle = document.getElementById("inpCertCourse").value.trim();
-      const code = `AFAQ-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const code = `AFAQ-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
       const issueDate = new Date().toISOString().slice(0, 10);
       try {
-        await setDoc(doc(db, "certificates", code), { code, studentEmail: email, studentNameEn: studentName, courseTitleEn: courseTitle, issueDate, createdAt: serverTimestamp() });
+        await setDoc(doc(db, "certificates", code), {
+          code, studentEmail: email, studentNameEn: studentName, courseTitleEn: courseTitle,
+          providerLineEn: "Afaq Training Platform", issueDate, createdAt: serverTimestamp(), createdAtMs: Date.now()
+        });
         const uSnap = await getDocs(query(collection(db, "users"), where("email", "==", email)));
         if (!uSnap.empty) {
           const uDoc = uSnap.docs[0];
           const existingCerts = Array.isArray(uDoc.data().afaqCertificates) ? uDoc.data().afaqCertificates : [];
-          existingCerts.unshift({ code, courseTitle, issueDate });
+          existingCerts.unshift({ code, studentNameEn: studentName, courseTitleEn: courseTitle, courseTitle, issueDate });
           await updateDoc(doc(db, "users", uDoc.id), { afaqCertificates: existingCerts });
-          sendNotification({ userId: uDoc.id, type: "cert_issued", titleAr: "مبروك! صدرت شهادتك على آفاق 🏅", titleEn: "Verified Certificate Issued 🏅", bodyAr: `تمت إضافة شهادة (${courseTitle}) بكود (${code}) في بورتفوليوك.`, bodyEn: `Certificate (${courseTitle}) added to your portfolio.` });
+          sendNotification({
+            userId: uDoc.id, type: "cert_issued",
+            titleAr: "مبروك! صدرت شهادتك على آفاق 🏅", titleEn: "Verified Certificate Issued 🏅",
+            bodyAr: `تمت إضافة شهادة (${courseTitle}) بكود (${code}) في بورتفوليوك للطباعة A4 أو طلبها ورقياً.`,
+            bodyEn: `Certificate (${courseTitle}) added to your portfolio.`
+          });
         }
         showToast(`${t("certIssuedSuccess")} (${code})`);
         document.getElementById("issueCertForm").reset();
@@ -1483,10 +1653,14 @@ function renderAdminPanelSection(body, ctx) {
         </div>
 
         <div class="doc-capture-box">
-          <div class="form-label">🎓 المدرب الحر ومراكز التدريب (الكورسات)</div>
+          <div class="form-label">🎓 الكورسات والشهادات الورقية</div>
           <div class="form-row">
-            <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس للمدربين والمراكز (ج.م)</label><input type="number" id="inpSetTrDeposit" class="input" style="margin-bottom:0" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
-            <div class="form-group" style="margin-bottom:0"><label class="form-label">عمولة آفاق (%)</label><input type="number" id="inpSetCourseComm" class="input" style="margin-bottom:0" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
+            <div class="form-group"><label class="form-label">جدية الكورس (مدرب/مركز)</label><input type="number" id="inpSetTrDeposit" class="input" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
+            <div class="form-group"><label class="form-label">عمولة آفاق (%)</label><input type="number" id="inpSetCourseComm" class="input" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">📦 سعر الشهادة الورقية (بالختم والعلامة المائية والشحن - ج.م)</label>
+            <input type="number" id="inpSetHardcopyPrice" class="input" style="margin-bottom:0" min="0" value="${Number(ts.hardcopyCertPriceEGP ?? 300)}" />
           </div>
         </div>
 
@@ -1540,6 +1714,7 @@ function renderAdminPanelSection(body, ctx) {
       featuredPrice30d: Number(document.getElementById("inpSetFeat30").value || 0),
       trainerDepositEGP: Number(document.getElementById("inpSetTrDeposit").value || 0),
       courseCommissionPct: Number(document.getElementById("inpSetCourseComm").value || 0),
+      hardcopyCertPriceEGP: Number(document.getElementById("inpSetHardcopyPrice").value || 300),
       updatedAtMs: Date.now()
     };
     await setDoc(doc(db, "settings", "transfer_accounts"), updated, { merge: true });
