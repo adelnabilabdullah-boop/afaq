@@ -1,5 +1,5 @@
-// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، بورتفوليو الجهات والمدربين، ولوحة الإدارة (v13) =====
-import { db } from "../config/firebase.js?v=13";
+// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، بورتفوليو الجهات والمدربين، ولوحة الإدارة (v14) =====
+import { db } from "../config/firebase.js?v=14";
 import {
   doc,
   getDoc,
@@ -13,7 +13,7 @@ import {
   where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { SPECIALTY_KEYS } from "../data/catalog.js?v=13";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=14";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -375,7 +375,6 @@ function getRequiredDocsForRole(role, companyScope) {
         { key: "foreignProof", title: "📄 ما يثبت تسجيل/ملكية الشركة خارج مصر (سجل تجاري أجنبي / تفويض)", fieldLabel: "رقم تسجيل الشركة بالخارج" }
       ];
     }
-    // شركة داخل مصر: السجل التجاري والبطاقة الضريبية فقط (بدون بطاقة شخصية)
     return [
       { key: "cr", title: "📑 السجل التجاري للشركة (داخل مصر)", fieldLabel: "رقم السجل التجاري" },
       { key: "tax", title: "🧾 البطاقة الضريبية للشركة", fieldLabel: "رقم التسجيل الضريبي" }
@@ -404,7 +403,6 @@ function getRequiredDocsForRole(role, companyScope) {
       { key: "idCard", title: "🪪 صورة البطاقة الشخصية للمدرب (إلزامي للاعتماد)", fieldLabel: "الرقم القومي" }
     ];
   }
-  // مكاتب إلحاق العمالة (agency) أو افتراضي
   return [
     { key: "idCard", title: "🪪 البطاقة الشخصية لصاحب المكتب", fieldLabel: "الرقم القومي" },
     { key: "cr", title: "📑 السجل التجاري", fieldLabel: "رقم السجل التجاري" },
@@ -570,7 +568,6 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
   document.getElementById("inpVerifyPlacesTrained")?.addEventListener("input", (e) => { s.verifyPlacesTrained = e.target.value; });
   document.getElementById("inpVerifyTrainerBio")?.addEventListener("input", (e) => { s.verifyTrainerBio = e.target.value; });
 
-  // تجديد الاشتراك الشهري للمكاتب (100 أو 50 حسب نوع الحساب) وتحديث الصفحة العامة فوراً
   document.getElementById("btnRenewOfficeSub")?.addEventListener("click", async () => {
     const bal = Number(state.userData?.balanceEGP || 0);
     if (bal < subPrice) {
@@ -615,7 +612,6 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     } catch (err) { showToast(err.message); }
   });
 
-  // التقاط بالكاميرا أو رفع ملف + OCR
   body.querySelectorAll(".doc-file-input").forEach((inp) => {
     inp.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
@@ -653,7 +649,6 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     });
   });
 
-  // رفع شهادات المدرب المتعددة
   body.querySelectorAll(".tr-cert-file-inp").forEach((inp) => {
     inp.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
@@ -675,7 +670,6 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     })
   );
 
-  // إرسال طلب التوثيق أو التجديد
   document.getElementById("btnSubmitVerifyDocs").addEventListener("click", async () => {
     const activeKeys = docsConfig.map((d) => d.key);
     const submittedDocs = {};
@@ -1042,8 +1036,8 @@ function renderAccountSettingsSection(body, ctx) {
 function renderAdminPanelSection(body, ctx) {
   const {
     core, s, getReqStatusBadge, openImageLightbox, formatCourseProviderLine,
-    openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, loadAllData,
-    renderHomeTab, getTrialDays, getCourseCommissionPct, refundTrainerDepositIfPaid
+    formatCourseModeLine, openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
+    loadAllData, renderHomeTab, getTrialDays, getCourseCommissionPct, refundTrainerDepositIfPaid
   } = ctx;
   const { t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
   const pendingReportsCount = (s.adminReports || []).filter((r) => r.status === "pending").length;
@@ -1070,7 +1064,7 @@ function renderAdminPanelSection(body, ctx) {
 
   const sub = document.getElementById("adminSubContent");
 
-  // 1. طلبات التوثيق وتجديد الأوراق (مع اعتماد تاريخ الانتهاء الجديد + ملف المدرب)
+  // 1. طلبات التوثيق وتجديد الأوراق
   if (s.adminSubTab === "verify") {
     if (!s.adminVerifyReqs.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
     sub.innerHTML = s.adminVerifyReqs.map((r) => {
@@ -1130,7 +1124,6 @@ function renderAdminPanelSection(body, ctx) {
           const tDays = getTrialDays();
           const uSnap = await getDoc(doc(db, "users", req.userId));
           const uOld = uSnap.exists() ? uSnap.data() : {};
-          // منح الفترة المجانية عند التوثيق الأول فقط إذا كانت مفعّلة في الإعدادات
           const existingTrial = Number(uOld.subTrialEndsAtMs || 0);
           const trialEnd = req.isRenewal
             ? existingTrial
@@ -1276,7 +1269,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 3. المحفظة (شحن / سحب / اشتراكات / جدية المدرب)
+  // 3. المحفظة (شحن / سحب / اشتراكات / جدية الكورسات)
   if (s.adminSubTab === "wallet") {
     const ops = s.adminWalletReqs.filter((w) => w.requestType !== "course_booking");
     if (!ops.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
@@ -1285,7 +1278,7 @@ function renderAdminPanelSection(body, ctx) {
         <div class="applicant-head">
           <div>
             <div style="font-weight:800;color:var(--navy)">
-              ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس مدرب" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
+              ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس (مدرب / مركز)" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
             </div>
             <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
           </div>
@@ -1333,7 +1326,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 4. مراجعة كورسات المدربين والمراكز (مع عمولة آفاق + رد الجدية عند الرفض)
+  // 4. مراجعة كورسات المدربين والمراكز (أوفلاين/أونلاين + مكان التدريب + شرط اللوجو + عمولة آفاق + رد الجدية)
   if (s.adminSubTab === "courses") {
     const commPct = getCourseCommissionPct();
     if (!s.adminPendingCourses.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
@@ -1341,24 +1334,27 @@ function renderAdminPanelSection(body, ctx) {
       const price = Number(c.priceEGP || 0);
       const afaqShare = Math.round((price * commPct) / 100);
       const trainerNet = Math.max(0, price - afaqShare);
+      const modeText = formatCourseModeLine ? formatCourseModeLine(c) : "";
       return `
         <div class="admin-audit-card">
           <div class="applicant-head">
             <div>
               <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
               <div class="muted-xs" style="font-weight:700;color:var(--navy)">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
+              <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-top:2px">${escapeHtml(modeText)}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""}</div>
               <div class="muted-xs">${escapeHtml(c.trainerEmail || "")} • 📅 ${escapeHtml(c.startDate || "")} • 💰 ${price} ${t("egp")}</div>
               <div class="muted-xs" style="margin-top:3px;color:#15803D;font-weight:700">
-                عمولة آفاق (${commPct}%): ${afaqShare} ج.م • صافي المدرب لكل متدرب: ${trainerNet} ج.م
+                عمولة آفاق (${commPct}%): ${afaqShare} ج.م • صافي المدرب/المركز لكل متدرب: ${trainerNet} ج.م
                 ${c.depositPaidEGP ? ` • جدية مدفوعة: ${c.depositPaidEGP} ج.م` : ""}
               </div>
             </div>
             ${getReqStatusBadge("pending")}
           </div>
+          ${c.brandingTermText ? `<div class="admin-audit-ok" style="margin:6px 0">✓ ${escapeHtml(c.brandingTermText)}</div>` : ""}
           <div class="job-desc">${escapeHtml(getLocalizedText(c.body))}</div>
           <div class="actions-row">
-            <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">تعديل وموافقة ونشر باسم آفاق ✓</button>
-            <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض الكورس (مع رد الجدية للمدرب)</button>
+            <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">تعديل وموافقة ونشر باسم آفاق للتدريب ✓</button>
+            <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض الكورس (مع رد الجدية)</button>
           </div>
         </div>
       `;
@@ -1487,9 +1483,9 @@ function renderAdminPanelSection(body, ctx) {
         </div>
 
         <div class="doc-capture-box">
-          <div class="form-label">🎓 المدرب الحر والكورسات</div>
+          <div class="form-label">🎓 المدرب الحر ومراكز التدريب (الكورسات)</div>
           <div class="form-row">
-            <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس (ج.م)</label><input type="number" id="inpSetTrDeposit" class="input" style="margin-bottom:0" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس للمدربين والمراكز (ج.م)</label><input type="number" id="inpSetTrDeposit" class="input" style="margin-bottom:0" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
             <div class="form-group" style="margin-bottom:0"><label class="form-label">عمولة آفاق (%)</label><input type="number" id="inpSetCourseComm" class="input" style="margin-bottom:0" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
           </div>
         </div>
