@@ -1,0 +1,1579 @@
+// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، بورتفوليو الجهات والمدربين، ولوحة الإدارة (v13) =====
+import { db } from "../config/firebase.js?v=13";
+import {
+  doc,
+  getDoc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  getDocs,
+  collection,
+  query,
+  where,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=13";
+
+const PASSPORT_STATUSES = [
+  { value: "valid", key: "passportValid" },
+  { value: "expired", key: "passportExpired" },
+  { value: "none", key: "passportNone" }
+];
+
+const TRAINER_TITLE_OPTIONS = [
+  "المدرب",
+  "المدرب الدكتور",
+  "الدكتور",
+  "المهندس",
+  "الأستاذ",
+  "الخبير"
+];
+
+export function renderAccountExtrasView(ctx) {
+  const container = document.getElementById("step3AccountExtra");
+  if (!container) return;
+  const { core, s, isSuperAdmin } = ctx;
+  const { state, t } = core();
+  if (!state.user || !state.userData) {
+    container.innerHTML = "";
+    return;
+  }
+
+  const showAdmin = isSuperAdmin();
+  if (s.accountSubTab === "admin" && !showAdmin) s.accountSubTab = "portfolio";
+
+  container.innerHTML = `
+    <div class="sub-tabs" style="margin-top:12px">
+      <button class="sub-tab-btn ${s.accountSubTab === "portfolio" ? "active" : ""}" data-acctab="portfolio">${t("accTabPortfolio")}</button>
+      <button class="sub-tab-btn ${s.accountSubTab === "wallet" ? "active" : ""}" data-acctab="wallet">${t("accTabWallet")}</button>
+      <button class="sub-tab-btn ${s.accountSubTab === "verify" ? "active" : ""}" data-acctab="verify">${t("accTabVerify")}</button>
+      <button class="sub-tab-btn ${s.accountSubTab === "settings" ? "active" : ""}" data-acctab="settings">${t("accTabSettings")}</button>
+      ${showAdmin ? `<button class="sub-tab-btn ${s.accountSubTab === "admin" ? "active" : ""}" data-acctab="admin">${t("accTabAdmin")}</button>` : ""}
+    </div>
+    <div id="accountSubContent"></div>
+  `;
+
+  container.querySelectorAll("[data-acctab]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      s.accountSubTab = btn.dataset.acctab;
+      renderAccountExtrasView(ctx);
+    })
+  );
+
+  const body = document.getElementById("accountSubContent");
+  if (s.accountSubTab === "portfolio") renderPortfolioSection(body, ctx);
+  else if (s.accountSubTab === "wallet") renderWalletSection(body, ctx);
+  else if (s.accountSubTab === "verify") renderDynamicVerifyAndSubSection(body, ctx);
+  else if (s.accountSubTab === "settings") renderAccountSettingsSection(body, ctx);
+  else if (s.accountSubTab === "admin") renderAdminPanelSection(body, ctx);
+}
+
+// ===== 1. السيرة الذاتية والبورتفوليو الفردي (CV A4) =====
+function renderPortfolioSection(body, ctx) {
+  const { core, s, compressImageFile, openSingleCVPreview } = ctx;
+  const { state, t, escapeHtml, getLocalizedText } = core();
+  const u = state.userData;
+  const p = u.portfolio || {};
+  const afaqCerts = Array.isArray(u.afaqCertificates) ? u.afaqCertificates : [];
+  s.tempPhotoBase64 = p.photoBase64 || "";
+  s.draftExperiences = Array.isArray(p.experiences) ? [...p.experiences] : [];
+  s.draftCertificates = Array.isArray(p.certificates) ? [...p.certificates] : [];
+
+  const drawExps = () => {
+    const box = document.getElementById("expsListBox");
+    if (!box) return;
+    box.innerHTML = s.draftExperiences.map((ex, i) => `
+      <div class="repeater-item">
+        <div><div style="font-size:13px;font-weight:700;color:var(--navy)">${escapeHtml(ex.role)}</div><div class="muted-xs">${escapeHtml(ex.company || "")}${ex.period ? ` • ${escapeHtml(ex.period)}` : ""}</div></div>
+        <button type="button" class="btn-danger-outline btn-rem-exp" data-i="${i}">${t("deleteBtn")}</button>
+      </div>
+    `).join("");
+    box.querySelectorAll(".btn-rem-exp").forEach((b) =>
+      b.addEventListener("click", () => {
+        s.draftExperiences.splice(Number(b.dataset.i), 1);
+        drawExps();
+      })
+    );
+  };
+
+  const drawCerts = () => {
+    const box = document.getElementById("certsListBox");
+    if (!box) return;
+    box.innerHTML = s.draftCertificates.map((c, i) => `
+      <div class="repeater-item">
+        <div><div style="font-size:13px;font-weight:700;color:var(--navy)">${escapeHtml(c.title)}</div><div class="muted-xs">${escapeHtml(c.issuer || "")}${c.year ? ` • ${escapeHtml(c.year)}` : ""}</div></div>
+        <button type="button" class="btn-danger-outline btn-rem-cert" data-i="${i}">${t("deleteBtn")}</button>
+      </div>
+    `).join("");
+    box.querySelectorAll(".btn-rem-cert").forEach((b) =>
+      b.addEventListener("click", () => {
+        s.draftCertificates.splice(Number(b.dataset.i), 1);
+        drawCerts();
+      })
+    );
+  };
+
+  body.innerHTML = `
+    <div class="section-card" style="margin-top:0">
+      <div class="section-title">${t("portfolioTitle")}</div>
+      <p class="muted-sm">${t("portfolioSubtitle")}</p>
+      ${afaqCerts.length ? `<div style="margin:10px 0"><div class="form-label">🏅 ${t("afaqCertsHeading")}</div>${afaqCerts.map((ac) => `<div class="afaq-cert-pill"><strong>${escapeHtml(ac.courseTitle)}</strong> — <span>QR: ${escapeHtml(ac.code)}</span> (${escapeHtml(ac.issueDate || "")})</div>`).join("")}</div>` : ""}
+
+      <form id="portfolioForm">
+        <div class="form-group">
+          <label class="form-label">${t("photoLabel")}</label>
+          <div class="photo-upload-row">
+            <img id="portfolioAvatarPreview" class="avatar-preview" src="${s.tempPhotoBase64 || "https://cdn-icons-png.flaticon.com/512/149/149071.png"}" alt="Avatar" />
+            <input type="file" id="inpPortfolioPhoto" accept="image/*" style="font-size:12px;max-width:100%" />
+          </div>
+        </div>
+        <div class="form-group"><label class="form-label">${t("fullName")}</label><input type="text" id="pfFullName" class="input" required value="${escapeHtml(getLocalizedText(p.fullName) || u.name || "")}" /></div>
+        <div class="form-group"><label class="form-label">${t("jobTitleLabel")}</label><input type="text" id="pfJobTitle" list="professionsCatalogList" class="input" required placeholder="${t("jobTitlePlaceholder")}" value="${escapeHtml(getLocalizedText(p.jobTitle))}" /></div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">${t("specialtyLabel")}</label><select id="pfSpecialty" class="select-input">${SPECIALTY_KEYS.map((k) => `<option value="${k}" ${p.specialty === k ? "selected" : ""}>${t(k)}</option>`).join("")}</select></div>
+          <div class="form-group"><label class="form-label">${t("experienceYears")}</label><input type="number" id="pfExpYears" class="input" min="0" max="60" value="${escapeHtml(p.experienceYears ?? "")}" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">${t("educationLabel")}</label><input type="text" id="pfEducation" class="input" placeholder="${t("educationPlaceholder")}" value="${escapeHtml(getLocalizedText(p.education))}" /></div>
+          <div class="form-group"><label class="form-label">${t("languagesLabel")}</label><input type="text" id="pfLanguages" class="input" placeholder="${t("languagesPlaceholder")}" value="${escapeHtml(getLocalizedText(p.languages))}" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">${t("cityLabel")}</label><input type="text" id="pfCity" class="input" placeholder="${t("cityPlaceholder")}" value="${escapeHtml(getLocalizedText(p.city))}" /></div>
+          <div class="form-group"><label class="form-label">${t("phoneLabel")}</label><input type="tel" id="pfPhone" class="input" required placeholder="${t("phonePlaceholder")}" value="${escapeHtml(p.phone || "")}" /></div>
+        </div>
+        <div class="form-group"><label class="form-label">${t("passportStatus")}</label><select id="pfPassport" class="select-input">${PASSPORT_STATUSES.map((ps) => `<option value="${ps.value}" ${p.passportStatus === ps.value ? "selected" : ""}>${t(ps.key)}</option>`).join("")}</select></div>
+        <div class="form-group"><label class="form-label">${t("bioLabel")}</label><textarea id="pfBio" class="textarea" placeholder="${t("bioPlaceholder")}">${escapeHtml(getLocalizedText(p.bio))}</textarea></div>
+        <div class="form-group"><label class="form-label">${t("skillsLabel")}</label><input type="text" id="pfSkills" class="input" placeholder="${t("skillsPlaceholder")}" value="${escapeHtml(getLocalizedText(p.skills))}" /></div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">${t("experiencesHeading")}</div>
+          <input type="text" id="inpExpRole" class="input" style="margin-bottom:6px" placeholder="${t("expRolePlaceholder")}" />
+          <div class="form-row">
+            <input type="text" id="inpExpComp" class="input" style="margin-bottom:0" placeholder="${t("expCompanyPlaceholder")}" />
+            <input type="text" id="inpExpPeriod" class="input" style="margin-bottom:0" placeholder="${t("expPeriodPlaceholder")}" />
+          </div>
+          <button type="button" id="btnAddExpItem" class="btn-outline btn-sm" style="margin-top:8px">${t("addExpBtn")}</button>
+          <div id="expsListBox" style="margin-top:8px"></div>
+        </div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">${t("certsHeading")}</div>
+          <input type="text" id="inpCertTitle" class="input" style="margin-bottom:6px" placeholder="${t("certNamePlaceholder")}" />
+          <div class="form-row">
+            <input type="text" id="inpCertIssuer" class="input" style="margin-bottom:0" placeholder="${t("certIssuerPlaceholder")}" />
+            <input type="text" id="inpCertYear" class="input" style="margin-bottom:0" placeholder="${t("certYearPlaceholder")}" />
+          </div>
+          <button type="button" id="btnAddCertItem" class="btn-outline btn-sm" style="margin-top:8px">${t("addCertBtn")}</button>
+          <div id="certsListBox" style="margin-top:8px"></div>
+        </div>
+
+        <div class="actions-row">
+          <button type="submit" id="btnSavePortfolio" class="btn-primary full-width">${t("savePortfolio")}</button>
+          ${p.jobTitle ? `<button type="button" id="btnPreviewMyCV" class="btn-outline full-width">${t("previewPrintCV")}</button>` : ""}
+        </div>
+      </form>
+    </div>
+  `;
+
+  drawExps();
+  drawCerts();
+
+  document.getElementById("btnAddExpItem").addEventListener("click", () => {
+    const role = document.getElementById("inpExpRole").value.trim();
+    if (!role) return;
+    s.draftExperiences.push({ role, company: document.getElementById("inpExpComp").value.trim(), period: document.getElementById("inpExpPeriod").value.trim() });
+    document.getElementById("inpExpRole").value = "";
+    document.getElementById("inpExpComp").value = "";
+    document.getElementById("inpExpPeriod").value = "";
+    drawExps();
+  });
+
+  document.getElementById("btnAddCertItem").addEventListener("click", () => {
+    const title = document.getElementById("inpCertTitle").value.trim();
+    if (!title) return;
+    s.draftCertificates.push({ title, issuer: document.getElementById("inpCertIssuer").value.trim(), year: document.getElementById("inpCertYear").value.trim() });
+    document.getElementById("inpCertTitle").value = "";
+    document.getElementById("inpCertIssuer").value = "";
+    document.getElementById("inpCertYear").value = "";
+    drawCerts();
+  });
+
+  document.getElementById("inpPortfolioPhoto").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    s.tempPhotoBase64 = await compressImageFile(file, 240, 280, 0.72);
+    document.getElementById("portfolioAvatarPreview").src = s.tempPhotoBase64;
+  });
+
+  document.getElementById("portfolioForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSavePortfolio");
+    btn.disabled = true;
+    btn.textContent = t("translatingSaving");
+    try {
+      const [fullNameBi, jobTitleBi, eduBi, langBi, cityBi, bioBi, skillsBi] = await Promise.all([
+        core().createBilingualText(document.getElementById("pfFullName").value),
+        core().createBilingualText(document.getElementById("pfJobTitle").value),
+        core().createBilingualText(document.getElementById("pfEducation").value),
+        core().createBilingualText(document.getElementById("pfLanguages").value),
+        core().createBilingualText(document.getElementById("pfCity").value),
+        core().createBilingualText(document.getElementById("pfBio").value),
+        core().createBilingualText(document.getElementById("pfSkills").value)
+      ]);
+      const portfolio = {
+        fullName: fullNameBi, jobTitle: jobTitleBi, specialty: document.getElementById("pfSpecialty").value,
+        experienceYears: Number(document.getElementById("pfExpYears").value || 0),
+        education: eduBi, languages: langBi, city: cityBi, phone: document.getElementById("pfPhone").value.trim(),
+        email: state.user.email, passportStatus: document.getElementById("pfPassport").value,
+        bio: bioBi, skills: skillsBi, experiences: s.draftExperiences, certificates: s.draftCertificates,
+        photoBase64: s.tempPhotoBase64 || "", updatedAtMs: Date.now()
+      };
+      await setDoc(doc(db, "users", state.user.uid), { portfolio }, { merge: true });
+      state.userData.portfolio = portfolio;
+      core().showToast(t("portfolioSaved"));
+      renderPortfolioSection(body, ctx);
+    } catch (err) { core().showToast(err.message); }
+    finally { btn.disabled = false; btn.textContent = t("savePortfolio"); }
+  });
+
+  document.getElementById("btnPreviewMyCV")?.addEventListener("click", () =>
+    openSingleCVPreview(state.userData.portfolio, state.user.email, afaqCerts)
+  );
+}
+
+// ===== 2. المحفظة (شحن + سحب) =====
+function renderWalletSection(body, ctx) {
+  const { core, s, compressImageFile, loadAllData } = ctx;
+  const { state, t, escapeHtml, showToast, sendNotification } = core();
+  s.tempWalletProofBase64 = "";
+
+  body.innerHTML = `
+    <div class="section-card" style="margin-top:0">
+      <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData?.balanceEGP || 0} ${t("egp")}</span></div>
+      <div class="section-title">${t("topUpTitle")}</div>
+      <div class="note-box" style="margin-bottom:12px">
+        <strong>${t("transferInfoHeading")}</strong><br/>
+        • ${t("methodInstaPay")}: <b>${escapeHtml(s.transferSettings.instapay)}</b><br/>
+        • ${t("methodEWallet")}: <b>${escapeHtml(s.transferSettings.ewallet)}</b><br/>
+        • ${t("methodBank")}: <b>${escapeHtml(s.transferSettings.bank)}</b>
+      </div>
+
+      <form id="topUpForm">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">${t("topUpAmount")}</label><input type="number" id="inpTopUpAmount" class="input" min="50" required placeholder="500" /></div>
+          <div class="form-group"><label class="form-label">${t("topUpMethod")}</label><select id="inpTopUpMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
+        </div>
+        <div id="walletDynamicFields"></div>
+        <div class="form-group">
+          <label class="form-label">${t("proofScreenshotLabel")}</label>
+          <input type="file" id="inpWalletProof" accept="image/*" required style="font-size:12px;max-width:100%" />
+          <img id="walletProofPreview" class="doc-preview-img hidden" alt="Proof" />
+        </div>
+        <button type="submit" id="btnSendTopUp" class="btn-primary full-width">${t("sendTopUpBtn")}</button>
+      </form>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">⬇️ ${t("withdrawTitle")}</div>
+      <form id="withdrawForm" style="margin-top:8px">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")}</label><input type="number" id="inpWithdrawAmount" class="input" min="50" required placeholder="200" /></div>
+          <div class="form-group"><label class="form-label">${t("withdrawMethodLabel")}</label><select id="inpWithdrawMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
+        </div>
+        <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="01xxxxxxxxx / name@instapay / IBAN" /></div>
+        <button type="submit" id="btnSendWithdraw" class="btn-outline full-width">${t("sendWithdrawBtn")}</button>
+      </form>
+    </div>
+  `;
+
+  const renderMethodInputs = () => {
+    const method = document.getElementById("inpTopUpMethod").value;
+    const dyn = document.getElementById("walletDynamicFields");
+    if (method === "instapay") {
+      dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderInstaLabel")}</label><input type="text" id="inpSenderAccount" class="input" required placeholder="name@instapay" /></div>`;
+    } else if (method === "ewallet") {
+      dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderWalletLabel")}</label><input type="tel" id="inpSenderPhone" class="input" required placeholder="01xxxxxxxxx" /></div>`;
+    } else {
+      dyn.innerHTML = `<div class="form-row"><div class="form-group"><label class="form-label">${t("senderBankAccountLabel")}</label><input type="text" id="inpSenderAccount" class="input" /></div><div class="form-group"><label class="form-label">${t("bankRefLabel")}</label><input type="text" id="inpBankRef" class="input" /></div></div>`;
+    }
+  };
+  document.getElementById("inpTopUpMethod").addEventListener("change", renderMethodInputs);
+  renderMethodInputs();
+
+  document.getElementById("inpWalletProof").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    s.tempWalletProofBase64 = await compressImageFile(file, 640, 640, 0.7);
+    const prev = document.getElementById("walletProofPreview");
+    prev.src = s.tempWalletProofBase64;
+    prev.classList.remove("hidden");
+  });
+
+  document.getElementById("topUpForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!s.tempWalletProofBase64) return showToast(t("proofRequiredErr"));
+    const btn = document.getElementById("btnSendTopUp");
+    btn.disabled = true;
+    const amount = Number(document.getElementById("inpTopUpAmount").value || 0);
+    const method = document.getElementById("inpTopUpMethod").value;
+    const senderInfo = document.getElementById("inpSenderAccount")?.value.trim() || document.getElementById("inpSenderPhone")?.value.trim() || "";
+    const bankRef = document.getElementById("inpBankRef")?.value.trim() || "";
+    try {
+      await addDoc(collection(db, "wallet_requests"), {
+        requestType: "topup", userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
+        amountEGP: amount, method, senderInfo, bankRef,
+        reference: [senderInfo, bankRef].filter(Boolean).join(" • ") || "Screenshot",
+        proofBase64: s.tempWalletProofBase64, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+      });
+      sendNotification({
+        userId: "ADMIN", type: "wallet_topup",
+        titleAr: "طلب شحن محفظة جديد", titleEn: "New Wallet Top-Up Request",
+        bodyAr: `${state.userData?.name || state.user.email} طلب شحن ${amount} ج.م عبر ${method}`,
+        bodyEn: `${state.userData?.name || state.user.email} requested ${amount} EGP top-up via ${method}`
+      });
+      showToast(t("topUpSent"));
+      document.getElementById("topUpForm").reset();
+      s.tempWalletProofBase64 = "";
+      document.getElementById("walletProofPreview").classList.add("hidden");
+      renderMethodInputs();
+      await loadAllData();
+    } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
+  });
+
+  document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amount = Number(document.getElementById("inpWithdrawAmount").value || 0);
+    if (amount > Number(state.userData?.balanceEGP || 0)) return showToast(t("withdrawInsufficient"));
+    const btn = document.getElementById("btnSendWithdraw");
+    btn.disabled = true;
+    const method = document.getElementById("inpWithdrawMethod").value;
+    const dest = document.getElementById("inpWithdrawDest").value.trim();
+    try {
+      await addDoc(collection(db, "wallet_requests"), {
+        requestType: "withdrawal", userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
+        amountEGP: amount, method, destination: dest, reference: dest, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+      });
+      sendNotification({
+        userId: "ADMIN", type: "wallet_withdrawal",
+        titleAr: "طلب سحب رصيد جديد", titleEn: "New Withdrawal Request",
+        bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ج.م إلى (${dest})`,
+        bodyEn: `${state.userData?.name || state.user.email} requested ${amount} EGP payout to (${dest})`
+      });
+      showToast(t("withdrawSent"));
+      document.getElementById("withdrawForm").reset();
+      await loadAllData();
+    } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
+  });
+}
+
+// ===== 3. التوثيق الديناميكي حسب نوع الحساب (كاميرا + رفع ملف + OCR + تجديد الأوراق + الاشتراكات) =====
+function getRequiredDocsForRole(role, companyScope) {
+  if (role === "company") {
+    if (companyScope === "outside_egypt") {
+      return [
+        { key: "foreignProof", title: "📄 ما يثبت تسجيل/ملكية الشركة خارج مصر (سجل تجاري أجنبي / تفويض)", fieldLabel: "رقم تسجيل الشركة بالخارج" }
+      ];
+    }
+    // شركة داخل مصر: السجل التجاري والبطاقة الضريبية فقط (بدون بطاقة شخصية)
+    return [
+      { key: "cr", title: "📑 السجل التجاري للشركة (داخل مصر)", fieldLabel: "رقم السجل التجاري" },
+      { key: "tax", title: "🧾 البطاقة الضريبية للشركة", fieldLabel: "رقم التسجيل الضريبي" }
+    ];
+  }
+  if (role === "tourism") {
+    return [
+      { key: "cr", title: "📑 السجل التجاري لشركة السياحة", fieldLabel: "رقم السجل التجاري" },
+      { key: "license", title: "🏝️ ترخيص وزارة السياحة أو ما يثبت النشاط", fieldLabel: "رقم ترخيص السياحة" }
+    ];
+  }
+  if (role === "service") {
+    return [
+      { key: "cr", title: "📄 إثبات مكتب خدمات السفر والترجمة (سجل/ترخيص)", fieldLabel: "رقم السجل أو الترخيص" },
+      { key: "tax", title: "🧾 البطاقة الضريبية أو إثبات المقر", fieldLabel: "رقم التسجيل" }
+    ];
+  }
+  if (role === "center") {
+    return [
+      { key: "cr", title: "🏫 مستند تسجيل المركز / الأكاديمية", fieldLabel: "رقم تسجيل المركز" },
+      { key: "license", title: "📜 ترخيص مزاولة التدريب / إثبات النشاط", fieldLabel: "رقم التصريح" }
+    ];
+  }
+  if (role === "trainer") {
+    return [
+      { key: "idCard", title: "🪪 صورة البطاقة الشخصية للمدرب (إلزامي للاعتماد)", fieldLabel: "الرقم القومي" }
+    ];
+  }
+  // مكاتب إلحاق العمالة (agency) أو افتراضي
+  return [
+    { key: "idCard", title: "🪪 البطاقة الشخصية لصاحب المكتب", fieldLabel: "الرقم القومي" },
+    { key: "cr", title: "📑 السجل التجاري", fieldLabel: "رقم السجل التجاري" },
+    { key: "tax", title: "🧾 البطاقة الضريبية", fieldLabel: "رقم التسجيل الضريبي" },
+    { key: "license", title: "📜 ترخيص وزارة العمل لإلحاق العمالة", fieldLabel: "رقم ترخيص وزارة العمل" }
+  ];
+}
+
+function renderDynamicVerifyAndSubSection(body, ctx) {
+  const {
+    core, s, compressImageFile, loadTesseract, extractMainNumber,
+    openImageLightbox, formatDateShort, getSubscriptionPrice, getTrialDays,
+    isPageOwnerAccount, loadAllData
+  } = ctx;
+  const { state, t, escapeHtml, showToast, sendNotification } = core();
+  const role = state.userData?.role || "seeker";
+  const sub = core().getSubscriptionInfo(state.userData);
+  const subPrice = getSubscriptionPrice(role);
+  const trialDays = getTrialDays();
+  const docsConfig = getRequiredDocsForRole(role, s.verifyCompanyScope || "inside_egypt");
+
+  docsConfig.forEach((d) => {
+    if (!s.verifyDocs[d.key]) {
+      s.verifyDocs[d.key] = { img: "", ocrRaw: "", ocrNum: "", val: "", edited: false };
+    }
+  });
+
+  const subCardHtml = sub.needed ? `
+    <div class="sub-card ${sub.status === "active" ? "active" : sub.status === "trial" ? "trial" : sub.status === "expired" ? "expired" : ""}">
+      <div class="sub-title">⭐ اشتراك الحساب الشهري (${subPrice} ${t("egp")} / شهر)</div>
+      <div class="sub-meta">
+        ${trialDays > 0 ? `• يشمل <b>${trialDays} يوم مجاني</b> عند التوثيق الأول، وبعدها اشتراك شهري <b>${subPrice} ${t("egp")}</b>.<br/>` : `• الاشتراك الشهري الحالي: <b>${subPrice} ${t("egp")}</b>.<br/>`}
+        • إذا لم يتم التجديد عند الانتهاء ينتقل المكتب لآخر الصفحة بوسم <b>«غير مسجل من آفاق»</b> حتى التجديد.
+      </div>
+      <div class="sub-meta" style="margin-top:6px;font-weight:800">
+        ${sub.status === "trial" ? `${t("subStatusTrial")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
+          : sub.status === "active" ? `${t("subStatusActive")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
+          : sub.status === "expired" ? "⛔ الاشتراك منتهي — حالتك الآن «غير مسجل من آفاق»"
+          : t("subStatusPending")}
+      </div>
+      ${state.userData?.verified ? `<button id="btnRenewOfficeSub" class="btn-primary btn-sm" style="margin-top:10px">تجديد الاشتراك لمدة 30 يوماً (${subPrice} ${t("egp")})</button>` : ""}
+    </div>
+  ` : (role === "company"
+    ? `<div class="company-info-banner">🏬 <b>حساب الشركات مجاني بالكامل</b> — بعد التوثيق يظهر اسم وبورتفوليو شركتك في الدليل وتطلب احتياجاتك من العمالة من آفاق مجاناً.</div>`
+    : "");
+
+  const isRenewal = Boolean(state.userData?.verified);
+
+  body.innerHTML = `
+    ${subCardHtml}
+    <div class="section-card" style="margin-top:0">
+      <div class="section-title">📷 ${isRenewal ? "تجديد / تحديث المستندات والاعتماد" : t("verifyTitle")}</div>
+      <p class="muted-sm">يمكنك التصوير بالكاميرا مباشرة أو رفع ملف من جهازك. سيقوم النظام بمسح الأرقام تلقائياً، ويمكنك تعديلها يدوياً إذا أخطأ المسح (ويظهر ذلك للإدارة للمراجعة).</p>
+
+      ${role === "seeker" ? `
+        <div class="company-info-banner" style="margin-top:8px">
+          💡 حساب <b>الباحث عن عمل</b> لا يحتاج أوراق توثيق. إذا كنت شركة، مكتب، مركز تدريب، أو مدرب؛ غيّر نوع حسابك أولاً من <b>(الإعدادات)</b>.
+        </div>
+      ` : ""}
+
+      ${role === "company" ? `
+        <div class="form-group" style="margin-top:10px">
+          <label class="form-label">نطاق الشركة / Location</label>
+          <select id="selVerifyCompanyScope" class="select-input">
+            <option value="inside_egypt" ${s.verifyCompanyScope !== "outside_egypt" ? "selected" : ""}>شركة داخل مصر (السجل التجاري + البطاقة الضريبية فقط)</option>
+            <option value="outside_egypt" ${s.verifyCompanyScope === "outside_egypt" ? "selected" : ""}>شركة خارج مصر (ما يثبت تسجيل/ملكية الشركة بالخارج)</option>
+          </select>
+        </div>
+      ` : ""}
+
+      <div class="form-row" style="margin-top:8px">
+        <div class="form-group"><label class="form-label">${role === "trainer" ? "اسم المدرب الكامل" : t("reqCompanyName")}</label><input type="text" id="inpVerifyOfficeName" class="input" value="${escapeHtml(state.userData?.name || "")}" /></div>
+        <div class="form-group"><label class="form-label">${t("cityLabel")}</label><input type="text" id="inpVerifyOfficeCity" class="input" placeholder="مثال: القاهرة / الرياض" value="${escapeHtml(core().getLocalizedText(state.userData?.officeCity) || "")}" /></div>
+      </div>
+
+      ${role !== "trainer" ? `
+        <div class="form-group">
+          <label class="form-label">📅 تاريخ انتهاء التصريح / السجل التجاري (للتذكير التلقائي قبل التجديد)</label>
+          <input type="date" id="inpVerifyDocExpiry" class="input" value="${escapeHtml(s.verifyDocExpiry || state.userData?.docExpiryDate || state.userData?.commercialRegisterExpiry || "")}" />
+        </div>
+      ` : `
+        <div class="form-group">
+          <label class="form-label">اللقب المفضّل للمدرب</label>
+          <select id="inpVerifyTrainerTitle" class="select-input">
+            ${TRAINER_TITLE_OPTIONS.map((o) => `<option value="${o}" ${s.verifyTrainerTitle === o ? "selected" : ""}>${o}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">🏫 الأماكن التي درّبت فيها سابقاً</label>
+          <textarea id="inpVerifyPlacesTaught" class="textarea" placeholder="اذكر الأكاديميات، الشركات، أو المراكز التي قدّمت بها كورسات سابقاً...">${escapeHtml(s.verifyPlacesTaught || "")}</textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">📚 أين تدرّبت وتأهّلت؟ (الجهات التي حصلت منها على خبراتك)</label>
+          <textarea id="inpVerifyPlacesTrained" class="textarea" placeholder="الجامعات، المعاهد، أو الجهات التدريبية التي تدرّبت بها...">${escapeHtml(s.verifyPlacesTrained || "")}</textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">✨ وصف مجالات عملك وخبراتك التدريبية</label>
+          <textarea id="inpVerifyTrainerBio" class="textarea" placeholder="اوصف مجالات التدريب التي تتقنها وعدد سنوات خبرتك...">${escapeHtml(s.verifyTrainerBio || "")}</textarea>
+        </div>
+      `}
+
+      ${docsConfig.map((d) => {
+        const cur = s.verifyDocs[d.key];
+        return `
+          <div class="doc-capture-box">
+            <div class="doc-capture-head">
+              <strong style="font-size:13px;color:var(--navy)">${d.title}</strong>
+              <div class="doc-upload-actions">
+                <label class="btn-camera">📷 كاميرا<input type="file" accept="image/*" capture="environment" class="hidden doc-file-input" data-dockey="${d.key}" /></label>
+                <label class="btn-upload-file">📁 رفع ملف<input type="file" accept="image/*" class="hidden doc-file-input" data-dockey="${d.key}" /></label>
+              </div>
+            </div>
+            <div id="ocrStatus-${d.key}" class="ocr-status">${cur.img ? t("ocrDone") : ""}</div>
+            ${cur.img ? `<img src="${cur.img}" class="doc-preview-img btn-zoom-img" alt="${d.key}" />` : ""}
+            <div class="form-group" style="margin-bottom:4px">
+              <label class="form-label">${d.fieldLabel}</label>
+              <input type="text" class="input ocr-val-input" style="margin-bottom:0" data-dockey="${d.key}" placeholder="يُكتب تلقائياً بعد المسح ويمكنك تعديله يدوياً" value="${escapeHtml(cur.val)}" />
+            </div>
+            ${cur.ocrNum ? `<div class="ocr-original-hint">${t("ocrOriginalLabel")} <b>${escapeHtml(cur.ocrNum)}</b></div>` : ""}
+            <div id="ocrWarn-${d.key}" class="ocr-edit-alert ${cur.edited ? "" : "hidden"}">${t("ocrEditedWarn")}</div>
+          </div>
+        `;
+      }).join("")}
+
+      ${role === "trainer" ? `
+        <div class="doc-capture-box">
+          <div class="form-label">🏅 رفع شهادات المدرب المعتمدة (للمراجعة والاعتماد من الإدارة)</div>
+          <input type="text" id="inpVerTrCertName" class="input" style="margin-bottom:8px" placeholder="اسم الشهادة (مثال: TOT / PMP / شهادة خبرة...)" />
+          <div class="doc-upload-actions" style="margin-bottom:8px">
+            <label class="btn-camera">📷 تصوير شهادة<input type="file" accept="image/*" capture="environment" class="hidden tr-cert-file-inp" /></label>
+            <label class="btn-upload-file">📁 رفع شهادة من الجهاز<input type="file" accept="image/*" class="hidden tr-cert-file-inp" /></label>
+          </div>
+          <div id="verifyTrainerCertsBox" class="cert-thumbs-row">
+            ${(s.verifyTrainerCerts || []).map((tc, idx) => `
+              <div class="cert-thumb-item">
+                <img src="${tc.img}" class="btn-zoom-img" alt="Cert" />
+                <div class="cert-thumb-title">${escapeHtml(tc.title)}</div>
+                <button type="button" class="btn-danger-outline btn-sm btn-rem-vtr-cert" style="margin-top:4px" data-i="${idx}">${t("deleteBtn")}</button>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      <button id="btnSubmitVerifyDocs" class="btn-primary full-width">
+        ${isRenewal ? "إرسال الأوراق المجددة للاعتماد ✓" : t("submitVerifyBtn")}
+      </button>
+    </div>
+  `;
+
+  body.querySelectorAll(".btn-zoom-img").forEach((img) => img.addEventListener("click", () => openImageLightbox(img.src)));
+
+  document.getElementById("selVerifyCompanyScope")?.addEventListener("change", (e) => {
+    s.verifyCompanyScope = e.target.value;
+    renderDynamicVerifyAndSubSection(body, ctx);
+  });
+
+  document.getElementById("inpVerifyDocExpiry")?.addEventListener("change", (e) => {
+    s.verifyDocExpiry = e.target.value;
+  });
+  document.getElementById("inpVerifyTrainerTitle")?.addEventListener("change", (e) => { s.verifyTrainerTitle = e.target.value; });
+  document.getElementById("inpVerifyPlacesTaught")?.addEventListener("input", (e) => { s.verifyPlacesTaught = e.target.value; });
+  document.getElementById("inpVerifyPlacesTrained")?.addEventListener("input", (e) => { s.verifyPlacesTrained = e.target.value; });
+  document.getElementById("inpVerifyTrainerBio")?.addEventListener("input", (e) => { s.verifyTrainerBio = e.target.value; });
+
+  // تجديد الاشتراك الشهري للمكاتب (100 أو 50 حسب نوع الحساب) وتحديث الصفحة العامة فوراً
+  document.getElementById("btnRenewOfficeSub")?.addEventListener("click", async () => {
+    const bal = Number(state.userData?.balanceEGP || 0);
+    if (bal < subPrice) {
+      showToast(t("withdrawInsufficient"));
+      s.accountSubTab = "wallet";
+      renderAccountExtrasView(ctx);
+      return;
+    }
+    const ok = await core().showConfirm({
+      title: `تجديد الاشتراك (${subPrice} ${t("egp")})`,
+      bodyHtml: `سيتم خصم <b>${subPrice} ${t("egp")}</b> من محفظتك وتفعيل اشتراكك لمدة <b>30 يوماً</b> وإعادة ظهورك بعلامة التوثيق في أعلى الدليل.`
+    });
+    if (!ok) return;
+    try {
+      const base = Math.max(Date.now(), Number(state.userData?.subPaidEndsAtMs || 0), Number(state.userData?.subTrialEndsAtMs || 0));
+      const newEnd = base + 30 * 24 * 60 * 60 * 1000;
+      const newBal = bal - subPrice;
+      await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal, subPaidEndsAtMs: newEnd });
+      try {
+        await setDoc(doc(db, "agency_pages", state.user.uid), {
+          ownerId: state.user.uid,
+          officeType: role,
+          subPaidEndsAtMs: newEnd,
+          updatedAtMs: Date.now()
+        }, { merge: true });
+      } catch (_) {}
+      await addDoc(collection(db, "wallet_requests"), {
+        requestType: "subscription_payment", userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
+        amountEGP: subPrice, method: "wallet", reference: `SUB-30D (${role})`, status: "approved", createdAt: serverTimestamp(), createdAtMs: Date.now()
+      });
+      state.userData.balanceEGP = newBal;
+      state.userData.subPaidEndsAtMs = newEnd;
+      sendNotification({
+        userId: "ADMIN", type: "subscription_renewed",
+        titleAr: `تجديد اشتراك (${subPrice} ج.م)`, titleEn: `Subscription Renewed (${subPrice} EGP)`,
+        bodyAr: `${state.userData?.name || state.user.email} (${role}) جدّد اشتراكه الشهري لمدة 30 يوماً.`,
+        bodyEn: `${state.userData?.name || state.user.email} renewed subscription.`
+      });
+      showToast(t("renewSubSuccess"));
+      core().refreshAccountUI();
+      await loadAllData();
+    } catch (err) { showToast(err.message); }
+  });
+
+  // التقاط بالكاميرا أو رفع ملف + OCR
+  body.querySelectorAll(".doc-file-input").forEach((inp) => {
+    inp.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const key = inp.dataset.dockey;
+      const stEl = document.getElementById(`ocrStatus-${key}`);
+      if (stEl) stEl.textContent = t("ocrScanning");
+      try {
+        const compressed = await compressImageFile(file, 720, 720, 0.7);
+        s.verifyDocs[key].img = compressed;
+        let detectedNum = "", rawText = "";
+        try {
+          const Tesseract = await loadTesseract();
+          const res = await Tesseract.recognize(compressed, "ara+eng");
+          rawText = (res?.data?.text || "").trim().slice(0, 250);
+          detectedNum = extractMainNumber(rawText);
+        } catch (_) {}
+        s.verifyDocs[key].ocrRaw = rawText;
+        s.verifyDocs[key].ocrNum = detectedNum;
+        s.verifyDocs[key].val = detectedNum;
+        s.verifyDocs[key].edited = false;
+        renderDynamicVerifyAndSubSection(body, ctx);
+      } catch (err) { showToast(err.message); }
+    });
+  });
+
+  body.querySelectorAll(".ocr-val-input").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const key = inp.dataset.dockey;
+      const val = inp.value.trim();
+      s.verifyDocs[key].val = val;
+      const isEdited = Boolean(s.verifyDocs[key].ocrNum) && val !== s.verifyDocs[key].ocrNum;
+      s.verifyDocs[key].edited = isEdited;
+      document.getElementById(`ocrWarn-${key}`)?.classList.toggle("hidden", !isEdited);
+    });
+  });
+
+  // رفع شهادات المدرب المتعددة
+  body.querySelectorAll(".tr-cert-file-inp").forEach((inp) => {
+    inp.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const title = (document.getElementById("inpVerTrCertName")?.value || "").trim() || `شهادة ${(s.verifyTrainerCerts?.length || 0) + 1}`;
+      try {
+        const compressed = await compressImageFile(file, 680, 680, 0.72);
+        if (!Array.isArray(s.verifyTrainerCerts)) s.verifyTrainerCerts = [];
+        s.verifyTrainerCerts.push({ title, img: compressed });
+        renderDynamicVerifyAndSubSection(body, ctx);
+      } catch (err) { showToast(err.message); }
+    });
+  });
+
+  body.querySelectorAll(".btn-rem-vtr-cert").forEach((b) =>
+    b.addEventListener("click", () => {
+      s.verifyTrainerCerts.splice(Number(b.dataset.i), 1);
+      renderDynamicVerifyAndSubSection(body, ctx);
+    })
+  );
+
+  // إرسال طلب التوثيق أو التجديد
+  document.getElementById("btnSubmitVerifyDocs").addEventListener("click", async () => {
+    const activeKeys = docsConfig.map((d) => d.key);
+    const submittedDocs = {};
+    let hasAnyImage = false;
+    activeKeys.forEach((k) => {
+      submittedDocs[k] = s.verifyDocs[k];
+      if (s.verifyDocs[k]?.img) hasAnyImage = true;
+    });
+
+    if (!hasAnyImage) return showToast("يرجى تصوير أو رفع صورة المستند المطلوب أولاً.");
+    const docExpiry = document.getElementById("inpVerifyDocExpiry")?.value || "";
+    if (role !== "trainer" && !docExpiry) {
+      return showToast("يرجى إدخال تاريخ انتهاء التصريح أو السجل التجاري.");
+    }
+
+    const btn = document.getElementById("btnSubmitVerifyDocs");
+    btn.disabled = true;
+    try {
+      const hasManualEdits = Object.values(submittedDocs).some((d) => d?.edited);
+      const officeName = document.getElementById("inpVerifyOfficeName").value.trim() || state.userData?.name || "";
+      const officeCity = document.getElementById("inpVerifyOfficeCity").value.trim() || "";
+      const reqRole = isPageOwnerAccount() ? role : "agency";
+
+      const payload = {
+        requestType: "office_verify",
+        isRenewal,
+        userId: state.user.uid,
+        userEmail: state.user.email,
+        officeName,
+        officeCity,
+        requestedRole: reqRole,
+        companyScope: reqRole === "company" ? (s.verifyCompanyScope || "inside_egypt") : "",
+        docs: submittedDocs,
+        docExpiryDate: docExpiry,
+        crExpiry: docExpiry,
+        hasManualEdits,
+        status: "pending",
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
+      };
+
+      if (reqRole === "trainer") {
+        payload.trainerTitle = document.getElementById("inpVerifyTrainerTitle")?.value || "المدرب";
+        payload.placesTaught = (document.getElementById("inpVerifyPlacesTaught")?.value || "").trim();
+        payload.placesTrained = (document.getElementById("inpVerifyPlacesTrained")?.value || "").trim();
+        payload.trainerBio = (document.getElementById("inpVerifyTrainerBio")?.value || "").trim();
+        payload.trainerCerts = s.verifyTrainerCerts || [];
+      }
+
+      await addDoc(collection(db, "agency_requests"), payload);
+
+      sendNotification({
+        userId: "ADMIN",
+        type: "office_verify_request",
+        titleAr: hasManualEdits
+          ? `⚠️ طلب ${isRenewal ? "تجديد" : "توثيق"} (تم تعديل أرقام OCR يدوياً)`
+          : `طلب ${isRenewal ? "تجديد مستندات" : "توثيق حساب"} جديد (${reqRole})`,
+        titleEn: `New ${isRenewal ? "Renewal" : "Verification"} Request (${reqRole})`,
+        bodyAr: `${officeName} أرسل الأوراق المطلوبة للمراجعة والاعتماد.`,
+        bodyEn: `${officeName} submitted documents for verification.`
+      });
+      showToast(t("verifyReqSent"));
+      await loadAllData();
+      core().openTab("requests");
+    } catch (err) { showToast(err.message); btn.disabled = false; }
+  });
+}
+
+// ===== 4. الإعدادات وبورتفوليو الجهة أو المدرب =====
+function renderAccountSettingsSection(body, ctx) {
+  const {
+    core, s, compressImageFile, isPageOwnerAccount,
+    loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
+  } = ctx;
+  const { state, t, escapeHtml, getLocalizedText, showToast } = core();
+  const u = state.userData;
+  const curRole = u.role || "seeker";
+  const isAr = state.lang === "ar";
+  const myPage = s.agencyPages.find((p) => p.id === state.user.uid) || {};
+  const isTrainer = curRole === "trainer";
+
+  s.tempEntityLogoBase64 = myPage.logoBase64 || "";
+  s.draftEntityServices = Array.isArray(myPage.services)
+    ? myPage.services.map((sv) => ({
+        title: typeof sv.title === "string" ? sv.title : getLocalizedText(sv.title),
+        price: typeof sv.price === "string" ? sv.price : getLocalizedText(sv.price),
+        desc: typeof sv.desc === "string" ? sv.desc : getLocalizedText(sv.desc)
+      }))
+    : [];
+  s.draftTrainerPageCerts = Array.isArray(myPage.trainerCerts) ? [...myPage.trainerCerts] : [];
+
+  const serviceHints = {
+    tourism: {
+      secTitle: "✈️ خدمات التأشيرات والرحلات (بورتفوليو الشركة)",
+      namePh: "مثال: تأشيرة سياحة الإمارات / حجز طيران وفنادق / عمرة",
+      pricePh: "السعر أو المدة (اختياري) — مثال: 5 أيام عمل",
+      descPh: "تفاصيل الأوراق المطلوبة وما تشمله الخدمة..."
+    },
+    service: {
+      secTitle: "📄 خدمات السفر والترجمة (بورتفوليو المكتب)",
+      namePh: "مثال: ترجمة معتمدة / تصديق خارجية / تجهيز ملف سفارة",
+      pricePh: "السعر الاسترشادي (اختياري) — مثال: 250 ج.م",
+      descPh: "تفاصيل الخدمة ومدة التسليم..."
+    },
+    center: {
+      secTitle: "🎓 مجالات التدريب وبرامج التأهيل (بورتفوليو المركز)",
+      namePh: "مثال: دبلومة اللغة الإنجليزية / تأهيل مهني وفني / برمجة",
+      pricePh: "المدة أو المستوى (اختياري) — مثال: 6 أسابيع",
+      descPh: "نبذة عما يتعلمه المتدرب في هذا المجال..."
+    },
+    trainer: {
+      secTitle: "🎯 تخصصات التدريب التي يقدمها المدرب",
+      namePh: "مثال: إعداد مهندسي الموقع / المحاسبة / التسويق الرقمي",
+      pricePh: "سنوات الخبرة أو المستوى (اختياري)",
+      descPh: "وصف موجز للبرنامج التدريبي..."
+    },
+    default: {
+      secTitle: "💼 الخدمات ومجالات العمل (بورتفوليو الجهة)",
+      namePh: "اسم الخدمة أو مجال التخصص",
+      pricePh: "السعر أو المدة (اختياري)",
+      descPh: "تفاصيل مختصرة عن الخدمة..."
+    }
+  };
+  const svHint = serviceHints[curRole] || serviceHints.default;
+
+  const drawEntityServices = () => {
+    const box = document.getElementById("entityServicesDraftBox");
+    if (!box) return;
+    if (!s.draftEntityServices.length) {
+      box.innerHTML = `<p class="muted-xs">${isAr ? "لم تتم إضافة خدمات أو تخصصات بعد." : "No services added yet."}</p>`;
+      return;
+    }
+    box.innerHTML = s.draftEntityServices.map((sv, i) => `
+      <div class="repeater-item">
+        <div>
+          <div style="font-size:13px;font-weight:800;color:var(--navy)">${escapeHtml(sv.title)}${sv.price ? ` <span class="entity-service-price">${escapeHtml(sv.price)}</span>` : ""}</div>
+          ${sv.desc ? `<div class="muted-xs" style="margin-top:2px">${escapeHtml(sv.desc)}</div>` : ""}
+        </div>
+        <button type="button" class="btn-danger-outline btn-rem-esv" data-i="${i}">${t("deleteBtn")}</button>
+      </div>
+    `).join("");
+    box.querySelectorAll(".btn-rem-esv").forEach((b) =>
+      b.addEventListener("click", () => {
+        s.draftEntityServices.splice(Number(b.dataset.i), 1);
+        drawEntityServices();
+      })
+    );
+  };
+
+  const drawTrainerCertsDraft = () => {
+    const box = document.getElementById("trainerPageCertsDraftBox");
+    if (!box) return;
+    box.innerHTML = s.draftTrainerPageCerts.map((tc, i) => `
+      <div class="cert-thumb-item">
+        ${tc.img ? `<img src="${tc.img}" alt="Cert" />` : ""}
+        <div class="cert-thumb-title">${escapeHtml(tc.title)}</div>
+        <button type="button" class="btn-danger-outline btn-sm btn-rem-tpc" style="margin-top:4px" data-i="${i}">${t("deleteBtn")}</button>
+      </div>
+    `).join("");
+    box.querySelectorAll(".btn-rem-tpc").forEach((b) =>
+      b.addEventListener("click", () => {
+        s.draftTrainerPageCerts.splice(Number(b.dataset.i), 1);
+        drawTrainerCertsDraft();
+      })
+    );
+  };
+
+  body.innerHTML = `
+    <div class="section-card" style="margin-top:0">
+      <div class="section-title">⚙️ ${t("changeRoleTitle")}</div>
+      <p class="muted-sm">${t("roleOfficeNote")}</p>
+      <div class="form-group" style="margin-top:8px">
+        <select id="selectNewRole" class="select-input">
+          <option value="seeker" ${curRole === "seeker" ? "selected" : ""}>${t("roleSeeker")}</option>
+          <option value="company" ${curRole === "company" ? "selected" : ""}>شركة (داخل أو خارج مصر — مجاني)</option>
+          <option value="agency" ${curRole === "agency" ? "selected" : ""}>${t("roleAgency")}</option>
+          <option value="tourism" ${curRole === "tourism" ? "selected" : ""}>${t("roleTourism")}</option>
+          <option value="service" ${curRole === "service" ? "selected" : ""}>${t("roleService")}</option>
+          <option value="trainer" ${curRole === "trainer" ? "selected" : ""}>مدرب معتمد</option>
+          <option value="center" ${curRole === "center" ? "selected" : ""}>مركز تدريب وتأهيل / أكاديمية</option>
+        </select>
+      </div>
+      <button id="btnUpdateRole" class="btn-primary full-width">${t("changeRoleBtn")}</button>
+    </div>
+
+    ${isPageOwnerAccount() ? `
+      <div class="section-card">
+        <div class="section-title">${isTrainer ? "👨‍🏫 ملف وبورتفوليو المدرب" : "🏢 بورتفوليو وصفحة الجهة الاحترافية"}</div>
+        <form id="officePageForm" style="margin-top:10px">
+          <div class="form-group">
+            <label class="form-label">${isTrainer ? "الصورة الشخصية للمدرب" : "شعار الجهة / اللوجو (Logo)"}</label>
+            <div class="photo-upload-row">
+              <img id="entityLogoPreview" class="avatar-preview" src="${s.tempEntityLogoBase64 || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"}" alt="Logo" />
+              <input type="file" id="inpEntityLogo" accept="image/*" style="font-size:12px;max-width:100%" />
+            </div>
+          </div>
+
+          ${isTrainer ? `
+            <div class="form-group">
+              <label class="form-label">اللقب</label>
+              <select id="inpOfTrainerTitle" class="select-input">
+                ${TRAINER_TITLE_OPTIONS.map((o) => `<option value="${o}" ${(myPage.trainerTitle || "المدرب") === o ? "selected" : ""}>${o}</option>`).join("")}
+              </select>
+            </div>
+          ` : ""}
+
+          <div class="form-group"><label class="form-label">${isTrainer ? "اسم المدرب" : t("reqCompanyName")}</label><input type="text" id="inpOfName" class="input" required value="${escapeHtml(getLocalizedText(myPage.name) || getLocalizedText(u.companyName) || u.name || "")}" /></div>
+
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">${t("cityLabel")}</label><input type="text" id="inpOfCity" class="input" required placeholder="مثال: القاهرة / الرياض" value="${escapeHtml(getLocalizedText(myPage.city) || "")}" /></div>
+            <div class="form-group"><label class="form-label">${t("phoneLabel")}</label><input type="tel" id="inpOfPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(myPage.phone || u.portfolio?.phone || "")}" /></div>
+          </div>
+
+          ${!isTrainer ? `
+            <div class="form-group"><label class="form-label">العنوان التفصيلي</label><input type="text" id="inpOfAddress" class="input" placeholder="الشارع، رقم العمارة، الدور..." value="${escapeHtml(getLocalizedText(myPage.address) || "")}" /></div>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">مواعيد العمل</label><input type="text" id="inpOfHours" class="input" placeholder="السبت - الخميس: 9 ص - 6 م" value="${escapeHtml(getLocalizedText(myPage.workingHours) || "")}" /></div>
+              <div class="form-group"><label class="form-label">${t("licenseNo")}</label><input type="text" id="inpOfLicense" class="input" value="${escapeHtml(myPage.license || "")}" /></div>
+            </div>
+          ` : `
+            <div class="form-group"><label class="form-label">🏫 الأماكن التي درّبت فيها سابقاً</label><textarea id="inpOfPlacesTaught" class="textarea">${escapeHtml(getLocalizedText(myPage.placesTaught) || "")}</textarea></div>
+            <div class="form-group"><label class="form-label">📚 أين تدرّبت وتأهّلت؟</label><textarea id="inpOfPlacesTrained" class="textarea">${escapeHtml(getLocalizedText(myPage.placesTrained) || "")}</textarea></div>
+          `}
+
+          <div class="form-group"><label class="form-label">رابط صفحة فيسبوك أو الموقع الإلكتروني (اختياري)</label><input type="url" id="inpOfWebsite" class="input" placeholder="https://facebook.com/..." value="${escapeHtml(myPage.website || "")}" /></div>
+
+          <div class="form-group"><label class="form-label">${isTrainer ? "نبذة وخبرات المدرب" : "نبذة التعريف (شغالين في إيه وبتقدموا إيه؟)"}</label><textarea id="inpOfAbout" class="textarea">${escapeHtml(getLocalizedText(myPage.about) || "")}</textarea></div>
+
+          <div class="doc-capture-box">
+            <div class="form-label">${svHint.secTitle}</div>
+            <input type="text" id="inpEsvTitle" class="input" style="margin-bottom:6px" placeholder="${svHint.namePh}" />
+            <input type="text" id="inpEsvPrice" class="input" style="margin-bottom:6px" placeholder="${svHint.pricePh}" />
+            <textarea id="inpEsvDesc" class="textarea" style="min-height:60px;margin-bottom:6px" placeholder="${svHint.descPh}"></textarea>
+            <button type="button" id="btnAddEntityService" class="btn-outline btn-sm">+ إضافة للقائمة</button>
+            <div id="entityServicesDraftBox" style="margin-top:8px"></div>
+          </div>
+
+          ${isTrainer ? `
+            <div class="doc-capture-box">
+              <div class="form-label">🏅 شهادات واعتمادات المدرب الظاهرة في البورتفوليو</div>
+              <input type="text" id="inpTrPageCertName" class="input" style="margin-bottom:6px" placeholder="اسم الشهادة..." />
+              <input type="file" id="inpTrPageCertFile" accept="image/*" style="font-size:12px;max-width:100%" />
+              <div id="trainerPageCertsDraftBox" class="cert-thumbs-row"></div>
+            </div>
+          ` : ""}
+
+          <div class="actions-row">
+            <button type="submit" id="btnSaveOfficePage" class="btn-primary full-width">${t("saveBtn")}</button>
+            ${myPage.id ? `<button type="button" id="btnPreviewMyEntityPage" class="btn-gold full-width">👁️ معاينة البورتفوليو الآن</button>` : ""}
+          </div>
+        </form>
+      </div>
+    ` : ""}
+  `;
+
+  if (isPageOwnerAccount()) {
+    drawEntityServices();
+    if (isTrainer) drawTrainerCertsDraft();
+  }
+
+  document.getElementById("inpEntityLogo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    s.tempEntityLogoBase64 = await compressImageFile(file, 240, 240, 0.78);
+    document.getElementById("entityLogoPreview").src = s.tempEntityLogoBase64;
+  });
+
+  document.getElementById("inpTrPageCertFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const title = (document.getElementById("inpTrPageCertName")?.value || "").trim() || `شهادة ${s.draftTrainerPageCerts.length + 1}`;
+    const img = await compressImageFile(file, 640, 640, 0.72);
+    s.draftTrainerPageCerts.push({ title, img });
+    document.getElementById("inpTrPageCertName").value = "";
+    drawTrainerCertsDraft();
+  });
+
+  document.getElementById("btnAddEntityService")?.addEventListener("click", () => {
+    const title = document.getElementById("inpEsvTitle").value.trim();
+    if (!title) return;
+    s.draftEntityServices.push({
+      title,
+      price: document.getElementById("inpEsvPrice").value.trim(),
+      desc: document.getElementById("inpEsvDesc").value.trim()
+    });
+    document.getElementById("inpEsvTitle").value = "";
+    document.getElementById("inpEsvPrice").value = "";
+    document.getElementById("inpEsvDesc").value = "";
+    drawEntityServices();
+  });
+
+  document.getElementById("btnPreviewMyEntityPage")?.addEventListener("click", () => {
+    s.activeDirectoryType = curRole === "center" ? "centers" : curRole === "trainer" ? "trainers" : curRole;
+    s.selectedOfficeId = state.user.uid;
+    core().openTab("agencies");
+    renderAgenciesTab();
+  });
+
+  document.getElementById("btnUpdateRole").addEventListener("click", async () => {
+    const newRole = document.getElementById("selectNewRole").value;
+    try {
+      await updateDoc(doc(db, "users", state.user.uid), { role: newRole });
+      state.userData.role = newRole;
+      showToast(t("roleUpdatedMsg"));
+      core().refreshAccountUI();
+      renderHomeTab();
+      renderAgenciesTab();
+      renderJobsTab();
+      renderAccountExtrasView(ctx);
+    } catch (err) { showToast(err.message); }
+  });
+
+  document.getElementById("officePageForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSaveOfficePage");
+    btn.disabled = true;
+    btn.textContent = t("translatingSaving");
+    try {
+      const [nameBi, cityBi, addressBi, hoursBi, aboutBi, taughtBi, trainedBi] = await Promise.all([
+        core().createBilingualText(document.getElementById("inpOfName").value),
+        core().createBilingualText(document.getElementById("inpOfCity").value),
+        core().createBilingualText(document.getElementById("inpOfAddress")?.value || ""),
+        core().createBilingualText(document.getElementById("inpOfHours")?.value || ""),
+        core().createBilingualText(document.getElementById("inpOfAbout").value),
+        core().createBilingualText(document.getElementById("inpOfPlacesTaught")?.value || ""),
+        core().createBilingualText(document.getElementById("inpOfPlacesTrained")?.value || "")
+      ]);
+      const keepVerified = Boolean(myPage.verified ?? state.userData.verified);
+      const pageData = {
+        ownerId: state.user.uid,
+        officeType: state.userData.role,
+        verified: keepVerified,
+        activated: keepVerified,
+        subTrialEndsAtMs: Number(state.userData?.subTrialEndsAtMs || myPage.subTrialEndsAtMs || 0),
+        subPaidEndsAtMs: Number(state.userData?.subPaidEndsAtMs || myPage.subPaidEndsAtMs || 0),
+        logoBase64: s.tempEntityLogoBase64 || "",
+        name: nameBi,
+        city: cityBi,
+        address: addressBi,
+        workingHours: hoursBi,
+        phone: document.getElementById("inpOfPhone").value.trim(),
+        website: document.getElementById("inpOfWebsite").value.trim(),
+        license: document.getElementById("inpOfLicense")?.value.trim() || "",
+        about: aboutBi,
+        services: s.draftEntityServices,
+        updatedAtMs: Date.now()
+      };
+      if (isTrainer) {
+        pageData.trainerTitle = document.getElementById("inpOfTrainerTitle")?.value || "المدرب";
+        pageData.placesTaught = taughtBi;
+        pageData.placesTrained = trainedBi;
+        pageData.trainerCerts = s.draftTrainerPageCerts;
+      }
+      await setDoc(doc(db, "agency_pages", state.user.uid), pageData, { merge: true });
+      await updateDoc(doc(db, "users", state.user.uid), { companyName: nameBi });
+      state.userData.companyName = nameBi;
+      showToast(t("savedSuccess"));
+      await loadAllData();
+    } catch (err) { showToast(err.message); } finally { btn.disabled = false; btn.textContent = t("saveBtn"); }
+  });
+}
+
+// ===== 5. لوحة الإدارة الشاملة (توثيق وتجديد، بلاغات، محفظة، كورسات، عمالة، شهادات، أسعار وإعدادات) =====
+function renderAdminPanelSection(body, ctx) {
+  const {
+    core, s, getReqStatusBadge, openImageLightbox, formatCourseProviderLine,
+    openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, loadAllData,
+    renderHomeTab, getTrialDays, getCourseCommissionPct, refundTrainerDepositIfPaid
+  } = ctx;
+  const { t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
+  const pendingReportsCount = (s.adminReports || []).filter((r) => r.status === "pending").length;
+
+  body.innerHTML = `
+    <div class="sub-tabs" style="margin-top:0">
+      <button class="sub-tab-btn ${s.adminSubTab === "verify" ? "active" : ""}" data-admtab="verify">${t("adminTabVerify")} (${s.adminVerifyReqs.filter((x) => x.status === "pending").length})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "reports" ? "active" : ""}" data-admtab="reports">🚩 البلاغات (${pendingReportsCount})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "wallet" ? "active" : ""}" data-admtab="wallet">${t("adminTabWallet")} (${s.adminWalletReqs.filter((x) => x.status === "pending" && x.requestType !== "course_booking").length})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "courses" ? "active" : ""}" data-admtab="courses">${t("adminTabCourses")} (${s.adminPendingCourses.length})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "manpower" ? "active" : ""}" data-admtab="manpower">${t("adminTabManpower")} (${s.adminManpowerReqs.length})</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "certs" ? "active" : ""}" data-admtab="certs">${t("adminTabCerts")}</button>
+      <button class="sub-tab-btn ${s.adminSubTab === "notifs" ? "active" : ""}" data-admtab="notifs">⚙️ الإعدادات والأسعار</button>
+    </div>
+    <div id="adminSubContent"></div>
+  `;
+
+  body.querySelectorAll("[data-admtab]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      s.adminSubTab = btn.dataset.admtab;
+      renderAdminPanelSection(body, ctx);
+    })
+  );
+
+  const sub = document.getElementById("adminSubContent");
+
+  // 1. طلبات التوثيق وتجديد الأوراق (مع اعتماد تاريخ الانتهاء الجديد + ملف المدرب)
+  if (s.adminSubTab === "verify") {
+    if (!s.adminVerifyReqs.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
+    sub.innerHTML = s.adminVerifyReqs.map((r) => {
+      const entries = Object.entries(r.docs || {}).filter(([, d]) => d?.img || d?.val);
+      const tCerts = Array.isArray(r.trainerCerts) ? r.trainerCerts : [];
+      return `
+        <div class="admin-audit-card">
+          <div class="applicant-head">
+            <div>
+              <div style="font-weight:800;color:var(--navy)">
+                ${r.isRenewal ? "🔄 تجديد: " : ""}${escapeHtml(r.officeName)} (${escapeHtml(r.requestedRole || "agency")}${r.companyScope ? ` - ${r.companyScope === "outside_egypt" ? "خارج مصر" : "داخل مصر"}` : ""})
+              </div>
+              <div class="muted-xs">${escapeHtml(r.userEmail)} ${(r.docExpiryDate || r.crExpiry) ? `• ينتهي: ${escapeHtml(r.docExpiryDate || r.crExpiry)}` : ""}</div>
+            </div>
+            ${getReqStatusBadge(r.status)}
+          </div>
+          <div class="${r.hasManualEdits ? "admin-audit-warn" : "admin-audit-ok"}">${r.hasManualEdits ? t("adminEditedBadge") : t("adminNoEditBadge")}</div>
+          ${r.requestedRole === "trainer" ? `
+            <div class="note-box" style="margin-bottom:8px">
+              <strong>اللقب:</strong> ${escapeHtml(r.trainerTitle || "المدرب")}<br/>
+              <strong>درّب سابقاً في:</strong> ${escapeHtml(r.placesTaught || "-")}<br/>
+              <strong>تدرّب وتأهّل في:</strong> ${escapeHtml(r.placesTrained || "-")}<br/>
+              <strong>الوصف:</strong> ${escapeHtml(r.trainerBio || "-")}
+            </div>
+          ` : ""}
+          <div class="audit-thumbs-grid">
+            ${entries.map(([k, d]) => `<div class="audit-thumb">${d.img ? `<img src="${d.img}" class="btn-zoom-audit" alt="${k}" />` : ""}<span>${k.toUpperCase()}: ${escapeHtml(d.val || "-")}</span>${d.edited ? `<span style="color:#DC2626">OCR: ${escapeHtml(d.ocrNum)} ⚠️</span>` : ""}</div>`).join("")}
+            ${tCerts.map((tc) => `<div class="audit-thumb">${tc.img ? `<img src="${tc.img}" class="btn-zoom-audit" alt="Cert" />` : ""}<span>🏅 ${escapeHtml(tc.title)}</span></div>`).join("")}
+          </div>
+          ${r.status === "pending" ? `
+            ${r.requestedRole !== "trainer" ? `
+              <div class="form-group" style="margin-top:8px">
+                <label class="form-label">تأكيد/تعديل تاريخ انتهاء المستندات عند الاعتماد:</label>
+                <input type="date" class="input adm-exp-date-inp" style="margin-bottom:0" data-id="${r.id}" value="${escapeHtml(r.docExpiryDate || r.crExpiry || "")}" />
+              </div>
+            ` : ""}
+            <div class="actions-row">
+              <button class="btn-success btn-adm-approve-ver" data-id="${r.id}">${r.isRenewal ? "اعتماد المدة الجديدة ✓" : t("adminApproveBtn")}</button>
+              <button class="btn-danger-outline btn-adm-reject-ver" data-id="${r.id}">${t("adminRejectBtn")}</button>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }).join("");
+
+    sub.querySelectorAll(".btn-zoom-audit").forEach((img) => img.addEventListener("click", () => openImageLightbox(img.src)));
+    sub.querySelectorAll(".btn-adm-approve-ver").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const req = s.adminVerifyReqs.find((x) => x.id === btn.dataset.id);
+        if (!req) return;
+        btn.disabled = true;
+        try {
+          const finalExp = sub.querySelector(`.adm-exp-date-inp[data-id="${req.id}"]`)?.value || req.docExpiryDate || req.crExpiry || null;
+          const nameBi = await core().createBilingualText(req.officeName);
+          const cityBi = await core().createBilingualText(req.officeCity || "مصر");
+          const officeRole = req.requestedRole || "agency";
+          const tDays = getTrialDays();
+          const uSnap = await getDoc(doc(db, "users", req.userId));
+          const uOld = uSnap.exists() ? uSnap.data() : {};
+          // منح الفترة المجانية عند التوثيق الأول فقط إذا كانت مفعّلة في الإعدادات
+          const existingTrial = Number(uOld.subTrialEndsAtMs || 0);
+          const trialEnd = req.isRenewal
+            ? existingTrial
+            : (existingTrial > 0 ? existingTrial : (tDays > 0 ? Date.now() + tDays * 24 * 60 * 60 * 1000 : 0));
+
+          await updateDoc(doc(db, "agency_requests", req.id), { status: "approved", approvedExpiryDate: finalExp });
+          await setDoc(doc(db, "users", req.userId), {
+            role: officeRole,
+            verified: true,
+            status: "active",
+            companyName: nameBi,
+            officeCity: cityBi,
+            docExpiryDate: finalExp,
+            commercialRegisterExpiry: finalExp,
+            subTrialEndsAtMs: trialEnd
+          }, { merge: true });
+
+          const pagePayload = {
+            ownerId: req.userId,
+            officeType: officeRole,
+            verified: true,
+            activated: true,
+            subTrialEndsAtMs: trialEnd,
+            subPaidEndsAtMs: Number(uOld.subPaidEndsAtMs || 0),
+            name: nameBi,
+            city: cityBi,
+            license: req.docs?.license?.val || req.docs?.cr?.val || "",
+            updatedAtMs: Date.now()
+          };
+          if (officeRole === "trainer") {
+            const [bioBi, taughtBi, trainedBi] = await Promise.all([
+              core().createBilingualText(req.trainerBio || "مدرب معتمد على منصة آفاق."),
+              core().createBilingualText(req.placesTaught || ""),
+              core().createBilingualText(req.placesTrained || "")
+            ]);
+            pagePayload.trainerTitle = req.trainerTitle || "المدرب";
+            pagePayload.about = bioBi;
+            pagePayload.placesTaught = taughtBi;
+            pagePayload.placesTrained = trainedBi;
+            pagePayload.trainerCerts = req.trainerCerts || [];
+          } else if (!req.isRenewal) {
+            pagePayload.about = { ar: "جهة معتمدة وموثّقة على منصة آفاق.", en: "Verified and approved entity on Afaq platform." };
+          }
+          await setDoc(doc(db, "agency_pages", req.userId), pagePayload, { merge: true });
+
+          sendNotification({
+            userId: req.userId,
+            type: "office_verified",
+            titleAr: req.isRenewal ? "تم اعتماد تجديد مستنداتك بنجاح ✓" : "تم توثيق واعتماد حسابك على آفاق ✓",
+            titleEn: req.isRenewal ? "Document Renewal Approved ✓" : "Your Account is Verified ✓",
+            bodyAr: req.isRenewal
+              ? `تم اعتماد المدة الجديدة لمستنداتك حتى ${finalExp || "-"} واستمرار تفعيل حسابك.`
+              : "مبروك! حصلت على علامة التوثيق الزرقاء (✓) ويمكنك الآن استكمال بورتفوليو صفحتك.",
+            bodyEn: "Your verification/renewal has been approved.",
+            route: { tab: "account", subTab: "settings" }
+          });
+          showToast(t("reqStatusApproved"));
+          await loadAllData();
+        } catch (err) { showToast(err.message); btn.disabled = false; }
+      })
+    );
+    sub.querySelectorAll(".btn-adm-reject-ver").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const req = s.adminVerifyReqs.find((x) => x.id === btn.dataset.id);
+        await updateDoc(doc(db, "agency_requests", btn.dataset.id), { status: "rejected" });
+        if (req) sendNotification({ userId: req.userId, type: "office_rejected", titleAr: "تحديث بخصوص طلب التوثيق", titleEn: "Verification Update", bodyAr: "لم يتم قبول الطلب الحالي؛ يرجى مراجعة وضوح الصور والأوراق المطلوبة وإعادة الإرسال.", bodyEn: "Verification request declined." });
+        showToast(t("reqStatusRejected"));
+        await loadAllData();
+      })
+    );
+    return;
+  }
+
+  // 2. تبويب البلاغات والشكاوى (🚩 Reports)
+  if (s.adminSubTab === "reports") {
+    const reps = s.adminReports || [];
+    if (!reps.length) { sub.innerHTML = `<div class="card empty-state"><p>لا توجد بلاغات واردة حالياً.</p></div>`; return; }
+    sub.innerHTML = reps.map((r) => `
+      <div class="admin-audit-card">
+        <div class="applicant-head">
+          <div>
+            <span class="report-reason-badge">🚩 ${escapeHtml(r.reason || "بلاغ مخالفة")}</span>
+            <div style="font-weight:800;color:var(--navy)">${escapeHtml(r.targetTitle || "-")}</div>
+            <div class="muted-xs">النوع: ${escapeHtml(r.targetType || "")} • المُبلّغ: ${escapeHtml(r.reporterName || r.reporterEmail || "")}</div>
+          </div>
+          ${getReqStatusBadge(r.status === "resolved" ? "approved" : "pending")}
+        </div>
+        <div class="note-box">${escapeHtml(r.details || "-")}</div>
+        ${r.status === "pending" ? `
+          <div class="actions-row">
+            ${["jobs", "agency_posts", "home_posts"].includes(r.targetCollection)
+              ? `<button class="btn-danger-outline btn-rep-del-post" data-rid="${r.id}">🗑️ حذف المنشور المخالف</button>` : ""}
+            ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
+              ? `<button class="btn-danger-outline btn-rep-suspend" data-rid="${r.id}">⛔ تجميد الحساب</button>` : ""}
+            <button class="btn-success btn-rep-resolve" data-rid="${r.id}">✓ تمت المراجعة</button>
+          </div>
+        ` : ""}
+      </div>
+    `).join("");
+
+    sub.querySelectorAll(".btn-rep-del-post").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = reps.find((x) => x.id === btn.dataset.rid);
+        if (!r) return;
+        const ok = await core().showConfirm({ title: "حذف المنشور المخالف", bodyHtml: `هل تريد حذف (<b>${escapeHtml(r.targetTitle)}</b>) نهائياً وإغلاق البلاغ؟` });
+        if (!ok) return;
+        try {
+          await deleteDoc(doc(db, r.targetCollection, r.targetId));
+          await updateDoc(doc(db, "reports", r.id), { status: "resolved", actionTaken: "deleted_post" });
+          sendNotification({ userId: r.reporterId, type: "report_resolved", titleAr: "تمت مراجعة بلاغك وحذف المحتوى المخالف ✓", titleEn: "Report Reviewed ✓", bodyAr: `شكراً لتعاونك؛ تمت مراجعة بلاغك بخصوص (${r.targetTitle}) واتخاذ الإجراء اللازم.`, bodyEn: "Your report was reviewed and action taken." });
+          showToast("تم حذف المنشور وإغلاق البلاغ ✓");
+          await loadAllData();
+        } catch (err) { showToast(err.message); }
+      })
+    );
+
+    sub.querySelectorAll(".btn-rep-suspend").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = reps.find((x) => x.id === btn.dataset.rid);
+        if (!r || !r.targetOwnerId) return;
+        const ok = await core().showConfirm({ title: "تجميد الحساب المخالف", bodyHtml: `هل تريد تجميد حساب صاحب (<b>${escapeHtml(r.targetTitle)}</b>) وإزالة توثيقه؟` });
+        if (!ok) return;
+        try {
+          await setDoc(doc(db, "users", r.targetOwnerId), { status: "suspended", verified: false }, { merge: true });
+          try { await updateDoc(doc(db, "agency_pages", r.targetOwnerId), { verified: false, activated: false }); } catch (_) {}
+          await updateDoc(doc(db, "reports", r.id), { status: "resolved", actionTaken: "suspended_user" });
+          sendNotification({ userId: r.reporterId, type: "report_resolved", titleAr: "تمت مراجعة بلاغك وتجميد الحساب المخالف ✓", titleEn: "Report Action Taken ✓", bodyAr: `شكراً لك؛ تم اتخاذ الإجراء القانوني وتجميد الحساب المُبلّغ عنه.`, bodyEn: "Action taken on your report." });
+          showToast("تم تجميد الحساب وإغلاق البلاغ ✓");
+          await loadAllData();
+        } catch (err) { showToast(err.message); }
+      })
+    );
+
+    sub.querySelectorAll(".btn-rep-resolve").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = reps.find((x) => x.id === btn.dataset.rid);
+        await updateDoc(doc(db, "reports", btn.dataset.rid), { status: "resolved", actionTaken: "reviewed" });
+        if (r) sendNotification({ userId: r.reporterId, type: "report_resolved", titleAr: "تمت مراجعة بلاغك ✓", titleEn: "Report Reviewed ✓", bodyAr: `تمت مراجعة بلاغك بخصوص (${r.targetTitle}) من إدارة آفاق.`, bodyEn: "Your report was reviewed." });
+        showToast("تم إغلاق البلاغ ✓");
+        await loadAllData();
+      })
+    );
+    return;
+  }
+
+  // 3. المحفظة (شحن / سحب / اشتراكات / جدية المدرب)
+  if (s.adminSubTab === "wallet") {
+    const ops = s.adminWalletReqs.filter((w) => w.requestType !== "course_booking");
+    if (!ops.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
+    sub.innerHTML = ops.map((w) => `
+      <div class="admin-audit-card">
+        <div class="applicant-head">
+          <div>
+            <div style="font-weight:800;color:var(--navy)">
+              ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس مدرب" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
+            </div>
+            <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
+          </div>
+          ${getReqStatusBadge(w.status)}
+        </div>
+        ${w.proofBase64 ? `<img src="${w.proofBase64}" class="doc-preview-img btn-zoom-proof" alt="Proof" />` : ""}
+        ${w.status === "pending" ? `<div class="actions-row"><button class="btn-success btn-adm-approve-wal" data-id="${w.id}">${t("adminApproveBtn")}</button><button class="btn-danger-outline btn-adm-reject-wal" data-id="${w.id}">${t("adminRejectBtn")}</button></div>` : ""}
+      </div>
+    `).join("");
+
+    sub.querySelectorAll(".btn-zoom-proof").forEach((img) => img.addEventListener("click", () => openImageLightbox(img.src)));
+    sub.querySelectorAll(".btn-adm-approve-wal").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const w = ops.find((x) => x.id === btn.dataset.id);
+        if (!w) return;
+        btn.disabled = true;
+        try {
+          const uSnap = await getDoc(doc(db, "users", w.userId));
+          const curBal = Number(uSnap.data()?.balanceEGP || 0);
+          const amt = Number(w.amountEGP || 0);
+          if (w.requestType === "withdrawal") {
+            if (curBal < amt) { showToast("رصيد المستخدم الحالي غير كافٍ."); btn.disabled = false; return; }
+            await updateDoc(doc(db, "users", w.userId), { balanceEGP: curBal - amt });
+            await updateDoc(doc(db, "wallet_requests", w.id), { status: "approved" });
+            sendNotification({ userId: w.userId, type: "withdrawal_approved", titleAr: "تم تنفيذ طلب السحب ✓", titleEn: "Withdrawal Approved ✓", bodyAr: `تم تحويل ${amt} ج.م إلى (${w.destination || w.reference}).`, bodyEn: `${amt} EGP transferred.` });
+          } else if (w.requestType === "topup") {
+            await updateDoc(doc(db, "users", w.userId), { balanceEGP: curBal + amt });
+            await updateDoc(doc(db, "wallet_requests", w.id), { status: "approved" });
+            sendNotification({ userId: w.userId, type: "topup_approved", titleAr: "تم إضافة رصيد لمحفظتك ✓", titleEn: "Wallet Credited ✓", bodyAr: `تمت إضافة ${amt} ج.م لمحفظتك على آفاق.`, bodyEn: `${amt} EGP added to your wallet.` });
+          }
+          showToast(t("reqStatusApproved"));
+          await loadAllData();
+        } catch (err) { showToast(err.message); btn.disabled = false; }
+      })
+    );
+    sub.querySelectorAll(".btn-adm-reject-wal").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const w = ops.find((x) => x.id === btn.dataset.id);
+        await updateDoc(doc(db, "wallet_requests", btn.dataset.id), { status: "rejected" });
+        if (w) sendNotification({ userId: w.userId, type: "wallet_rejected", titleAr: "تحديث على طلب المحفظة", titleEn: "Wallet Update", bodyAr: `تم رفض الطلب بقيمة ${w.amountEGP} ج.م.`, bodyEn: `Request of ${w.amountEGP} EGP declined.` });
+        showToast(t("reqStatusRejected"));
+        await loadAllData();
+      })
+    );
+    return;
+  }
+
+  // 4. مراجعة كورسات المدربين والمراكز (مع عمولة آفاق + رد الجدية عند الرفض)
+  if (s.adminSubTab === "courses") {
+    const commPct = getCourseCommissionPct();
+    if (!s.adminPendingCourses.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
+    sub.innerHTML = s.adminPendingCourses.map((c) => {
+      const price = Number(c.priceEGP || 0);
+      const afaqShare = Math.round((price * commPct) / 100);
+      const trainerNet = Math.max(0, price - afaqShare);
+      return `
+        <div class="admin-audit-card">
+          <div class="applicant-head">
+            <div>
+              <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
+              <div class="muted-xs" style="font-weight:700;color:var(--navy)">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
+              <div class="muted-xs">${escapeHtml(c.trainerEmail || "")} • 📅 ${escapeHtml(c.startDate || "")} • 💰 ${price} ${t("egp")}</div>
+              <div class="muted-xs" style="margin-top:3px;color:#15803D;font-weight:700">
+                عمولة آفاق (${commPct}%): ${afaqShare} ج.م • صافي المدرب لكل متدرب: ${trainerNet} ج.م
+                ${c.depositPaidEGP ? ` • جدية مدفوعة: ${c.depositPaidEGP} ج.م` : ""}
+              </div>
+            </div>
+            ${getReqStatusBadge("pending")}
+          </div>
+          <div class="job-desc">${escapeHtml(getLocalizedText(c.body))}</div>
+          <div class="actions-row">
+            <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">تعديل وموافقة ونشر باسم آفاق ✓</button>
+            <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض الكورس (مع رد الجدية للمدرب)</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    sub.querySelectorAll(".btn-adm-edit-approve-crs").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id);
+        if (c) openAdminEditCourseModal(c, true);
+      })
+    );
+    sub.querySelectorAll(".btn-adm-reject-crs").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id);
+        await updateDoc(doc(db, "home_posts", btn.dataset.id), { approvalStatus: "rejected", cancelled: true });
+        if (c) await refundTrainerDepositIfPaid(c, "رفض الكورس من الإدارة");
+        if (c?.trainerId) {
+          sendNotification({
+            userId: c.trainerId, type: "trainer_course_rejected",
+            titleAr: "تحديث بخصوص الكورس المرسل", titleEn: "Submitted Course Update",
+            bodyAr: `لم تتم الموافقة على نشر كورس (${c.title?.ar || ""})${c.depositPaidEGP ? ` وتم رد مبلغ الجدية (${c.depositPaidEGP} ج.م) لمحفظتك.` : "."}`,
+            bodyEn: `Course (${c.title?.en || ""}) was not approved.`
+          });
+        }
+        showToast(t("reqStatusRejected"));
+        await loadAllData();
+      })
+    );
+    return;
+  }
+
+  // 5. طلبات العمالة من الشركات ومكاتب إلحاق العمالة
+  if (s.adminSubTab === "manpower") {
+    if (!s.adminManpowerReqs.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
+    sub.innerHTML = s.adminManpowerReqs.map((m) => `
+      <div class="admin-audit-card">
+        <div class="applicant-head">
+          <div><div style="font-weight:800;color:var(--navy)">${escapeHtml(m.neededSpec)} (×${m.count || 1})</div><div class="muted-xs">${escapeHtml(m.companyName)} • 📞 ${escapeHtml(m.phone)}</div></div>
+          ${getReqStatusBadge(m.status)}
+        </div>
+        <div class="job-desc">${escapeHtml(m.details)}</div>
+        <div class="contact-actions-bar">
+          <button class="btn-contact btn-chat btn-chat-mp" data-uid="${m.userId}" data-name="${escapeHtml(m.companyName)}">💬 ${t("contactChat")}</button>
+          <a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(m.phone)}">🟢 ${t("contactWhatsApp")}</a>
+          <a class="btn-contact btn-call" href="tel:${escapeHtml(m.phone)}">📞 ${escapeHtml(m.phone)}</a>
+        </div>
+      </div>
+    `).join("");
+    sub.querySelectorAll(".btn-chat-mp").forEach((btn) => btn.addEventListener("click", () => startDirectChat(btn.dataset.uid, btn.dataset.name)));
+    return;
+  }
+
+  // 6. إصدار شهادات QR
+  if (s.adminSubTab === "certs") {
+    sub.innerHTML = `
+      <div class="section-card" style="margin-top:0">
+        <div class="section-title">🏅 ${t("issueCertTitle")}</div>
+        <form id="issueCertForm" style="margin-top:10px">
+          <div class="form-group"><label class="form-label">${t("issueCertEmail")}</label><input type="email" id="inpCertEmail" class="input" required placeholder="user@gmail.com" /></div>
+          <div class="form-group"><label class="form-label">${t("issueCertStudentEn")}</label><input type="text" id="inpCertStudent" class="input" required /></div>
+          <div class="form-group"><label class="form-label">${t("issueCertCourse")}</label><input type="text" id="inpCertCourse" class="input" required /></div>
+          <button type="submit" id="btnIssueCert" class="btn-primary full-width">${t("issueCertBtn")}</button>
+        </form>
+      </div>
+    `;
+    document.getElementById("issueCertForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnIssueCert");
+      btn.disabled = true;
+      const email = document.getElementById("inpCertEmail").value.trim().toLowerCase();
+      const studentName = document.getElementById("inpCertStudent").value.trim();
+      const courseTitle = document.getElementById("inpCertCourse").value.trim();
+      const code = `AFAQ-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const issueDate = new Date().toISOString().slice(0, 10);
+      try {
+        await setDoc(doc(db, "certificates", code), { code, studentEmail: email, studentNameEn: studentName, courseTitleEn: courseTitle, issueDate, createdAt: serverTimestamp() });
+        const uSnap = await getDocs(query(collection(db, "users"), where("email", "==", email)));
+        if (!uSnap.empty) {
+          const uDoc = uSnap.docs[0];
+          const existingCerts = Array.isArray(uDoc.data().afaqCertificates) ? uDoc.data().afaqCertificates : [];
+          existingCerts.unshift({ code, courseTitle, issueDate });
+          await updateDoc(doc(db, "users", uDoc.id), { afaqCertificates: existingCerts });
+          sendNotification({ userId: uDoc.id, type: "cert_issued", titleAr: "مبروك! صدرت شهادتك على آفاق 🏅", titleEn: "Verified Certificate Issued 🏅", bodyAr: `تمت إضافة شهادة (${courseTitle}) بكود (${code}) في بورتفوليوك.`, bodyEn: `Certificate (${courseTitle}) added to your portfolio.` });
+        }
+        showToast(`${t("certIssuedSuccess")} (${code})`);
+        document.getElementById("issueCertForm").reset();
+      } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
+    });
+    return;
+  }
+
+  // 7. الإشعارات وإعدادات الأسعار والعمولات الكاملة
+  const ts = s.transferSettings;
+  sub.innerHTML = `
+    <div class="section-card" style="margin-top:0">
+      <div class="section-title">💰 لوحة التحكم في الأسعار، الاشتراكات، المجاني، والعمولات</div>
+      <p class="muted-sm">غيّر أي سعر أو صفّره (0) لإلغائه في أي لحظة دون تعديل كود.</p>
+      <form id="transferSettingsForm" style="margin-top:10px">
+        <div class="doc-capture-box">
+          <div class="form-label">🎁 الفترة التجريبية المجانية للمكاتب</div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chkSetTrialOn" ${ts.freeTrialEnabled !== false ? "checked" : ""} />
+            <span>تفعيل الفترة المجانية عند التوثيق الأول</span>
+          </label>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">عدد أيام الفترة المجانية (0 = إلغاء المجاني)</label>
+            <input type="number" id="inpSetTrialDays" class="input" style="margin-bottom:0" min="0" value="${Number(ts.freeTrialDays ?? 15)}" />
+          </div>
+        </div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">🏛️ أسعار الاشتراكات الشهرية (ج.م / شهر)</div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">مكاتب إلحاق العمالة</label><input type="number" id="inpSetSubAgency" class="input" min="0" value="${Number(ts.subPriceAgency ?? 100)}" /></div>
+            <div class="form-group"><label class="form-label">شركات السياحة</label><input type="number" id="inpSetSubTourism" class="input" min="0" value="${Number(ts.subPriceTourism ?? 100)}" /></div>
+          </div>
+          <div class="form-group" style="margin-bottom:0"><label class="form-label">مكاتب خدمات السفر والترجمة</label><input type="number" id="inpSetSubService" class="input" style="margin-bottom:0" min="0" value="${Number(ts.subPriceService ?? 50)}" /></div>
+        </div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">⭐ باقات تمييز الإعلانات (للباحثين عن عمل والمكاتب)</div>
+          <div class="form-row">
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 7 أيام (ج.م)</label><input type="number" id="inpSetFeat7" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice7d ?? 50)}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 30 يوم / شهر (ج.م)</label><input type="number" id="inpSetFeat30" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice30d ?? 100)}" /></div>
+          </div>
+        </div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">🎓 المدرب الحر والكورسات</div>
+          <div class="form-row">
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس (ج.م)</label><input type="number" id="inpSetTrDeposit" class="input" style="margin-bottom:0" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">عمولة آفاق (%)</label><input type="number" id="inpSetCourseComm" class="input" style="margin-bottom:0" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
+          </div>
+        </div>
+
+        <div class="doc-capture-box">
+          <div class="form-label">🏦 حسابات التحويل ورابط الفيسبوك</div>
+          <div class="form-group"><label class="form-label">${t("methodInstaPay")}</label><input type="text" id="inpSetInsta" class="input" value="${escapeHtml(ts.instapay)}" required /></div>
+          <div class="form-group"><label class="form-label">${t("methodEWallet")}</label><input type="text" id="inpSetWallet" class="input" value="${escapeHtml(ts.ewallet)}" required /></div>
+          <div class="form-group"><label class="form-label">${t("methodBank")}</label><input type="text" id="inpSetBank" class="input" value="${escapeHtml(ts.bank)}" required /></div>
+          <div class="form-group" style="margin-bottom:0"><label class="form-label">رابط صفحة فيسبوك آفاق</label><input type="url" id="inpSetFb" class="input" style="margin-bottom:0" placeholder="https://facebook.com/..." value="${escapeHtml(ts.facebookUrl || "")}" /></div>
+        </div>
+
+        <button type="submit" id="btnSaveTransferSettings" class="btn-gold full-width">حفظ كل الإعدادات والأسعار ✓</button>
+      </form>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">🔔 ${t("sendNotifTitle")}</div>
+      <form id="adminSendNotifForm" style="margin-top:8px">
+        <div class="form-group"><label class="form-label">${t("notifTargetLabel")}</label><input type="text" id="inpNotifTarget" class="input" required value="ALL" /></div>
+        <div class="form-group"><label class="form-label">${t("notifTitleLabel")}</label><input type="text" id="inpNotifTitle" class="input" required /></div>
+        <div class="form-group"><label class="form-label">${t("notifBodyLabel")}</label><textarea id="inpNotifBody" class="textarea" required></textarea></div>
+        <div class="form-group">
+          <label class="form-label">وجهة الإشعار عند الضغط عليه</label>
+          <select id="inpNotifRouteTab" class="select-input">
+            <option value="home">الصفحة الرئيسية</option>
+            <option value="jobs">قسم الوظائف</option>
+            <option value="courses">الكورسات والتدريب</option>
+            <option value="trainers">تقييم المدربين</option>
+            <option value="requests">طلباتي</option>
+            <option value="wallet">المحفظة</option>
+          </select>
+        </div>
+        <button type="submit" id="btnAdminSendNotif" class="btn-primary full-width">${t("sendBtn")}</button>
+      </form>
+    </div>
+  `;
+
+  document.getElementById("transferSettingsForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const updated = {
+      instapay: document.getElementById("inpSetInsta").value.trim(),
+      ewallet: document.getElementById("inpSetWallet").value.trim(),
+      bank: document.getElementById("inpSetBank").value.trim(),
+      facebookUrl: document.getElementById("inpSetFb").value.trim(),
+      freeTrialEnabled: document.getElementById("chkSetTrialOn").checked,
+      freeTrialDays: Number(document.getElementById("inpSetTrialDays").value || 0),
+      subPriceAgency: Number(document.getElementById("inpSetSubAgency").value || 0),
+      subPriceTourism: Number(document.getElementById("inpSetSubTourism").value || 0),
+      subPriceService: Number(document.getElementById("inpSetSubService").value || 0),
+      featuredPrice7d: Number(document.getElementById("inpSetFeat7").value || 0),
+      featuredPrice30d: Number(document.getElementById("inpSetFeat30").value || 0),
+      trainerDepositEGP: Number(document.getElementById("inpSetTrDeposit").value || 0),
+      courseCommissionPct: Number(document.getElementById("inpSetCourseComm").value || 0),
+      updatedAtMs: Date.now()
+    };
+    await setDoc(doc(db, "settings", "transfer_accounts"), updated, { merge: true });
+    s.transferSettings = { ...s.transferSettings, ...updated };
+    showToast("تم حفظ الأسعار والإعدادات بنجاح ✓");
+    renderHomeTab();
+  });
+
+  document.getElementById("adminSendNotifForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const targetRaw = document.getElementById("inpNotifTarget").value.trim();
+    const title = document.getElementById("inpNotifTitle").value.trim();
+    const msgBody = document.getElementById("inpNotifBody").value.trim();
+    const destChoice = document.getElementById("inpNotifRouteTab").value;
+    let route = { tab: "home" };
+    if (destChoice === "jobs") route = { tab: "jobs", jobsTab: "afaq" };
+    else if (destChoice === "courses") route = { tab: "agencies", officeType: "courses" };
+    else if (destChoice === "trainers") route = { tab: "agencies", officeType: "trainers" };
+    else if (destChoice === "requests") route = { tab: "requests" };
+    else if (destChoice === "wallet") route = { tab: "account", subTab: "wallet" };
+
+    let targetUid = "ALL";
+    if (targetRaw.toUpperCase() !== "ALL") {
+      const uSnap = await getDocs(query(collection(db, "users"), where("email", "==", targetRaw.toLowerCase())));
+      if (uSnap.empty) return showToast("لم يتم العثور على مستخدم بهذا الإيميل.");
+      targetUid = uSnap.docs[0].id;
+    }
+    await sendNotification({ userId: targetUid, type: "admin_broadcast", titleAr: title, titleEn: title, bodyAr: msgBody, bodyEn: msgBody, route });
+    showToast(t("notifSentSuccess"));
+    document.getElementById("adminSendNotifForm").reset();
+    document.getElementById("inpNotifTarget").value = "ALL";
+  });
+}
