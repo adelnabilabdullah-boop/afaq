@@ -1,4 +1,4 @@
-// ===== وحدة الرئيسية، أيقونة تقييم المدربين، البورتفوليو الاحترافي، ونظام المكاتب منتهية الاشتراك (v13) =====
+// ===== وحدة الرئيسية، أيقونة تقييم المدربين، البورتفوليو الاحترافي، ونظام الكورسات أوفلاين/أونلاين (v14) =====
 
 const ADVICE_COLORS = ["adv-c0", "adv-c1", "adv-c2", "adv-c3", "adv-c4", "adv-c5"];
 
@@ -148,14 +148,20 @@ function getCourseProviderLine(c, isAr) {
   if (c.providerDisplay) return c.providerDisplay;
   if (c.providerType === "center" && c.providerName) {
     return isAr
-      ? `كورس من آفاق بالتعاون مع ${c.providerName}`
-      : `Afaq Course in collaboration with ${c.providerName}`;
+      ? `آفاق للتدريب بالتعاون مع ${c.providerName}`
+      : `Afaq Training in collaboration with ${c.providerName}`;
   }
   if (c.providerType === "trainer" && c.providerName) {
     const prefix = c.trainerTitle ? `${c.trainerTitle} ` : "";
-    return isAr ? `آفاق | ${prefix}${c.providerName}` : `Afaq | ${prefix}${c.providerName}`;
+    return isAr ? `آفاق للتدريب | ${prefix}${c.providerName}` : `Afaq Training | ${prefix}${c.providerName}`;
   }
-  return c.providerName || (isAr ? "منصة آفاق | Afaq" : "Afaq Platform");
+  return c.providerName || (isAr ? "آفاق للتدريب | Afaq" : "Afaq Training");
+}
+
+function getCourseModeText(c, ctx, isAr) {
+  if (ctx.formatCourseModeLine) return ctx.formatCourseModeLine(c);
+  if (c.deliveryMode === "offline") return isAr ? "📍 أوفلاين (حضوري)" : "📍 Offline";
+  return isAr ? "🌐 أونلاين (عن بُعد)" : "🌐 Online";
 }
 
 function buildLogoHtml(office, nameStr, cls = "top-rated-logo") {
@@ -209,7 +215,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 2. شبكة الـ 12 أيقونة سريعة (3 صفوف × 4 أيقونات) -->
+    <!-- 2. شبكة الـ 12 أيقونة سريعة -->
     <div class="home-block">
       <div class="home-block-title"><span>⚡ ${isAr ? "الأقسام السريعة" : "Quick Sections"}</span></div>
       <div class="home-tiles-grid">
@@ -259,7 +265,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 4. شريط معلومات ونصائح السفر -->
+    <!-- 4. شريط نصائح التوظيف والعمل (داخل وخارج مصر) -->
     <div class="home-block">
       <div class="home-block-title">
         <span>💡 ${t("homeAdviceTitle")}</span>
@@ -288,16 +294,17 @@ export function renderHomeTilesView(ctx) {
           return `
             <div class="course-slide-card" data-course-id="${c.id}">
               <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
-                  <span class="job-tag afaq-badge">آفاق | Afaq</span>
-                  <span class="job-tag">📅 ${escapeHtml(c.startDate || "2027-01-15")}</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+                  <span class="job-tag afaq-badge">آفاق للتدريب</span>
+                  <span class="job-tag">${c.deliveryMode === "offline" ? (isAr ? "📍 أوفلاين" : "📍 Offline") : (isAr ? "🌐 أونلاين" : "🌐 Online")}</span>
                 </div>
                 <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
                 <div class="muted-xs" style="margin-top:4px;font-weight:700;color:var(--navy)">
                   👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}
                   ${trStats.count > 0 ? `<span class="rating-pill" style="margin-inline-start:4px">★ ${trStats.avg.toFixed(1)}</span>` : ""}
                 </div>
-                <p class="muted-xs" style="margin-top:6px;line-height:1.5">${escapeHtml(getLocalizedText(c.body)).slice(0, 95)}...</p>
+                <div class="muted-xs" style="margin-top:3px;color:#1D4ED8;font-weight:700">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
+                <p class="muted-xs" style="margin-top:5px;line-height:1.5">${escapeHtml(getLocalizedText(c.body)).slice(0, 85)}...</p>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--border);padding-top:8px;margin-top:4px">
                 <div>
@@ -341,14 +348,13 @@ export function renderHomeTilesView(ctx) {
         <span class="fb-footer-icon">f</span>
         <div>
           <div>${isAr ? "تابع صفحة منصة آفاق على فيسبوك" : "Follow Afaq Platform on Facebook"}</div>
-          <div style="font-size:11px;font-weight:600;opacity:0.9">${isAr ? "أحدث الوظائف والكورسات ونصائح السفر يومياً" : "Latest jobs, courses & travel tips daily"}</div>
+          <div style="font-size:11px;font-weight:600;opacity:0.9">${isAr ? "أحدث الوظائف والكورسات ونصائح التوظيف يومياً" : "Latest jobs, courses & career tips daily"}</div>
         </div>
       </div>
       <span>${isAr ? "←" : "→"}</span>
     </a>
   `;
 
-  // حدث زر طلب العمالة
   document.getElementById("btnHomeManpower")?.addEventListener("click", async () => {
     if (!state.user) {
       core().showToast(t("loginRequired"));
@@ -374,7 +380,6 @@ export function renderHomeTilesView(ctx) {
   document.getElementById("btnOpenHomePost")?.addEventListener("click", () => ctx.openHomePostModal());
   document.getElementById("btnOpenTrainerCourse")?.addEventListener("click", () => ctx.openTrainerCourseModal());
 
-  // أحداث الـ 12 أيقونة سريعة
   container.querySelectorAll(".home-tile-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.dataset.tile;
@@ -395,7 +400,6 @@ export function renderHomeTilesView(ctx) {
         core().openTab("agencies");
         renderTileDirectoryView(ctx);
       } else {
-        // trainers | centers | agency | tourism | service | company
         s.activeDirectoryType = id;
         s.directorySubTab = "pages";
         s.selectedOfficeId = null;
@@ -405,7 +409,6 @@ export function renderHomeTilesView(ctx) {
     });
   });
 
-  // أحداث شريط الأعلى تقييماً
   container.querySelectorAll(".top-rated-card").forEach((card) => {
     card.addEventListener("click", () => {
       const oType = card.dataset.otype || "agency";
@@ -448,7 +451,7 @@ export function renderHomeTilesView(ctx) {
       e.preventDefault();
       core().showToast(
         isSuperAdmin()
-          ? "أضف رابط صفحة الفيسبوك من (حسابي ← لوحة الإدارة ← الإشعارات والإعدادات)."
+          ? "أضف رابط صفحة الفيسبوك من (حسابي ← لوحة الإدارة ← الإعدادات والأسعار)."
           : (isAr ? "سيتم تفعيل رابط صفحة فيسبوك قريباً." : "Facebook page link coming soon.")
       );
     }
@@ -484,7 +487,6 @@ export function renderTileDirectoryView(ctx) {
   const meta = DIRECTORY_META[dirType] || DIRECTORY_META.agency;
   const subTab = s.directorySubTab || "pages";
 
-  // ===== عرض البورتفوليو الاحترافي للجهة / المكتب / شركة السياحة / مركز التدريب / المدرب =====
   if (s.selectedOfficeId) {
     const allOffices = [
       ...getAllOfficesByType("agency"),
@@ -553,7 +555,6 @@ export function renderTileDirectoryView(ctx) {
         </div>
       ` : ""}
 
-      <!-- الهيدر التعريفي الفخم -->
       <div class="entity-portfolio-hero">
         <span class="entity-partner-badge">
           ${!activeSub
@@ -589,7 +590,6 @@ export function renderTileDirectoryView(ctx) {
         </div>
       </div>
 
-      <!-- بطاقة النبذة والبيانات الأساسية -->
       <div class="entity-portfolio-section">
         <div class="entity-section-heading">✨ ${isTrainer ? (isAr ? "نبذة المدرب وخبراته العملية" : "Trainer Bio & Experience") : (isAr ? "نبذة التعريف ومجال العمل" : "About & Overview")}</div>
         <p class="job-desc" style="margin-top:0">${escapeHtml(aboutStr || (isAr ? "جهة مسجّلة على منصة آفاق." : "Registered entity on Afaq."))}</p>
@@ -637,7 +637,6 @@ export function renderTileDirectoryView(ctx) {
         </div>
       ` : ""}
 
-      <!-- بطاقة الخدمات / التأشيرات / مجالات التأهيل -->
       <div class="entity-portfolio-section">
         <div class="entity-section-heading">${isAr ? officeMeta.servicesHeadingAr : officeMeta.servicesHeadingEn}</div>
         ${servicesList.length ? `
@@ -659,12 +658,11 @@ export function renderTileDirectoryView(ctx) {
         `}
       </div>
 
-      <!-- الكورسات أو المنشورات أو رسالة الصلاحيات -->
       ${(isCenter || isTrainer)
         ? `<div class="entity-portfolio-section">
              <div class="entity-section-heading">🎓 ${isAr ? (isTrainer ? "كورسات آفاق مع هذا المدرب" : "كورسات آفاق بالتعاون مع المركز") : "Afaq Courses"} (${partnerCourses.length})</div>
              <div class="company-info-banner" style="margin-bottom:10px">
-               ${isAr ? "تُنشر جميع الكورسات بعد المراجعة والاعتماد باسم <b>منصة آفاق</b>." : "All courses are reviewed and published under <b>Afaq Platform</b>."}
+               ${isAr ? "تُنشر جميع الكورسات بعد المراجعة والاعتماد باسم <b>آفاق للتدريب</b>." : "All courses are reviewed and published under <b>Afaq Training</b>."}
              </div>
              <div id="singleCenterCoursesBox"></div>
            </div>`
@@ -678,7 +676,6 @@ export function renderTileDirectoryView(ctx) {
                  </div>`)
       }
 
-      <!-- قسم التقييمات والآراء -->
       <div class="entity-portfolio-section">
         <div class="entity-section-heading">⭐ ${isAr ? "تقييمات وآراء المتعاملين" : "Ratings & Reviews"}</div>
         <div class="rating-summary-banner">
@@ -763,7 +760,6 @@ export function renderTileDirectoryView(ctx) {
       ctx.startDirectChat(e.currentTarget.dataset.uid, e.currentTarget.dataset.name);
     });
 
-    // أحداث اختيار النجوم وإرسال التقييم
     let chosenStars = Number(myExistingReview?.rating || 5);
     const starBtns = tab.querySelectorAll("#officeStarPicker .star-pick-btn");
     const paintStars = (val) => {
@@ -800,7 +796,8 @@ export function renderTileDirectoryView(ctx) {
         box.innerHTML = partnerCourses.map((c) => `
           <div class="course-card">
             <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
-            <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")} • 💰 ${c.priceEGP || 0} ${t("egp")}</div>
+            <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-bottom:4px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
+            <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""} • 💰 ${c.priceEGP || 0} ${t("egp")}</div>
             <button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>
           </div>
         `).join("");
@@ -824,7 +821,6 @@ export function renderTileDirectoryView(ctx) {
   const isTrainersOnly = dirType === "trainers";
   const allowPostsTab = Boolean(meta.allowPostsTab);
 
-  // النشر المباشر متاح فقط لمكاتب إلحاق العمالة وشركات السياحة (وللإدارة)
   const canPublishHere = isCoursesOnly
     ? (isSuperAdmin() || isTrainerOrCenter())
     : allowPostsTab
@@ -847,7 +843,7 @@ export function renderTileDirectoryView(ctx) {
     ${isCentersOnly ? `
       <div class="company-info-banner">
         ${isAr
-          ? "🏫 مراكز التدريب والتأهيل الشريكة لآفاق — مرتّبة <b>حسب الأعلى تقييماً</b>. لكل مركز بورتفوليو تعريفي شامل، وتُنشر كورساته باسم <b>منصة آفاق بالتعاون مع المركز</b>."
+          ? "🏫 مراكز التدريب والتأهيل الشريكة لآفاق — مرتّبة <b>حسب الأعلى تقييماً</b>. لكل مركز بورتفوليو تعريفي شامل، وتُنشر كورساته باسم <b>آفاق للتدريب بالتعاون مع المركز</b>."
           : "🏫 Partner Training Centers — sorted by <b>highest rating</b>."}
       </div>
     ` : ""}
@@ -970,7 +966,6 @@ export function renderTileDirectoryView(ctx) {
       return;
     }
 
-    // فصل الجهات النشطة والمشتركة فوق (مرتبة بالأعلى تقييماً) عن المنتهية تحت (غير مسجل من آفاق)
     const activeList = sortByRating(list.filter((ag) => isSubscribed(ag)));
     const expiredList = sortByRating(list.filter((ag) => !isSubscribed(ag)));
 
@@ -1001,7 +996,7 @@ export function renderTileDirectoryView(ctx) {
 
     if (isCoursesOnly) {
       const list = getEffectiveCourses().filter((c) =>
-        [c.title?.ar, c.title?.en, c.body?.ar, c.body?.en, c.providerName, c.providerDisplay]
+        [c.title?.ar, c.title?.en, c.body?.ar, c.body?.en, c.providerName, c.providerDisplay, c.trainingLocation?.ar, c.trainingLocation?.en]
           .filter(Boolean).join(" ").toLowerCase().includes(q)
       );
       if (!list.length) {
@@ -1014,7 +1009,7 @@ export function renderTileDirectoryView(ctx) {
           <div class="course-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
               <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
-              <span class="job-tag afaq-badge">آفاق | Afaq</span>
+              <span class="job-tag afaq-badge">آفاق للتدريب</span>
             </div>
             <div class="course-meta">
               <span class="job-tag">📅 ${t("courseStarts")} ${escapeHtml(c.startDate || "2027-01-15")}</span>
@@ -1022,7 +1017,8 @@ export function renderTileDirectoryView(ctx) {
               ${c.createdAtMs ? `<span class="post-time-badge">🕒 ${escapeHtml(relTime(c.createdAtMs, state.lang))}</span>` : ""}
               ${trStats.count > 0 ? `<span class="rating-pill">★ ${trStats.avg.toFixed(1)} (${trStats.count})</span>` : ""}
             </div>
-            <div class="muted-xs" style="font-weight:800;color:var(--navy);margin-bottom:6px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
+            <div class="muted-xs" style="font-weight:800;color:var(--navy);margin-bottom:4px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
+            <div class="muted-xs" style="font-weight:700;color:#1D4ED8;margin-bottom:6px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
             <p class="job-desc">${escapeHtml(getLocalizedText(c.body))}</p>
             <div class="course-prices">
               <div>
