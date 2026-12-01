@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=14";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=15";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -20,8 +20,8 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=13";
-import en from "./i18n/en.js?v=13";
+import ar from "./i18n/ar.js?v=15";
+import en from "./i18n/en.js?v=15";
 
 // إلغاء أي Service Worker قديم ماسك كاش على الموبايل
 if ("serviceWorker" in navigator) {
@@ -30,9 +30,7 @@ if ("serviceWorker" in navigator) {
   }).catch(() => {});
 }
 
-// المكاتب الخاضعة للاشتراك الشهري (إلحاق عمالة 100، سياحة 100، خدمات 50)
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
-// كل الجهات التي تمتلك بورتفوليو وصفحة في الدليل
 const PAGE_OWNER_ROLES = ["agency", "tourism", "service", "company", "center", "trainer"];
 
 const state = {
@@ -411,7 +409,6 @@ document.getElementById("btnLang")?.addEventListener("click", () => {
   applyLanguage();
 });
 
-// فحص تلقائي لانتهاء الأوراق/التراخيص (قبلها بـ 7 أيام) وانتهاء الاشتراك الشهري (قبلها بـ 3 أيام)
 async function checkCommercialRegisterExpiry(user, userData) {
   const banner = document.getElementById("expiryBanner");
   if (!banner) return;
@@ -426,7 +423,6 @@ async function checkCommercialRegisterExpiry(user, userData) {
     return;
   }
 
-  // 1. فحص تاريخ انتهاء الأوراق والتصاريح
   const expiryRaw = userData.docExpiryDate || userData.commercialRegisterExpiry;
   if (expiryRaw) {
     const expiryDate = expiryRaw?.toDate ? expiryRaw.toDate() : new Date(expiryRaw);
@@ -464,7 +460,6 @@ async function checkCommercialRegisterExpiry(user, userData) {
     }
   }
 
-  // 2. فحص الاشتراك الشهري للمكاتب (تذكير أوتوماتيك قبل الانتهاء بـ 3 أيام)
   const sub = getSubscriptionInfo(userData);
   if (sub.needed && sub.active && sub.daysLeft > 0 && sub.daysLeft <= 3) {
     banner.className = "expiry-banner warn";
@@ -499,26 +494,48 @@ async function checkCommercialRegisterExpiry(user, userData) {
   banner.textContent = "";
 }
 
-document.getElementById("btnVerifyCert")?.addEventListener("click", () => {
-  document.getElementById("certModal")?.classList.remove("hidden");
-});
-
-document.getElementById("btnCheckCert")?.addEventListener("click", async () => {
-  const code = document.getElementById("certCodeInput").value.trim().toUpperCase();
+async function runCertificateCheck(codeRaw) {
+  const code = String(codeRaw || "").trim().toUpperCase();
   const resultEl = document.getElementById("certResult");
-  if (!code) return;
+  if (!code || !resultEl) return;
   resultEl.classList.remove("hidden");
   resultEl.textContent = "...";
   try {
     const snap = await getDoc(doc(db, "certificates", code));
     if (snap.exists()) {
       const c = snap.data();
-      resultEl.innerHTML = `<strong style="color:var(--success)">${t("certValid")}</strong><br/><b>${escapeHtml(c.studentNameEn || c.studentName || "")}</b><br/>${escapeHtml(c.courseTitleEn || c.courseTitle || "")} — ${escapeHtml(c.issueDate || "")}`;
+      resultEl.innerHTML = `
+        <strong style="color:var(--success)">✓ ${t("certValid")}</strong><br/>
+        <b>${escapeHtml(c.studentNameEn || c.studentName || "")}</b>
+        ${c.studentNameAr ? `<div class="muted-xs">${escapeHtml(c.studentNameAr)}</div>` : ""}
+        <div style="margin-top:4px">${escapeHtml(c.courseTitleEn || c.courseTitle || "")}</div>
+        ${c.providerLineEn ? `<div class="muted-xs">${escapeHtml(c.providerLineEn)}</div>` : ""}
+        <div class="muted-xs">Code: <b>${escapeHtml(c.code || code)}</b> • Date: ${escapeHtml(c.issueDate || "")}</div>
+      `;
     } else {
       resultEl.innerHTML = `<strong style="color:var(--danger)">${t("certNotFound")}</strong>`;
     }
-  } catch (err) { resultEl.textContent = err.message; }
+  } catch (err) {
+    resultEl.textContent = err.message;
+  }
+}
+
+document.getElementById("btnVerifyCert")?.addEventListener("click", () => {
+  document.getElementById("certModal")?.classList.remove("hidden");
 });
+
+document.getElementById("btnCheckCert")?.addEventListener("click", () => {
+  runCertificateCheck(document.getElementById("certCodeInput")?.value);
+});
+
+// فتح التحقق تلقائياً عند مسح QR الشهادة (?cert=AFAQ-...)
+const urlCertParam = new URLSearchParams(window.location.search).get("cert");
+if (urlCertParam) {
+  const inp = document.getElementById("certCodeInput");
+  if (inp) inp.value = urlCertParam;
+  document.getElementById("certModal")?.classList.remove("hidden");
+  runCertificateCheck(urlCertParam);
+}
 
 const authModal = document.getElementById("authModal");
 
@@ -553,7 +570,6 @@ document.getElementById("toggleAuthMode")?.addEventListener("click", (e) => {
   updateAuthModalLabels();
 });
 
-// استعادة كلمة المرور عبر البريد الإلكتروني (Forgot Password)
 document.getElementById("btnForgotPassword")?.addEventListener("click", async () => {
   const email = (document.getElementById("authEmail")?.value || "").trim();
   const errEl = document.getElementById("authError");
@@ -679,11 +695,10 @@ function renderAccountView() {
   document.getElementById("btnLogout")?.addEventListener("click", async () => { await signOut(auth); showToast(t("logout")); });
 }
 
-// تحميل آمن لملف step3.js
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=13");
+      step3Mod = await import("./modules/step3.js?v=15");
     }
     step3Mod.initStep3();
   } catch (err) {
