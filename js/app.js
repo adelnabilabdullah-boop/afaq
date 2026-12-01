@@ -1,4 +1,4 @@
-import { initStep3, refreshStep3Language } from "./modules/step3.js?v=11";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=11";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -19,9 +19,8 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=9";
-import en from "./i18n/en.js?v=9";
-import { initStep3, refreshStep3Language } from "./modules/step3.js?v=9";
+import ar from "./i18n/ar.js?v=11";
+import en from "./i18n/en.js?v=11";
 
 // إلغاء أي Service Worker قديم ماسك كاش على الموبايل
 if ("serviceWorker" in navigator) {
@@ -44,6 +43,8 @@ const state = {
   notifications: [],
   notifUnsub: null
 };
+
+let step3Mod = null;
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
 
@@ -293,7 +294,7 @@ function applyLanguage() {
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
   updateNotificationsUI();
-  try { refreshStep3Language(); } catch (_) {}
+  try { step3Mod?.refreshStep3Language?.(); } catch (_) {}
 }
 
 document.getElementById("btnLang")?.addEventListener("click", () => {
@@ -502,6 +503,26 @@ function renderAccountView() {
   document.getElementById("btnLogout")?.addEventListener("click", async () => { await signOut(auth); showToast(t("logout")); });
 }
 
+// تحميل آمن لملف step3.js مع طباعة أي خطأ على الشاشة بدلاً من توقف الموقع
+async function loadAndInitStep3() {
+  try {
+    if (!step3Mod) {
+      step3Mod = await import("./modules/step3.js?v=11");
+    }
+    step3Mod.initStep3();
+  } catch (err) {
+    console.error("Step3 error:", err);
+    const box = document.getElementById("homeDynamicContent");
+    if (box) {
+      box.innerHTML = `
+        <div class="error-msg" style="direction:ltr;text-align:left;white-space:pre-wrap">
+          <strong>Module Error:</strong>\n${escapeHtml(err?.message || String(err))}
+        </div>
+      `;
+    }
+  }
+}
+
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
   const headerBtn = document.getElementById("btnAuthHeader");
@@ -519,7 +540,7 @@ onAuthStateChanged(auth, async (user) => {
     stopNotificationsListener();
   }
   renderAccountView();
-  try { initStep3(); } catch (err) { console.error("initStep3 error:", err); }
+  await loadAndInitStep3();
 });
 
 applyLanguage();
