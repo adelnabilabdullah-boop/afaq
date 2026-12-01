@@ -1,4 +1,4 @@
-/* ===== تنسيقات منصة آفاق الموحّدة (v10) ===== */
+/* ===== تنسيقات منصة آفاق الموحّدة (v12) ===== */
 
 /* جرس الإشعارات في الشريط العلوي */
 .notif-btn {
@@ -32,6 +32,16 @@
   padding: 12px;
   margin-bottom: 8px;
   background: var(--white);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.notif-item.clickable {
+  cursor: pointer;
+}
+
+.notif-item.clickable:active {
+  transform: scale(0.985);
+  border-color: var(--navy);
 }
 
 .notif-item.unread {
@@ -39,11 +49,29 @@
   border-color: #93C5FD;
 }
 
+.notif-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .notif-title {
   font-size: 13px;
   font-weight: 800;
   color: var(--navy);
   margin-bottom: 3px;
+}
+
+.notif-arrow {
+  font-size: 11px;
+  font-weight: 800;
+  color: #1D4ED8;
+  background: #DBEAFE;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .notif-body {
@@ -256,6 +284,7 @@
 .btn-wa { background: #16A34A; color: #FFFFFF; }
 .btn-mail { background: #DC2626; color: #FFFFFF; }
 .btn-call { background: #E2E8F0; color: var(--navy); }
+.btn-web { background: #1877F2; color: #FFFFFF; }
 
 /* بطاقة طلب عمالة من آفاق */
 .manpower-cta-card {
@@ -304,7 +333,7 @@
 .sub-title { font-size: 14px; font-weight: 800; color: var(--navy); margin-bottom: 4px; }
 .sub-meta { font-size: 12px; color: var(--text); line-height: 1.6; }
 
-/* ===== الصفحة الرئيسية: التيوبات الـ 4 في الصف + الشرايط المتحركة + فيسبوك ===== */
+/* ===== الصفحة الرئيسية: التيوبات الـ 12 + الشرايط المتحركة + الأعلى تقييماً + فيسبوك ===== */
 .home-block {
   margin-bottom: 16px;
 }
@@ -379,6 +408,332 @@
 
 .h-scroll-strip::-webkit-scrollbar {
   display: none;
+}
+
+/* كارت شريط الأعلى تقييماً في الرئيسية */
+.top-rated-card {
+  min-width: 215px;
+  max-width: 235px;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 2px 8px rgba(11, 31, 58, 0.05);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.top-rated-card:active {
+  transform: scale(0.97);
+  border-color: var(--gold);
+}
+
+.top-rated-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.top-rated-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  object-fit: cover;
+  background: linear-gradient(135deg, var(--navy) 0%, #1E3A6D 100%);
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 900;
+  flex-shrink: 0;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rating-pill.muted {
+  background: #F1F5F9;
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.post-time-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ===== بورتفوليو الجهات الاحترافي (مراكز التدريب، السياحة، الخدمات، المكاتب) ===== */
+.entity-portfolio-hero {
+  background: linear-gradient(135deg, #0B1F3A 0%, #16355E 65%, #1E4478 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 18px 16px;
+  margin-bottom: 14px;
+  border-bottom: 3px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(11, 31, 58, 0.16);
+}
+
+.entity-hero-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.entity-logo-box {
+  width: 64px;
+  height: 64px;
+  border-radius: 15px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(212, 175, 55, 0.7);
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 900;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.entity-partner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(212, 175, 55, 0.18);
+  color: #FDE68A;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.entity-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.entity-meta-chip {
+  background: rgba(255, 255, 255, 0.12);
+  color: #E2E8F0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.entity-portfolio-section {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 6px rgba(11, 31, 58, 0.03);
+}
+
+.entity-section-heading {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.entity-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.entity-info-cell {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+
+.entity-info-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.entity-info-val {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.45;
+}
+
+.entity-services-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.entity-service-card {
+  background: #FAFBFD;
+  border: 1px solid var(--border);
+  border-inline-start: 3.5px solid var(--gold);
+  border-radius: 11px;
+  padding: 11px 12px;
+}
+
+.entity-service-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.entity-service-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.entity-service-price {
+  background: #ECFDF5;
+  color: #15803D;
+  border: 1px solid #A7F3D0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.entity-service-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+/* ===== نظام التقييمات والنجوم ===== */
+.rating-summary-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 1px solid #FCD34D;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.rating-big-num {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--navy);
+  line-height: 1;
+}
+
+.stars-row {
+  color: #F59E0B;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+
+.star-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.star-pick-btn {
+  border: 1px solid var(--border);
+  background: #F8FAFC;
+  color: #CBD5E1;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.star-pick-btn.active {
+  color: #F59E0B;
+  background: #FFFBEB;
+  border-color: #FCD34D;
+}
+
+.star-pick-btn:active {
+  transform: scale(0.92);
+}
+
+.review-card {
+  border: 1px solid var(--border);
+  background: #FAFBFD;
+  border-radius: 11px;
+  padding: 11px 12px;
+  margin-bottom: 8px;
+}
+
+.review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.review-author {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.review-comment {
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.55;
+  margin-top: 4px;
 }
 
 .advice-slide-card {
@@ -679,7 +1034,7 @@
 
 .job-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
 .job-title { font-size: 15px; font-weight: 800; color: var(--navy); }
-.job-company { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+.job-company { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 3px; flex-wrap: wrap; }
 .job-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .job-tag { background: #F1F5F9; color: var(--navy); padding: 4px 9px; border-radius: 20px; font-size: 11px; font-weight: 700; }
 .job-tag.salary { background: var(--gold-soft); color: #6B4F08; border: 1px solid #F0D98C; }
@@ -810,7 +1165,8 @@
 #printContainer { display: none; }
 
 @media (max-width: 480px) {
-  .form-row { grid-template-columns: 1fr; }
+  .form-row,
+  .entity-info-grid { grid-template-columns: 1fr; }
 }
 
 @media print {
