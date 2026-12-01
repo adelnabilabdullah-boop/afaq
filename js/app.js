@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=11";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=12";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -19,8 +19,8 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=11";
-import en from "./i18n/en.js?v=11";
+import ar from "./i18n/ar.js?v=12";
+import en from "./i18n/en.js?v=12";
 
 // إلغاء أي Service Worker قديم ماسك كاش على الموبايل
 if ("serviceWorker" in navigator) {
@@ -93,6 +93,32 @@ function showConfirm({ title = "", bodyHtml = "", okText = "", cancelText = "" }
     closeBtn.onclick = () => cleanup(false);
     modal.classList.remove("hidden");
   });
+}
+
+function formatRelativeTime(ms, lang = state.lang) {
+  if (!ms) return "";
+  const diff = Math.max(0, Date.now() - Number(ms));
+  const mins = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
+
+  if (lang === "ar") {
+    if (mins < 2) return "الآن";
+    if (mins < 60) return `منذ ${mins} دقيقة`;
+    if (hours === 1) return "منذ ساعة";
+    if (hours === 2) return "منذ ساعتين";
+    if (hours < 24) return `منذ ${hours} ساعات`;
+    if (days === 1) return "منذ يوم";
+    if (days === 2) return "منذ يومين";
+    if (days <= 10) return `منذ ${days} أيام`;
+    if (days <= 30) return `منذ ${days} يوماً`;
+    return new Date(ms).toLocaleDateString("ar-EG");
+  }
+  if (mins < 2) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  if (days <= 30) return `${days}d ago`;
+  return new Date(ms).toLocaleDateString("en-US");
 }
 
 function isArabicText(text) {
@@ -176,15 +202,58 @@ function markBroadcastReadLocally(id) {
   localStorage.setItem("afaq_read_all_notifs", JSON.stringify(Array.from(set).slice(-100)));
 }
 
-async function sendNotification({ userId, type = "general", titleAr = "", titleEn = "", bodyAr = "", bodyEn = "" }) {
+function inferNotificationRoute(n) {
+  if (n?.route && n.route.tab) return n.route;
+  const type = n?.type || "general";
+  const isAdmTarget = n?.userId === "ADMIN";
+
+  if (isAdmTarget) {
+    if (type === "office_verify_request") return { tab: "account", subTab: "admin", adminTab: "verify" };
+    if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured"].includes(type)) {
+      return { tab: "account", subTab: "admin", adminTab: "wallet" };
+    }
+    if (type === "trainer_course_pending") return { tab: "account", subTab: "admin", adminTab: "courses" };
+    if (type === "manpower_request") return { tab: "account", subTab: "admin", adminTab: "manpower" };
+    if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
+    if (["course_booked", "booking_cancelled_user"].includes(type)) return { tab: "account", subTab: "admin", adminTab: "wallet" };
+    return { tab: "account", subTab: "admin", adminTab: "verify" };
+  }
+
+  if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
+  if (type === "new_chat_message") return { tab: "chat" };
+  if (["topup_approved", "withdrawal_approved", "wallet_rejected"].includes(type)) {
+    return { tab: "account", subTab: "wallet" };
+  }
+  if (type === "cert_issued") return { tab: "account", subTab: "portfolio" };
+  if (["cr_expiry_warning", "office_rejected"].includes(type)) {
+    return { tab: "account", subTab: "verify" };
+  }
+  if ([
+    "application_status",
+    "course_booked",
+    "course_cancelled_admin",
+    "trainer_course_approved",
+    "trainer_course_rejected",
+    "office_verified"
+  ].includes(type)) {
+    return { tab: "requests" };
+  }
+  if (type === "new_review") return { tab: "agencies" };
+  return { tab: "home" };
+}
+
+async function sendNotification({ userId, type = "general", titleAr = "", titleEn = "", bodyAr = "", bodyEn = "", route = null }) {
   if (!userId) return;
   try {
+    const resolvedRoute = route || inferNotificationRoute({ userId, type });
     await addDoc(collection(db, "notifications"), {
-      userId, type,
+      userId,
+      type,
       titleAr: titleAr || titleEn,
       titleEn: titleEn || titleAr,
       bodyAr: bodyAr || bodyEn,
       bodyEn: bodyEn || bodyAr,
+      route: resolvedRoute,
       read: false,
       createdAt: serverTimestamp(),
       createdAtMs: Date.now()
@@ -224,10 +293,29 @@ function isNotifUnread(n) {
   return !n.read;
 }
 
+async function handleNotificationClick(n) {
+  if (!n) return;
+  if (isNotifUnread(n)) {
+    if (n.userId === "ALL") markBroadcastReadLocally(n.id);
+    else {
+      try { await updateDoc(doc(db, "notifications", n.id), { read: true }); } catch (_) {}
+    }
+    updateNotificationsUI();
+  }
+  document.getElementById("notificationsModal")?.classList.add("hidden");
+  const route = inferNotificationRoute(n);
+  if (window.AfaqStep3?.navigateFromNotification) {
+    window.AfaqStep3.navigateFromNotification(route);
+  } else if (route?.tab) {
+    openTab(route.tab);
+  }
+}
+
 function updateNotificationsUI() {
   const badge = document.getElementById("notifBadge");
   const listEl = document.getElementById("notificationsList");
   const unreadCount = state.notifications.filter(isNotifUnread).length;
+  const isAr = state.lang === "ar";
 
   if (badge) {
     badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
@@ -240,12 +328,28 @@ function updateNotificationsUI() {
   }
 
   listEl.innerHTML = state.notifications.map((n) => {
-    const title = escapeHtml(state.lang === "ar" ? (n.titleAr || n.titleEn) : (n.titleEn || n.titleAr));
-    const body = escapeHtml(state.lang === "ar" ? (n.bodyAr || n.bodyEn) : (n.bodyEn || n.bodyAr));
+    const title = escapeHtml(isAr ? (n.titleAr || n.titleEn) : (n.titleEn || n.titleAr));
+    const body = escapeHtml(isAr ? (n.bodyAr || n.bodyEn) : (n.bodyEn || n.bodyAr));
     const unread = isNotifUnread(n);
-    const dateStr = n.createdAtMs ? new Date(n.createdAtMs).toLocaleString(state.lang === "ar" ? "ar-EG" : "en-US") : "";
-    return `<div class="notif-item ${unread ? "unread" : ""}"><div class="notif-title">${title}</div><div class="notif-body">${body}</div>${dateStr ? `<div class="notif-time">${escapeHtml(dateStr)}</div>` : ""}</div>`;
+    const timeLabel = formatRelativeTime(n.createdAtMs, state.lang);
+    return `
+      <div class="notif-item clickable ${unread ? "unread" : ""}" data-nid="${n.id}">
+        <div class="notif-head-row">
+          <div class="notif-title">${title}</div>
+          <span class="notif-arrow">${isAr ? "فتح ←" : "Open →"}</span>
+        </div>
+        <div class="notif-body">${body}</div>
+        ${timeLabel ? `<div class="notif-time">🕒 ${escapeHtml(timeLabel)}</div>` : ""}
+      </div>
+    `;
   }).join("");
+
+  listEl.querySelectorAll(".notif-item.clickable").forEach((row) => {
+    row.addEventListener("click", () => {
+      const found = state.notifications.find((x) => x.id === row.dataset.nid);
+      if (found) handleNotificationClick(found);
+    });
+  });
 }
 
 document.getElementById("btnNotifications")?.addEventListener("click", () => {
@@ -276,7 +380,7 @@ function refreshAccountUI() {
 }
 
 window.AfaqCore = {
-  state, t, showToast, showConfirm, escapeHtml,
+  state, t, showToast, showConfirm, escapeHtml, formatRelativeTime,
   translateText, createBilingualText, getLocalizedText,
   refreshAccountUI, sendNotification, isOfficeRole, isPageOwnerRole, getSubscriptionInfo, openTab
 };
@@ -503,11 +607,11 @@ function renderAccountView() {
   document.getElementById("btnLogout")?.addEventListener("click", async () => { await signOut(auth); showToast(t("logout")); });
 }
 
-// تحميل آمن لملف step3.js مع طباعة أي خطأ على الشاشة بدلاً من توقف الموقع
+// تحميل آمن لملف step3.js
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=11");
+      step3Mod = await import("./modules/step3.js?v=12");
     }
     step3Mod.initStep3();
   } catch (err) {
