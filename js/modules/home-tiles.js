@@ -1,17 +1,26 @@
-// ===== وحدة الصفحة الرئيسية والتيوبات وشاشات الأقسام (v8) =====
+// ===== وحدة الصفحة الرئيسية والـ 12 أيقونة سريعة وشاشات الأقسام (v11) =====
 
 const ADVICE_COLORS = ["adv-c0", "adv-c1", "adv-c2", "adv-c3", "adv-c4", "adv-c5"];
 
+// 12 أيقونة سريعة (3 صفوف × 4 أيقونات متساوية)
 const HOME_TILES = [
-  { id: "tourism", icon: "🏝️", bg: "#E0F2FE", ar: "السياحة والتأشيرات", en: "Tourism & Visas" },
-  { id: "agency", icon: "✈️", bg: "#FEF3C7", ar: "إلحاق العمالة", en: "Recruitment" },
-  { id: "courses", icon: "🎓", bg: "#DCFCE7", ar: "الكورسات والمراكز", en: "Courses & Centers" },
-  { id: "service", icon: "📄", bg: "#EDE9FE", ar: "خدمات السفر", en: "Travel Services" },
-  { id: "company", icon: "🏢", bg: "#FCE7F3", ar: "الشركات المعتمدة", en: "Companies" },
-  { id: "jobs_all", icon: "💼", bg: "#E0E7FF", ar: "الوظائف", en: "All Jobs" },
+  // الصف 1: الوظائف والباحثون عن عمل
   { id: "jobs_afaq", icon: "⭐", bg: "#FEF9C3", ar: "وظائف آفاق", en: "Afaq Jobs" },
+  { id: "jobs_companies", icon: "🏢", bg: "#E0E7FF", ar: "وظائف الشركات", en: "Company Jobs" },
+  { id: "jobs_agency", icon: "✈️", bg: "#FEF3C7", ar: "وظائف المكاتب", en: "Agency Jobs" },
   { id: "jobs_seekers", icon: "👷", bg: "#FFEDD5", ar: "الباحثون عن عمل", en: "Job Seekers" },
-  { id: "wallet", icon: "💳", bg: "#CCFBF1", ar: "المحفظة", en: "Wallet" }
+
+  // الصف 2: صفحات المكاتب والشركات
+  { id: "agency", icon: "🏛️", bg: "#DBEAFE", ar: "مكاتب إلحاق العمالة", en: "Recruitment Offices" },
+  { id: "tourism", icon: "🏝️", bg: "#E0F2FE", ar: "شركات السياحة", en: "Tourism & Visas" },
+  { id: "service", icon: "📄", bg: "#EDE9FE", ar: "خدمات السفر", en: "Travel Services" },
+  { id: "company", icon: "🏬", bg: "#FCE7F3", ar: "الشركات المعتمدة", en: "Approved Companies" },
+
+  // الصف 3: التدريب والخدمات الشخصية
+  { id: "courses", icon: "🎓", bg: "#DCFCE7", ar: "الكورسات والتدريب", en: "Courses" },
+  { id: "centers", icon: "🏫", bg: "#F3E8FF", ar: "مراكز التدريب", en: "Training Centers" },
+  { id: "wallet", icon: "💳", bg: "#CCFBF1", ar: "المحفظة", en: "Wallet" },
+  { id: "portfolio", icon: "🪪", bg: "#FEE2E2", ar: "بورتفوليو / CV", en: "Portfolio / CV" }
 ];
 
 const DIRECTORY_META = {
@@ -26,7 +35,7 @@ const DIRECTORY_META = {
     emptyPagesAr: "لا توجد شركات سياحة وتأشيرات مسجّلة حالياً."
   },
   agency: {
-    ar: "شركات السفر وإلحاق العمالة بالخارج",
+    ar: "مكاتب إلحاق العمالة بالخارج",
     en: "Overseas Recruitment Agencies",
     postsAr: "منشورات المكاتب",
     postsEn: "Agency Posts",
@@ -56,16 +65,40 @@ const DIRECTORY_META = {
     emptyPagesAr: "لا توجد شركات معتمدة مسجّلة حالياً."
   },
   courses: {
-    ar: "الكورسات والتدريبات ومراكز التدريب",
-    en: "Courses & Training Centers",
+    ar: "الكورسات والتدريبات المعتمدة",
+    en: "Verified Courses & Training",
     postsAr: "الكورسات والتدريبات",
     postsEn: "Courses & Training",
-    pagesAr: "مراكز التدريب",
-    pagesEn: "Training Centers",
+    pagesAr: "الكورسات",
+    pagesEn: "Courses",
     emptyPostsAr: "لا توجد كورسات مطابقة للبحث حالياً.",
+    emptyPagesAr: "لا توجد كورسات حالياً."
+  },
+  centers: {
+    ar: "مراكز التدريب والأكاديميات",
+    en: "Training Centers & Academies",
+    postsAr: "مراكز التدريب",
+    postsEn: "Training Centers",
+    pagesAr: "المراكز المسجلة",
+    pagesEn: "Registered Centers",
+    emptyPostsAr: "لا توجد مراكز تدريب مسجّلة حالياً.",
     emptyPagesAr: "لا توجد مراكز تدريب أو أكاديميات مسجّلة حالياً."
   }
 };
+
+function getCourseProviderLine(c, isAr) {
+  if (c.providerDisplay) return c.providerDisplay;
+  if (c.providerType === "center" && c.providerName) {
+    return isAr
+      ? `كورس من آفاق بالتعاون مع ${c.providerName}`
+      : `Afaq Course in collaboration with ${c.providerName}`;
+  }
+  if (c.providerType === "trainer" && c.providerName) {
+    const prefix = c.trainerTitle ? `${c.trainerTitle} ` : "";
+    return isAr ? `آفاق | ${prefix}${c.providerName}` : `Afaq | ${prefix}${c.providerName}`;
+  }
+  return c.providerName || (isAr ? "منصة آفاق | Afaq" : "Afaq Platform");
+}
 
 // ===== 1. رسم الصفحة الرئيسية الكاملة =====
 export function renderHomeTilesView(ctx) {
@@ -106,7 +139,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 2. شبكة التيوبات (4 جنب بعض في الصف — مرنة لإضافة أي تيوبات مستقبلية) -->
+    <!-- 2. شبكة الـ 12 أيقونة سريعة (3 صفوف × 4 أيقونات) -->
     <div class="home-block">
       <div class="home-block-title"><span>⚡ ${isAr ? "الأقسام السريعة" : "Quick Sections"}</span></div>
       <div class="home-tiles-grid">
@@ -151,7 +184,7 @@ export function renderHomeTilesView(ctx) {
                 <span class="job-tag">📅 ${escapeHtml(c.startDate || "2027-01-15")}</span>
               </div>
               <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
-              ${c.providerName ? `<div class="muted-xs" style="margin-top:4px">👨‍🏫 ${escapeHtml(c.providerName)}</div>` : ""}
+              <div class="muted-xs" style="margin-top:4px;font-weight:700;color:var(--navy)">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
               <p class="muted-xs" style="margin-top:6px;line-height:1.5">${escapeHtml(getLocalizedText(c.body)).slice(0, 95)}...</p>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--border);padding-top:8px;margin-top:4px">
@@ -166,7 +199,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 5. شريط الإعلانات المميزة (إعلانات الإدارة + المنشورات المميّزة من المستخدمين) -->
+    <!-- 5. شريط الإعلانات المميزة -->
     ${featuredItems.length ? `
       <div class="home-block">
         <div class="home-block-title">
@@ -202,7 +235,7 @@ export function renderHomeTilesView(ctx) {
     </a>
   `;
 
-  // حدث زر طلب العمالة (للشركات ومكاتب إلحاق العمالة والأدمن فقط)
+  // حدث زر طلب العمالة
   document.getElementById("btnHomeManpower")?.addEventListener("click", async () => {
     if (!state.user) {
       core().showToast(t("loginRequired"));
@@ -225,25 +258,41 @@ export function renderHomeTilesView(ctx) {
     ctx.openManpowerModal();
   });
 
-  // أزرار الإدارة والمدربين
   document.getElementById("btnOpenHomePost")?.addEventListener("click", () => ctx.openHomePostModal());
   document.getElementById("btnOpenTrainerCourse")?.addEventListener("click", () => ctx.openTrainerCourseModal());
 
-  // أحداث الـ 9 تيوبات
+  // أحداث الـ 12 أيقونة سريعة
   container.querySelectorAll(".home-tile-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.dataset.tile;
       if (id === "wallet") {
         ctx.openAccountWithTab("wallet");
-      } else if (id === "jobs_all") {
-        ctx.openJobsWithTab("companies", "all");
+      } else if (id === "portfolio") {
+        ctx.openAccountWithTab("portfolio");
       } else if (id === "jobs_afaq") {
         ctx.openJobsWithTab("afaq", "all");
+      } else if (id === "jobs_companies") {
+        ctx.openJobsWithTab("companies", "all");
+      } else if (id === "jobs_agency") {
+        ctx.openJobsWithTab("agency", "all");
       } else if (id === "jobs_seekers") {
         ctx.openJobsWithTab("seekers", "specs");
+      } else if (id === "courses") {
+        s.activeDirectoryType = "courses";
+        s.directorySubTab = "posts";
+        s.selectedOfficeId = null;
+        core().openTab("agencies");
+        renderTileDirectoryView(ctx);
+      } else if (id === "centers") {
+        s.activeDirectoryType = "centers";
+        s.directorySubTab = "pages";
+        s.selectedOfficeId = null;
+        core().openTab("agencies");
+        renderTileDirectoryView(ctx);
       } else {
-        s.activeDirectoryType = id; // tourism | agency | courses | service | company
-        s.directorySubTab = id === "courses" ? "posts" : "pages";
+        // agency | tourism | service | company
+        s.activeDirectoryType = id;
+        s.directorySubTab = "pages";
         s.selectedOfficeId = null;
         core().openTab("agencies");
         renderTileDirectoryView(ctx);
@@ -251,7 +300,6 @@ export function renderHomeTilesView(ctx) {
     });
   });
 
-  // عرض كل الكورسات
   document.getElementById("btnSeeAllCourses")?.addEventListener("click", () => {
     s.activeDirectoryType = "courses";
     s.directorySubTab = "posts";
@@ -260,7 +308,6 @@ export function renderHomeTilesView(ctx) {
     renderTileDirectoryView(ctx);
   });
 
-  // الضغط على أي كورس في الشريط المتحرك
   container.querySelectorAll(".course-slide-card").forEach((card) => {
     card.addEventListener("click", () => {
       if (!state.user) {
@@ -273,7 +320,6 @@ export function renderHomeTilesView(ctx) {
     });
   });
 
-  // حذف منشورات الرئيسية (للأدمن)
   container.querySelectorAll(".btn-del-home").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -281,7 +327,6 @@ export function renderHomeTilesView(ctx) {
     });
   });
 
-  // زر فيسبوك لو اللينك لسه ما اتضافش من الإدارة
   document.getElementById("btnHomeFacebook")?.addEventListener("click", (e) => {
     if (!fbUrl) {
       e.preventDefault();
@@ -294,7 +339,7 @@ export function renderHomeTilesView(ctx) {
   });
 }
 
-// ===== 2. شاشة عرض قسم التيوب المختار (السياحة، إلحاق العمالة، الكورسات والمراكز، خدمات السفر، الشركات المعتمدة) =====
+// ===== 2. شاشة عرض قسم الأيقونة المختارة =====
 export function renderTileDirectoryView(ctx) {
   const tab = document.getElementById("tab-agencies");
   if (!tab) return;
@@ -316,7 +361,7 @@ export function renderTileDirectoryView(ctx) {
   const meta = DIRECTORY_META[dirType] || DIRECTORY_META.agency;
   const subTab = s.directorySubTab || "pages";
 
-  // عرض صفحة مكتب / شركة / مركز تدريب محدد
+  // عرض صفحة جهة / مكتب / مركز تدريب محدد
   if (s.selectedOfficeId) {
     const allOffices = [
       ...getAllOfficesByType("agency"),
@@ -332,7 +377,12 @@ export function renderTileDirectoryView(ctx) {
       return;
     }
 
-    const officePosts = s.agencyPosts.filter((p) => p.agencyId === office.id);
+    const isCenter = office.officeType === "center";
+    const officePosts = isCenter ? [] : s.agencyPosts.filter((p) => p.agencyId === office.id);
+    const centerCourses = isCenter
+      ? getEffectiveCourses().filter((c) => c.trainerId === office.ownerId)
+      : [];
+
     tab.innerHTML = `
       <button id="btnBackDirList" class="btn-outline btn-sm" style="margin-bottom:12px">${t("backToOffices")}</button>
       <div class="agency-profile-banner">
@@ -351,8 +401,13 @@ export function renderTileDirectoryView(ctx) {
           ${office.phone ? `<a class="btn-contact btn-call" href="tel:${escapeHtml(office.phone)}">📞 ${escapeHtml(office.phone)}</a>` : ""}
         </div>
       </div>
-      <div class="home-block-title"><span>${isAr ? meta.postsAr : meta.postsEn} (${officePosts.length})</span></div>
-      <div id="singleDirPostsBox"></div>
+      ${isCenter
+        ? `<div class="company-info-banner">${isAr ? "تُنشر كورسات هذا المركز باسم <b>منصة آفاق</b> بعد المراجعة والاعتماد." : "Courses from this center are published under <b>Afaq Platform</b> after review."}</div>
+           <div class="home-block-title"><span>🎓 ${isAr ? "كورسات بالتعاون مع المركز" : "Courses with this Center"} (${centerCourses.length})</span></div>
+           <div id="singleCenterCoursesBox"></div>`
+        : `<div class="home-block-title"><span>${isAr ? meta.postsAr : meta.postsEn} (${officePosts.length})</span></div>
+           <div id="singleDirPostsBox"></div>`
+      }
     `;
 
     document.getElementById("btnBackDirList").addEventListener("click", () => {
@@ -362,14 +417,40 @@ export function renderTileDirectoryView(ctx) {
     tab.querySelector(".btn-chat-dir-office")?.addEventListener("click", (e) => {
       ctx.startDirectChat(e.currentTarget.dataset.uid, e.currentTarget.dataset.name);
     });
-    ctx.renderOfficePostsList(document.getElementById("singleDirPostsBox"), officePosts, meta.emptyPostsAr);
+
+    if (isCenter) {
+      const box = document.getElementById("singleCenterCoursesBox");
+      if (!centerCourses.length) {
+        box.innerHTML = `<div class="card empty-state"><p>${isAr ? "لا توجد كورسات منشورة بالتعاون مع هذا المركز حالياً." : "No published courses with this center yet."}</p></div>`;
+      } else {
+        box.innerHTML = centerCourses.map((c) => `
+          <div class="course-card">
+            <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
+            <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")} • 💰 ${c.priceEGP || 0} ${t("egp")}</div>
+            <button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>
+          </div>
+        `).join("");
+        box.querySelectorAll(".btn-enroll-cc").forEach((b) =>
+          b.addEventListener("click", () => {
+            const crs = centerCourses.find((x) => x.id === b.dataset.cid);
+            if (crs) ctx.openCourseBookingModal(crs);
+          })
+        );
+      }
+    } else {
+      ctx.renderOfficePostsList(document.getElementById("singleDirPostsBox"), officePosts, meta.emptyPostsAr);
+    }
     return;
   }
 
   const prevQ = document.getElementById("dirSearchInput")?.value || "";
-  const canPublishHere = dirType === "courses"
+  const isCoursesOnly = dirType === "courses";
+  const isCentersOnly = dirType === "centers";
+  const canPublishHere = isCoursesOnly
     ? (isSuperAdmin() || isTrainerOrCenter())
-    : (isSuperAdmin() || state.userData?.role === dirType);
+    : isCentersOnly
+      ? false
+      : (isSuperAdmin() || state.userData?.role === dirType);
 
   tab.innerHTML = `
     <div class="jobs-toolbar">
@@ -379,18 +460,28 @@ export function renderTileDirectoryView(ctx) {
       </div>
       ${canPublishHere ? `
         <button id="btnDirAction" class="btn-gold btn-sm">
-          ${dirType === "courses" ? t("submitTrainerCourseBtn") : t("postOfficeAdBtn")}
+          ${isCoursesOnly ? t("submitTrainerCourseBtn") : t("postOfficeAdBtn")}
         </button>
       ` : ""}
     </div>
 
-    <div class="sub-tabs">
-      <button class="sub-tab-btn ${subTab === "posts" ? "active" : ""}" data-dirtab="posts">${isAr ? meta.postsAr : meta.postsEn}</button>
-      <button class="sub-tab-btn ${subTab === "pages" ? "active" : ""}" data-dirtab="pages">${isAr ? meta.pagesAr : meta.pagesEn}</button>
-    </div>
+    ${isCentersOnly ? `
+      <div class="company-info-banner">
+        ${isAr
+          ? "🏫 دليل مراكز التدريب والأكاديميات المسجّلة — المراكز لا تنشر منشورات مباشرة، وإنما تُنشر كورساتها باسم <b>منصة آفاق بالتعاون مع المركز</b> بعد المراجعة."
+          : "🏫 Registered Training Centers directory — centers do not post directly; their courses are published under <b>Afaq Platform</b> after review."}
+      </div>
+    ` : ""}
+
+    ${(!isCoursesOnly && !isCentersOnly) ? `
+      <div class="sub-tabs">
+        <button class="sub-tab-btn ${subTab === "posts" ? "active" : ""}" data-dirtab="posts">${isAr ? meta.postsAr : meta.postsEn}</button>
+        <button class="sub-tab-btn ${subTab === "pages" ? "active" : ""}" data-dirtab="pages">${isAr ? meta.pagesAr : meta.pagesEn}</button>
+      </div>
+    ` : ""}
 
     <div class="search-box">
-      <input type="text" id="dirSearchInput" list="professionsCatalogList" placeholder="${isAr ? "ابحث هنا بالاسم أو التخصص أو المنشور..." : "Search by name, specialty, or post..."}" value="${escapeHtml(prevQ)}" />
+      <input type="text" id="dirSearchInput" list="professionsCatalogList" placeholder="${isAr ? "ابحث هنا بالاسم أو التخصص..." : "Search by name or specialty..."}" value="${escapeHtml(prevQ)}" />
     </div>
 
     <div id="dirContentArea"></div>
@@ -403,9 +494,7 @@ export function renderTileDirectoryView(ctx) {
     ` : ""}
   `;
 
-  document.getElementById("btnBackHomeFromDir").addEventListener("click", () => {
-    core().openTab("home");
-  });
+  document.getElementById("btnBackHomeFromDir").addEventListener("click", () => core().openTab("home"));
 
   tab.querySelectorAll("[data-dirtab]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -415,7 +504,7 @@ export function renderTileDirectoryView(ctx) {
   });
 
   document.getElementById("btnDirAction")?.addEventListener("click", () => {
-    if (dirType === "courses") {
+    if (isCoursesOnly) {
       if (isSuperAdmin()) ctx.openHomePostModal("course");
       else ctx.openTrainerCourseModal();
       return;
@@ -429,89 +518,122 @@ export function renderTileDirectoryView(ctx) {
   });
 
   const searchInp = document.getElementById("dirSearchInput");
+  const drawOfficeCards = (area, list, emptyMsg, hidePostCount = false) => {
+    if (!list.length) {
+      area.innerHTML = `<div class="card empty-state"><p>${emptyMsg}</p></div>`;
+      return;
+    }
+    area.innerHTML = list.map((ag) => {
+      const count = hidePostCount ? 0 : s.agencyPosts.filter((p) => p.agencyId === ag.id).length;
+      return `
+        <div class="job-card">
+          <div class="job-card-head">
+            <div>
+              <div class="agency-name-row">
+                <span class="job-title">${escapeHtml(getLocalizedText(ag.name))}</span>
+                ${ag.verified ? `<span class="blue-check">✓</span>` : ""}
+              </div>
+              <div class="job-company">📍 ${escapeHtml(getLocalizedText(ag.city))}</div>
+            </div>
+            ${!hidePostCount
+              ? (ag.verified
+                  ? `<span class="job-tag">${count} ${t("postsCountLabel")}</span>`
+                  : `<span class="status-badge status-pending">${t("notActivatedBadge")}</span>`)
+              : (ag.verified
+                  ? `<span class="verified-pill">✓ ${isAr ? "معتمد" : "Verified"}</span>`
+                  : `<span class="status-badge status-pending">${t("notActivatedBadge")}</span>`)}
+          </div>
+          <p class="job-desc">${escapeHtml(getLocalizedText(ag.about))}</p>
+          <button class="btn-outline btn-sm btn-open-dir-office" data-oid="${ag.id}">${t("openOfficePage")}</button>
+        </div>
+      `;
+    }).join("");
+
+    area.querySelectorAll(".btn-open-dir-office").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        s.selectedOfficeId = btn.dataset.oid;
+        renderTileDirectoryView(ctx);
+      });
+    });
+  };
+
   const drawBody = () => {
     const area = document.getElementById("dirContentArea");
     if (!area) return;
     const q = (searchInp.value || "").trim().toLowerCase();
 
-    // أ) قسم الكورسات ومراكز التدريب
-    if (dirType === "courses") {
-      if (subTab === "posts") {
-        const list = getEffectiveCourses().filter((c) =>
-          [c.title?.ar, c.title?.en, c.body?.ar, c.body?.en, c.providerName]
-            .filter(Boolean).join(" ").toLowerCase().includes(q)
-        );
-        if (!list.length) {
-          area.innerHTML = `<div class="card empty-state"><p>${meta.emptyPostsAr}</p></div>`;
-          return;
-        }
-        area.innerHTML = list.map((c) => `
-          <div class="course-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
-              <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
-              <span class="job-tag afaq-badge">آفاق | Afaq</span>
-            </div>
-            <div class="course-meta">
-              <span class="job-tag">📅 ${t("courseStarts")} ${escapeHtml(c.startDate || "2027-01-15")}</span>
-              ${c.duration ? `<span class="job-tag">⏱ ${escapeHtml(getLocalizedText(c.duration))}</span>` : ""}
-              ${c.providerName ? `<span class="job-tag">👨‍🏫 ${escapeHtml(c.providerName)}</span>` : ""}
-            </div>
-            <p class="job-desc">${escapeHtml(getLocalizedText(c.body))}</p>
-            <div class="course-prices">
-              <div>
-                ${c.marketPriceEGP ? `<div class="price-old">${t("marketPriceLabel")} ${c.marketPriceEGP} ${t("egp")}</div>` : ""}
-                <div class="price-new">${t("afaqPriceLabel")} ${c.priceEGP || 0} ${t("egp")}</div>
-              </div>
-              <div class="actions-row" style="margin-top:0">
-                <button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>
-                ${isSuperAdmin() ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
-                ${isSuperAdmin() ? `<button class="btn-danger-outline btn-dir-cancel-crs" data-cid="${c.id}">${t("cancelCourseAdminBtn")}</button>` : ""}
-              </div>
-            </div>
-          </div>
-        `).join("");
-
-        area.querySelectorAll(".btn-dir-enroll").forEach((b) =>
-          b.addEventListener("click", () => {
-            if (!state.user) {
-              core().showToast(t("loginRequired"));
-              document.getElementById("authModal")?.classList.remove("hidden");
-              return;
-            }
-            const course = list.find((c) => c.id === b.dataset.cid);
-            if (course) ctx.openCourseBookingModal(course);
-          })
-        );
-        area.querySelectorAll(".btn-dir-edit-crs").forEach((b) =>
-          b.addEventListener("click", () => {
-            const course = list.find((c) => c.id === b.dataset.cid);
-            if (course) ctx.openAdminEditCourseModal(course, false);
-          })
-        );
-        area.querySelectorAll(".btn-dir-cancel-crs").forEach((b) =>
-          b.addEventListener("click", async () => {
-            const course = list.find((c) => c.id === b.dataset.cid);
-            if (!course) return;
-            const ok = await core().showConfirm({
-              title: t("cancelCourseAdminBtn"),
-              bodyHtml: t("cancelCourseConfirm")
-            });
-            if (ok) await ctx.handleAdminCancelCourse(course);
-          })
-        );
+    if (isCoursesOnly) {
+      const list = getEffectiveCourses().filter((c) =>
+        [c.title?.ar, c.title?.en, c.body?.ar, c.body?.en, c.providerName, c.providerDisplay]
+          .filter(Boolean).join(" ").toLowerCase().includes(q)
+      );
+      if (!list.length) {
+        area.innerHTML = `<div class="card empty-state"><p>${meta.emptyPostsAr}</p></div>`;
         return;
       }
+      area.innerHTML = list.map((c) => `
+        <div class="course-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+            <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
+            <span class="job-tag afaq-badge">آفاق | Afaq</span>
+          </div>
+          <div class="course-meta">
+            <span class="job-tag">📅 ${t("courseStarts")} ${escapeHtml(c.startDate || "2027-01-15")}</span>
+            ${c.duration ? `<span class="job-tag">⏱ ${escapeHtml(getLocalizedText(c.duration))}</span>` : ""}
+          </div>
+          <div class="muted-xs" style="font-weight:800;color:var(--navy);margin-bottom:6px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
+          <p class="job-desc">${escapeHtml(getLocalizedText(c.body))}</p>
+          <div class="course-prices">
+            <div>
+              ${c.marketPriceEGP ? `<div class="price-old">${t("marketPriceLabel")} ${c.marketPriceEGP} ${t("egp")}</div>` : ""}
+              <div class="price-new">${t("afaqPriceLabel")} ${c.priceEGP || 0} ${t("egp")}</div>
+            </div>
+            <div class="actions-row" style="margin-top:0">
+              <button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>
+              ${isSuperAdmin() ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
+              ${isSuperAdmin() ? `<button class="btn-danger-outline btn-dir-cancel-crs" data-cid="${c.id}">${t("cancelCourseAdminBtn")}</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("");
 
-      // مراكز التدريب والكورسات المسجلة
+      area.querySelectorAll(".btn-dir-enroll").forEach((b) =>
+        b.addEventListener("click", () => {
+          if (!state.user) {
+            core().showToast(t("loginRequired"));
+            document.getElementById("authModal")?.classList.remove("hidden");
+            return;
+          }
+          const course = list.find((c) => c.id === b.dataset.cid);
+          if (course) ctx.openCourseBookingModal(course);
+        })
+      );
+      area.querySelectorAll(".btn-dir-edit-crs").forEach((b) =>
+        b.addEventListener("click", () => {
+          const course = list.find((c) => c.id === b.dataset.cid);
+          if (course) ctx.openAdminEditCourseModal(course, false);
+        })
+      );
+      area.querySelectorAll(".btn-dir-cancel-crs").forEach((b) =>
+        b.addEventListener("click", async () => {
+          const course = list.find((c) => c.id === b.dataset.cid);
+          if (!course) return;
+          const ok = await core().showConfirm({ title: t("cancelCourseAdminBtn"), bodyHtml: t("cancelCourseConfirm") });
+          if (ok) await ctx.handleAdminCancelCourse(course);
+        })
+      );
+      return;
+    }
+
+    if (isCentersOnly) {
       const centers = getAllOfficesByType("center").filter((o) =>
         [o.name?.ar, o.name?.en, o.city?.ar, o.city?.en, o.about?.ar, o.about?.en]
           .filter(Boolean).join(" ").toLowerCase().includes(q)
       );
-      drawOfficeCards(area, centers, meta.emptyPagesAr);
+      drawOfficeCards(area, centers, meta.emptyPagesAr, true);
       return;
     }
 
-    // ب) أقسام السياحة / إلحاق العمالة / خدمات السفر / الشركات المعتمدة
     if (subTab === "posts") {
       const posts = s.agencyPosts
         .filter((p) => (p.officeType || "agency") === dirType)
@@ -527,42 +649,7 @@ export function renderTileDirectoryView(ctx) {
       [o.name?.ar, o.name?.en, o.city?.ar, o.city?.en, o.license]
         .filter(Boolean).join(" ").toLowerCase().includes(q)
     );
-    drawOfficeCards(area, offices, meta.emptyPagesAr);
-  };
-
-  const drawOfficeCards = (area, list, emptyMsg) => {
-    if (!list.length) {
-      area.innerHTML = `<div class="card empty-state"><p>${emptyMsg}</p></div>`;
-      return;
-    }
-    area.innerHTML = list.map((ag) => {
-      const count = s.agencyPosts.filter((p) => p.agencyId === ag.id).length;
-      return `
-        <div class="job-card">
-          <div class="job-card-head">
-            <div>
-              <div class="agency-name-row">
-                <span class="job-title">${escapeHtml(getLocalizedText(ag.name))}</span>
-                ${ag.verified ? `<span class="blue-check">✓</span>` : ""}
-              </div>
-              <div class="job-company">📍 ${escapeHtml(getLocalizedText(ag.city))}</div>
-            </div>
-            ${ag.verified
-              ? `<span class="job-tag">${count} ${t("postsCountLabel")}</span>`
-              : `<span class="status-badge status-pending">${t("notActivatedBadge")}</span>`}
-          </div>
-          <p class="job-desc">${escapeHtml(getLocalizedText(ag.about))}</p>
-          <button class="btn-outline btn-sm btn-open-dir-office" data-oid="${ag.id}">${t("openOfficePage")}</button>
-        </div>
-      `;
-    }).join("");
-
-    area.querySelectorAll(".btn-open-dir-office").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        s.selectedOfficeId = btn.dataset.oid;
-        renderTileDirectoryView(ctx);
-      });
-    });
+    drawOfficeCards(area, offices, meta.emptyPagesAr, false);
   };
 
   searchInp.addEventListener("input", drawBody);
