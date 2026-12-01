@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=12" />
-  <link rel="stylesheet" href="./css/step3.css?v=12" />
+  <link rel="stylesheet" href="./css/styles.css?v=13" />
+  <link rel="stylesheet" href="./css/step3.css?v=13" />
 </head>
 <body>
   <!-- الشريط العلوي -->
@@ -68,7 +68,7 @@
     </section>
   </main>
 
-  <!-- الشريط السفلي (الرئيسية، طلباتي، الوظائف، الدردشة، حسابي) -->
+  <!-- الشريط السفلي -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="home">
       <span class="nav-icon">🏠</span>
@@ -113,10 +113,13 @@
             <option value="tourism" data-i18n="roleTourism">شركة سياحة وتأشيرات</option>
             <option value="service" data-i18n="roleService">مكتب خدمات سفر وترجمة</option>
             <option value="trainer" data-i18n="roleTrainer">مدرب معتمد</option>
-            <option value="center">مركز تدريب / كورسات / أكاديمية</option>
+            <option value="center">مركز تدريب وتأهيل / أكاديمية</option>
           </select>
           <input type="email" id="authEmail" class="input" required data-i18n-placeholder="email" placeholder="البريد الإلكتروني" />
           <input type="password" id="authPassword" class="input" required minlength="6" data-i18n-placeholder="password" placeholder="كلمة المرور (6 أحرف على الأقل)" />
+          <div id="forgotPassRow" style="text-align:end;margin:-4px 0 10px">
+            <button type="button" id="btnForgotPassword" class="forgot-pass-link">نسيت كلمة المرور؟</button>
+          </div>
           <button type="submit" id="btnEmailSubmit" class="btn-primary full-width" data-i18n="login">دخول</button>
         </form>
         <p class="switch-auth">
@@ -181,6 +184,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=11"></script>
+  <script type="module" src="./js/app.js?v=13"></script>
 </body>
 </html>
