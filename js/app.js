@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=9";
+import { initStep3, refreshStep3Language } from "./modules/step3.js?v=11";
 import {
   onAuthStateChanged,
   signInWithPopup,
