@@ -1,4 +1,4 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=13";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=14";
 import {
   onAuthStateChanged,
   signInWithPopup,
