@@ -1,4 +1,4 @@
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=11";
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=12";
 import {
   doc,
   getDoc,
@@ -26,8 +26,8 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=11";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=11";
+} from "../data/catalog.js?v=12";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=12";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -66,6 +66,7 @@ const s = {
   agencyPages: [],
   agencyPosts: [],
   jobs: [],
+  reviews: [],
   myApplications: [],
   appliedJobIds: new Set(),
   myWalletRequests: [],
@@ -84,8 +85,10 @@ const s = {
   currentAtsApplicants: [],
   tempPhotoBase64: "",
   tempWalletProofBase64: "",
+  tempEntityLogoBase64: "",
   draftExperiences: [],
   draftCertificates: [],
+  draftEntityServices: [],
   editingCourseId: null,
   editingCourseMeta: null,
   verifyDocs: {
@@ -122,7 +125,7 @@ function canPostOfficeAd(targetType = "") {
   if (isSuperAdmin()) return true;
   if (!core()?.state?.userData || core()?.state?.isAccountSuspended) return false;
   const role = core().state.userData.role;
-  // مراكز التدريب لا تنشر منشورات مباشرة (فقط ترسل كورسات للمراجعة باسم آفاق)
+  // مراكز التدريب لا تنشر منشورات مباشرة (ليها بورتفوليو وكورسات باسم آفاق فقط)
   if (role === "center") return false;
   if (targetType && role !== targetType) return false;
   if (core().isOfficeRole(role)) {
@@ -146,8 +149,118 @@ function sortWithFeaturedFirst(list) {
     const fa = isFeaturedActive(a) ? 1 : 0;
     const fb = isFeaturedActive(b) ? 1 : 0;
     if (fb !== fa) return fb - fa;
-    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    return (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0);
   });
+}
+
+// ===== دوال التقييمات والترتيب التلقائي (الأعلى تقييماً أولاً) =====
+function getOfficeReviews(officeId) {
+  return s.reviews
+    .filter((r) => r.officeId === officeId)
+    .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+}
+
+function getOfficeRatingStats(officeId) {
+  const list = s.reviews.filter((r) => r.officeId === officeId);
+  if (!list.length) return { avg: 0, count: 0 };
+  const sum = list.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+  return { avg: sum / list.length, count: list.length };
+}
+
+function sortOfficesByRating(list) {
+  return [...list].sort((a, b) => {
+    const sa = getOfficeRatingStats(a.id);
+    const sb = getOfficeRatingStats(b.id);
+    // 1. الأعلى في متوسط التقييم
+    if (sb.avg !== sa.avg) return sb.avg - sa.avg;
+    // 2. الأكثر في عدد التقييمات عند تساوي النجوم
+    if (sb.count !== sa.count) return sb.count - sa.count;
+    // 3. الموثّق أولاً عند عدم وجود تقييمات
+    const va = a.verified ? 1 : 0;
+    const vb = b.verified ? 1 : 0;
+    if (vb !== va) return vb - va;
+    // 4. الأحدث تحديثاً
+    return (Number(b.updatedAtMs || b.createdAtMs) || 0) - (Number(a.updatedAtMs || a.createdAtMs) || 0);
+  });
+}
+
+function getTopRatedEntities(limit = 10) {
+  const seen = new Set();
+  const combined = [
+    ...s.agencyPages,
+    ...SEED_AGENCIES,
+    ...SEED_TOURISM_OFFICES,
+    ...SEED_SERVICE_OFFICES
+  ].filter((item) => {
+    if (!item?.id || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+
+  const sorted = sortOfficesByRating(combined);
+  const prioritized = sorted.filter((x) => getOfficeRatingStats(x.id).count > 0 || x.verified);
+  return (prioritized.length ? prioritized : sorted).slice(0, limit);
+}
+
+async function submitOfficeReview(office, rating, comment) {
+  const { state, showToast, sendNotification, getLocalizedText } = core();
+  const isAr = state.lang === "ar";
+  if (!state.user) {
+    showToast(core().t("loginRequired"));
+    document.getElementById("authModal")?.classList.remove("hidden");
+    return;
+  }
+  if (office.id === state.user.uid || office.ownerId === state.user.uid) {
+    showToast(isAr ? "لا يمكن لصاحب الصفحة تقييم صفحته بنفسه." : "You cannot rate your own page.");
+    return;
+  }
+
+  const stars = Math.min(5, Math.max(1, Number(rating || 5)));
+  const reviewId = `${office.id}_${state.user.uid}`;
+  const reviewerName = state.userData?.name || state.user.email.split("@")[0];
+  const officeTitle = getLocalizedText(office.name, "ar") || getLocalizedText(office.name, "en") || "";
+
+  try {
+    await setDoc(doc(db, "reviews", reviewId), {
+      officeId: office.id,
+      officeType: office.officeType || "agency",
+      officeName: officeTitle,
+      userId: state.user.uid,
+      userName: reviewerName,
+      rating: stars,
+      comment: String(comment || "").trim().slice(0, 500),
+      createdAt: serverTimestamp(),
+      createdAtMs: Date.now()
+    });
+
+    if (office.ownerId && office.ownerId !== state.user.uid) {
+      sendNotification({
+        userId: office.ownerId,
+        type: "new_review",
+        titleAr: `تقييم جديد لصفحتك (${stars} ★)`,
+        titleEn: `New Rating Received (${stars} ★)`,
+        bodyAr: `${reviewerName} قيّم (${officeTitle}) بـ ${stars} نجوم${comment ? `: ${comment.slice(0, 80)}` : "."}`,
+        bodyEn: `${reviewerName} rated (${officeTitle}) ${stars} stars.`,
+        route: { tab: "agencies", officeType: office.officeType || "agency", officeId: office.id }
+      });
+    }
+
+    showToast(isAr ? "تم حفظ تقييمك بنجاح ⭐" : "Your review was saved ⭐");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function deleteOfficeReview(reviewId) {
+  const { showToast, t } = core();
+  try {
+    await deleteDoc(doc(db, "reviews", reviewId));
+    showToast(t("deletedSuccess"));
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 function compressImageFile(file, maxW = 640, maxH = 640, quality = 0.72) {
@@ -652,22 +765,23 @@ function getEffectiveCourses() {
   const dbCourses = s.homePosts.filter((x) => x.type === "course");
   const dbIds = new Set(dbCourses.map((c) => c.id));
   const seedRemaining = SEED_COURSES.filter((c) => !dbIds.has(c.id));
-  return [...dbCourses, ...seedRemaining].filter(
-    (c) => !c.cancelled && (!c.approvalStatus || c.approvalStatus === "approved")
-  );
+  return [...dbCourses, ...seedRemaining]
+    .filter((c) => !c.cancelled && (!c.approvalStatus || c.approvalStatus === "approved"))
+    .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
 }
 
 function getFeaturedItems() {
   const userFeaturedPosts = [
     ...s.agencyPosts.filter(isFeaturedActive).map((p) => ({
-      id: p.id, title: p.title, body: p.requirements,
+      id: p.id, title: p.title, body: p.requirements, createdAtMs: p.createdAtMs || 0,
       badge: core().getLocalizedText(p.agencyName), isAdminFeatured: false
     })),
     ...s.jobs.filter(isFeaturedActive).map((j) => ({
-      id: j.id, title: j.title, body: j.requirements,
+      id: j.id, title: j.title, body: j.requirements, createdAtMs: j.createdAtMs || 0,
       badge: core().getLocalizedText(j.country), isAdminFeatured: false
     }))
-  ];
+  ].sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+
   const adminFeatured = [...s.homePosts.filter((x) => x.type === "featured"), ...SEED_FEATURED].map((f) => ({
     ...f, isAdminFeatured: true
   }));
@@ -682,8 +796,9 @@ function getAllOfficesByType(type) {
   return fromDb;
 }
 
-function openAccountWithTab(tabKey) {
+function openAccountWithTab(tabKey, adminSub = "") {
   s.accountSubTab = tabKey;
+  if (adminSub) s.adminSubTab = adminSub;
   core().openTab("account");
   renderAccountExtras();
 }
@@ -694,6 +809,42 @@ function openJobsWithTab(subTab, viewMode = "all") {
   s.selectedJobSpec = null;
   core().openTab("jobs");
   renderJobsTab();
+}
+
+// التوجيه التفاعلي عند الضغط على أي إشعار
+function navigateFromNotification(route) {
+  if (!route || !route.tab) {
+    core().openTab("home");
+    return;
+  }
+  if (route.tab === "account") {
+    openAccountWithTab(route.subTab || "portfolio", route.adminTab || "");
+    return;
+  }
+  if (route.tab === "jobs") {
+    openJobsWithTab(route.jobsTab || "afaq", "all");
+    return;
+  }
+  if (route.tab === "agencies") {
+    const oType = route.officeType || "agency";
+    s.activeDirectoryType = oType === "center" ? "centers" : oType;
+    s.selectedOfficeId = route.officeId || null;
+    core().openTab("agencies");
+    renderAgenciesTab();
+    return;
+  }
+  if (route.tab === "requests") {
+    core().openTab("requests");
+    renderRequestsTab();
+    return;
+  }
+  if (route.tab === "chat") {
+    core().openTab("chat");
+    renderChatTab();
+    return;
+  }
+  core().openTab("home");
+  renderHomeTab();
 }
 
 function openHomePostModal(defaultType = "advice") {
@@ -725,6 +876,8 @@ function getHomeCtx() {
   return {
     core, s, isSuperAdmin, isTrainerOrCenter, canPostOfficeAd,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType,
+    getOfficeRatingStats, getOfficeReviews, sortOfficesByRating, getTopRatedEntities,
+    submitOfficeReview, deleteOfficeReview,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab,
     openManpowerModal, openHomePostModal, openTrainerCourseModal,
     openCourseBookingModal, openAdminEditCourseModal, handleAdminCancelCourse,
@@ -1036,6 +1189,7 @@ async function handleTrainerCourseSubmit(e) {
 
 function renderOfficePostsList(container, posts, emptyMsg) {
   const { state, t, escapeHtml, getLocalizedText } = core();
+  const relTime = core().formatRelativeTime || (() => "");
   const sorted = sortWithFeaturedFirst(posts);
   if (!sorted.length) {
     if (emptyMsg) container.innerHTML = `<div class="card empty-state"><p>${emptyMsg}</p></div>`;
@@ -1045,6 +1199,7 @@ function renderOfficePostsList(container, posts, emptyMsg) {
     const applied = s.appliedJobIds.has(post.id);
     const isMine = isSuperAdmin() || post.posterId === state.user?.uid;
     const featured = isFeaturedActive(post);
+    const timeStr = post.createdAtMs ? relTime(post.createdAtMs, state.lang) : "";
     return `
       <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
         <div class="job-card-head">
@@ -1053,6 +1208,7 @@ function renderOfficePostsList(container, posts, emptyMsg) {
             <div class="job-title">${escapeHtml(getLocalizedText(post.title))}</div>
             <div class="job-company">${escapeHtml(getLocalizedText(post.agencyName))} ${post.agencyVerified ? `<span class="blue-check">✓</span>` : ""}</div>
           </div>
+          ${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}
         </div>
         <div class="job-tags">
           <span class="job-tag">${escapeHtml(t(post.specialty || "specOther"))}</span>
@@ -1137,7 +1293,7 @@ function renderJobsTab() {
 
     ${s.jobsSubTab !== "ats" ? `
       <div class="view-mode-switch">
-        <button class="view-mode-btn ${s.jobsViewMode === "all" ? "active" : ""}" data-vmode="all">📋 ${isAr ? "عرض الكل مرة واحدة" : "Show All Listings"}</button>
+        <button class="view-mode-btn ${s.jobsViewMode === "all" ? "active" : ""}" data-vmode="all">📋 ${isAr ? "الأحدث (عرض الكل)" : "Newest (All)"}</button>
         <button class="view-mode-btn ${s.jobsViewMode === "specs" ? "active" : ""}" data-vmode="specs">🗂️ ${isAr ? "التصفح حسب التخصص" : "Browse by Specialty"}</button>
       </div>
       <div class="search-box">
@@ -1177,6 +1333,7 @@ function renderJobsListContent(searchQ = "") {
   if (!listEl) return;
 
   const { state, t, escapeHtml, getLocalizedText } = core();
+  const relTime = core().formatRelativeTime || (() => "");
   const isAr = state.lang === "ar";
   const q = (searchQ || "").trim().toLowerCase();
 
@@ -1184,7 +1341,7 @@ function renderJobsListContent(searchQ = "") {
     const combined = [
       ...s.jobs.filter((j) => j.category === "afaq" && (isSuperAdmin() || j.posterId === state.user?.uid)),
       ...s.agencyPosts.filter((p) => isSuperAdmin() || p.posterId === state.user?.uid)
-    ];
+    ].sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
     if (!combined.length) { listEl.innerHTML = `<div class="card empty-state"><p>${t("noJobsYet")}</p></div>`; return; }
     listEl.innerHTML = combined.map((item) => `
       <div class="job-card">
@@ -1252,11 +1409,17 @@ function renderJobsListContent(searchQ = "") {
     listEl.innerHTML = `${specHeaderHtml}` + filtered.map((job) => {
       const applied = s.appliedJobIds.has(job.id);
       const featured = isFeaturedActive(job);
+      const timeStr = job.createdAtMs ? relTime(job.createdAtMs, state.lang) : "";
       return `
         <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
-          ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
-          <div class="job-title">${escapeHtml(getLocalizedText(job.title))}</div>
-          <div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div>
+          <div class="job-card-head">
+            <div>
+              ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+              <div class="job-title">${escapeHtml(getLocalizedText(job.title))}</div>
+              <div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div>
+            </div>
+            ${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}
+          </div>
           <div class="job-tags">
             <span class="job-tag afaq-badge">آفاق | Afaq</span>
             <span class="job-tag">${escapeHtml(t(job.specialty || "specOther"))}</span>
@@ -1302,6 +1465,7 @@ function renderJobsListContent(searchQ = "") {
     const prefs = sk.contactPrefs || { whatsapp: true, gmail: Boolean(email), phone: true, chat: true };
     const isMine = isSuperAdmin() || (!sk.isSeed && sk.posterId === state.user?.uid);
     const featured = isFeaturedActive(sk);
+    const timeStr = sk.createdAtMs ? relTime(sk.createdAtMs, state.lang) : "";
 
     return `
       <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
@@ -1311,7 +1475,10 @@ function renderJobsListContent(searchQ = "") {
             <div class="job-title">${escapeHtml(getLocalizedText(sk.title))}</div>
             <div class="job-company">👤 ${name}${pf.education ? ` • ${escapeHtml(getLocalizedText(pf.education))}` : ""}</div>
           </div>
-          <button class="btn-outline btn-sm btn-view-sk-cv" data-idx="${idx}">${t("viewCVBtn")}</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+            <button class="btn-outline btn-sm btn-view-sk-cv" data-idx="${idx}">${t("viewCVBtn")}</button>
+            ${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}
+          </div>
         </div>
         <div class="job-tags">
           <span class="job-tag">${escapeHtml(t(sk.specialty || "specOther"))}</span>
@@ -2346,7 +2513,69 @@ function renderAccountSettingsSection(body) {
   const { state, t, escapeHtml, getLocalizedText, showToast } = core();
   const u = state.userData;
   const curRole = u.role || "seeker";
+  const isAr = state.lang === "ar";
   const myPage = s.agencyPages.find((p) => p.id === state.user.uid) || {};
+
+  s.tempEntityLogoBase64 = myPage.logoBase64 || "";
+  s.draftEntityServices = Array.isArray(myPage.services)
+    ? myPage.services.map((sv) => ({
+        title: typeof sv.title === "string" ? sv.title : getLocalizedText(sv.title),
+        price: typeof sv.price === "string" ? sv.price : getLocalizedText(sv.price),
+        desc: typeof sv.desc === "string" ? sv.desc : getLocalizedText(sv.desc)
+      }))
+    : [];
+
+  const serviceHints = {
+    tourism: {
+      secTitle: "✈️ خدمات التأشيرات والرحلات (بورتفوليو الشركة)",
+      namePh: "مثال: تأشيرة سياحة الإمارات / حجز طيران وفنادق / عمرة",
+      pricePh: "السعر أو المدة (اختياري) — مثال: 5 أيام عمل",
+      descPh: "تفاصيل الأوراق المطلوبة وما تشمله الخدمة..."
+    },
+    service: {
+      secTitle: "📄 خدمات السفر والترجمة (بورتفوليو المكتب)",
+      namePh: "مثال: ترجمة معتمدة / تصديق خارجية / تجهيز ملف سفارة",
+      pricePh: "السعر الاسترشادي (اختياري) — مثال: 250 ج.م",
+      descPh: "تفاصيل الخدمة ومدة التسليم..."
+    },
+    center: {
+      secTitle: "🎓 مجالات التدريب وبرامج التأهيل (بورتفوليو المركز)",
+      namePh: "مثال: دبلومة اللغة الإنجليزية / تأهيل مهني وفني / برمجة",
+      pricePh: "المدة أو المستوى (اختياري) — مثال: 6 أسابيع",
+      descPh: "نبذة عما يتعلمه المتدرب في هذا المجال..."
+    },
+    default: {
+      secTitle: "💼 الخدمات ومجالات العمل (بورتفوليو الجهة)",
+      namePh: "اسم الخدمة أو مجال التخصص",
+      pricePh: "السعر أو المدة (اختياري)",
+      descPh: "تفاصيل مختصرة عن الخدمة..."
+    }
+  };
+  const svHint = serviceHints[curRole] || serviceHints.default;
+
+  const drawEntityServices = () => {
+    const box = document.getElementById("entityServicesDraftBox");
+    if (!box) return;
+    if (!s.draftEntityServices.length) {
+      box.innerHTML = `<p class="muted-xs">${isAr ? "لم تتم إضافة خدمات بعد — أضف خدماتك لتظهر في بورتفوليو الجهة." : "No services added yet."}</p>`;
+      return;
+    }
+    box.innerHTML = s.draftEntityServices.map((sv, i) => `
+      <div class="repeater-item">
+        <div>
+          <div style="font-size:13px;font-weight:800;color:var(--navy)">${escapeHtml(sv.title)}${sv.price ? ` <span class="entity-service-price">${escapeHtml(sv.price)}</span>` : ""}</div>
+          ${sv.desc ? `<div class="muted-xs" style="margin-top:2px">${escapeHtml(sv.desc)}</div>` : ""}
+        </div>
+        <button type="button" class="btn-danger-outline btn-rem-esv" data-i="${i}">${t("deleteBtn")}</button>
+      </div>
+    `).join("");
+    box.querySelectorAll(".btn-rem-esv").forEach((b) =>
+      b.addEventListener("click", () => {
+        s.draftEntityServices.splice(Number(b.dataset.i), 1);
+        drawEntityServices();
+      })
+    );
+  };
 
   body.innerHTML = `
     <div class="section-card" style="margin-top:0">
@@ -2360,7 +2589,7 @@ function renderAccountSettingsSection(body) {
           <option value="tourism" ${curRole === "tourism" ? "selected" : ""}>${t("roleTourism")}</option>
           <option value="service" ${curRole === "service" ? "selected" : ""}>${t("roleService")}</option>
           <option value="trainer" ${curRole === "trainer" ? "selected" : ""}>مدرب معتمد</option>
-          <option value="center" ${curRole === "center" ? "selected" : ""}>مركز تدريب / كورسات / أكاديمية</option>
+          <option value="center" ${curRole === "center" ? "selected" : ""}>مركز تدريب وتأهيل / أكاديمية</option>
         </select>
       </div>
       <button id="btnUpdateRole" class="btn-primary full-width">${t("changeRoleBtn")}</button>
@@ -2368,20 +2597,82 @@ function renderAccountSettingsSection(body) {
 
     ${isPageOwnerAccount() ? `
       <div class="section-card">
-        <div class="section-title">🏢 ${t("setupOfficePageBtn")}</div>
-        <form id="officePageForm" style="margin-top:8px">
-          <div class="form-group"><label class="form-label">${t("reqCompanyName")}</label><input type="text" id="inpOfName" class="input" required value="${escapeHtml(getLocalizedText(myPage.name) || getLocalizedText(u.companyName) || u.name || "")}" /></div>
-          <div class="form-row">
-            <div class="form-group"><label class="form-label">${t("cityLabel")}</label><input type="text" id="inpOfCity" class="input" required value="${escapeHtml(getLocalizedText(myPage.city) || "")}" /></div>
-            <div class="form-group"><label class="form-label">${t("phoneLabel")}</label><input type="tel" id="inpOfPhone" class="input" value="${escapeHtml(myPage.phone || u.portfolio?.phone || "")}" /></div>
+        <div class="section-title">🏢 بورتفوليو وصفحة الجهة الاحترافية</div>
+        ${curRole === "center" ? `<div class="company-info-banner" style="margin-top:6px">🏫 مراكز التدريب والتأهيل تُعرض كبورتفوليو شريك لآفاق (بدون نشر منشورات مباشرة)، وتُنشر كورساتها باسم آفاق بالتعاون مع المركز.</div>` : ""}
+        <form id="officePageForm" style="margin-top:10px">
+          <div class="form-group">
+            <label class="form-label">شعار الجهة / اللوجو (Logo)</label>
+            <div class="photo-upload-row">
+              <img id="entityLogoPreview" class="avatar-preview" src="${s.tempEntityLogoBase64 || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"}" alt="Logo" />
+              <input type="file" id="inpEntityLogo" accept="image/*" style="font-size:12px;max-width:100%" />
+            </div>
           </div>
-          <div class="form-group"><label class="form-label">${t("licenseNo")}</label><input type="text" id="inpOfLicense" class="input" value="${escapeHtml(myPage.license || "")}" /></div>
-          <div class="form-group"><label class="form-label">${t("bioLabel")}</label><textarea id="inpOfAbout" class="textarea">${escapeHtml(getLocalizedText(myPage.about) || "")}</textarea></div>
-          <button type="submit" id="btnSaveOfficePage" class="btn-primary full-width">${t("saveBtn")}</button>
+
+          <div class="form-group"><label class="form-label">${t("reqCompanyName")}</label><input type="text" id="inpOfName" class="input" required value="${escapeHtml(getLocalizedText(myPage.name) || getLocalizedText(u.companyName) || u.name || "")}" /></div>
+
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">${t("cityLabel")}</label><input type="text" id="inpOfCity" class="input" required placeholder="مثال: القاهرة - مدينة نصر" value="${escapeHtml(getLocalizedText(myPage.city) || "")}" /></div>
+            <div class="form-group"><label class="form-label">${t("phoneLabel")}</label><input type="tel" id="inpOfPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(myPage.phone || u.portfolio?.phone || "")}" /></div>
+          </div>
+
+          <div class="form-group"><label class="form-label">العنوان التفصيلي</label><input type="text" id="inpOfAddress" class="input" placeholder="الشارع، رقم العمارة، الدور..." value="${escapeHtml(getLocalizedText(myPage.address) || "")}" /></div>
+
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">مواعيد العمل</label><input type="text" id="inpOfHours" class="input" placeholder="السبت - الخميس: 9 ص - 6 م" value="${escapeHtml(getLocalizedText(myPage.workingHours) || "")}" /></div>
+            <div class="form-group"><label class="form-label">${t("licenseNo")}</label><input type="text" id="inpOfLicense" class="input" value="${escapeHtml(myPage.license || "")}" /></div>
+          </div>
+
+          <div class="form-group"><label class="form-label">رابط صفحة فيسبوك أو الموقع الإلكتروني (اختياري)</label><input type="url" id="inpOfWebsite" class="input" placeholder="https://facebook.com/..." value="${escapeHtml(myPage.website || "")}" /></div>
+
+          <div class="form-group"><label class="form-label">نبذة التعريف (شغالين في إيه وبتقدموا إيه؟)</label><textarea id="inpOfAbout" class="textarea" placeholder="اكتب نبذة واضحة ومحترمة عن الجهة وخبراتها...">${escapeHtml(getLocalizedText(myPage.about) || "")}</textarea></div>
+
+          <div class="doc-capture-box">
+            <div class="form-label">${svHint.secTitle}</div>
+            <input type="text" id="inpEsvTitle" class="input" style="margin-bottom:6px" placeholder="${svHint.namePh}" />
+            <input type="text" id="inpEsvPrice" class="input" style="margin-bottom:6px" placeholder="${svHint.pricePh}" />
+            <textarea id="inpEsvDesc" class="textarea" style="min-height:60px;margin-bottom:6px" placeholder="${svHint.descPh}"></textarea>
+            <button type="button" id="btnAddEntityService" class="btn-outline btn-sm">+ إضافة خدمة للقائمة</button>
+            <div id="entityServicesDraftBox" style="margin-top:8px"></div>
+          </div>
+
+          <div class="actions-row">
+            <button type="submit" id="btnSaveOfficePage" class="btn-primary full-width">${t("saveBtn")}</button>
+            ${myPage.id ? `<button type="button" id="btnPreviewMyEntityPage" class="btn-gold full-width">👁️ معاينة البورتفوليو الآن</button>` : ""}
+          </div>
         </form>
       </div>
     ` : ""}
   `;
+
+  if (isPageOwnerAccount()) drawEntityServices();
+
+  document.getElementById("inpEntityLogo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    s.tempEntityLogoBase64 = await compressImageFile(file, 240, 240, 0.78);
+    document.getElementById("entityLogoPreview").src = s.tempEntityLogoBase64;
+  });
+
+  document.getElementById("btnAddEntityService")?.addEventListener("click", () => {
+    const title = document.getElementById("inpEsvTitle").value.trim();
+    if (!title) return;
+    s.draftEntityServices.push({
+      title,
+      price: document.getElementById("inpEsvPrice").value.trim(),
+      desc: document.getElementById("inpEsvDesc").value.trim()
+    });
+    document.getElementById("inpEsvTitle").value = "";
+    document.getElementById("inpEsvPrice").value = "";
+    document.getElementById("inpEsvDesc").value = "";
+    drawEntityServices();
+  });
+
+  document.getElementById("btnPreviewMyEntityPage")?.addEventListener("click", () => {
+    s.activeDirectoryType = curRole === "center" ? "centers" : curRole;
+    s.selectedOfficeId = state.user.uid;
+    core().openTab("agencies");
+    renderAgenciesTab();
+  });
 
   document.getElementById("btnUpdateRole").addEventListener("click", async () => {
     const newRole = document.getElementById("selectNewRole").value;
@@ -2403,16 +2694,30 @@ function renderAccountSettingsSection(body) {
     btn.disabled = true;
     btn.textContent = t("translatingSaving");
     try {
-      const [nameBi, cityBi, aboutBi] = await Promise.all([
+      const [nameBi, cityBi, addressBi, hoursBi, aboutBi] = await Promise.all([
         core().createBilingualText(document.getElementById("inpOfName").value),
         core().createBilingualText(document.getElementById("inpOfCity").value),
+        core().createBilingualText(document.getElementById("inpOfAddress").value),
+        core().createBilingualText(document.getElementById("inpOfHours").value),
         core().createBilingualText(document.getElementById("inpOfAbout").value)
       ]);
+      const keepVerified = Boolean(myPage.verified ?? state.userData.verified);
       await setDoc(doc(db, "agency_pages", state.user.uid), {
-        ownerId: state.user.uid, officeType: state.userData.role,
-        verified: Boolean(state.userData.verified), activated: Boolean(state.userData.verified),
-        name: nameBi, city: cityBi, phone: document.getElementById("inpOfPhone").value.trim(),
-        license: document.getElementById("inpOfLicense").value.trim(), about: aboutBi, updatedAtMs: Date.now()
+        ownerId: state.user.uid,
+        officeType: state.userData.role,
+        verified: keepVerified,
+        activated: keepVerified,
+        logoBase64: s.tempEntityLogoBase64 || "",
+        name: nameBi,
+        city: cityBi,
+        address: addressBi,
+        workingHours: hoursBi,
+        phone: document.getElementById("inpOfPhone").value.trim(),
+        website: document.getElementById("inpOfWebsite").value.trim(),
+        license: document.getElementById("inpOfLicense").value.trim(),
+        about: aboutBi,
+        services: s.draftEntityServices,
+        updatedAtMs: Date.now()
       }, { merge: true });
       await updateDoc(doc(db, "users", state.user.uid), { companyName: nameBi });
       state.userData.companyName = nameBi;
@@ -2487,8 +2792,9 @@ function renderAdminPanelSection(body) {
           sendNotification({
             userId: req.userId, type: "office_verified",
             titleAr: "تم توثيق وتفعيل حسابك على آفاق ✓", titleEn: "Your Account is Verified & Activated ✓",
-            bodyAr: "مبروك! حصلت على علامة التوثيق الزرقاء (✓) ويمكنك الآن إدارة صفحتك.",
-            bodyEn: "Congratulations! You received the blue verification badge."
+            bodyAr: "مبروك! حصلت على علامة التوثيق الزرقاء (✓) ويمكنك الآن إدارة صفحتك وبورتفوليو الجهة.",
+            bodyEn: "Congratulations! You received the blue verification badge.",
+            route: { tab: "account", subTab: "settings" }
           });
           showToast(t("reqStatusApproved"));
           await loadAllData();
@@ -2661,6 +2967,16 @@ function renderAdminPanelSection(body) {
         <div class="form-group"><label class="form-label">${t("notifTargetLabel")}</label><input type="text" id="inpNotifTarget" class="input" required value="ALL" /></div>
         <div class="form-group"><label class="form-label">${t("notifTitleLabel")}</label><input type="text" id="inpNotifTitle" class="input" required /></div>
         <div class="form-group"><label class="form-label">${t("notifBodyLabel")}</label><textarea id="inpNotifBody" class="textarea" required></textarea></div>
+        <div class="form-group">
+          <label class="form-label">وجهة الإشعار عند الضغط عليه</label>
+          <select id="inpNotifRouteTab" class="select-input">
+            <option value="home">الصفحة الرئيسية</option>
+            <option value="jobs">قسم الوظائف</option>
+            <option value="courses">الكورسات والتدريب</option>
+            <option value="requests">طلباتي</option>
+            <option value="wallet">المحفظة</option>
+          </select>
+        </div>
         <button type="submit" id="btnAdminSendNotif" class="btn-primary full-width">${t("sendBtn")}</button>
       </form>
     </div>
@@ -2686,13 +3002,20 @@ function renderAdminPanelSection(body) {
     const targetRaw = document.getElementById("inpNotifTarget").value.trim();
     const title = document.getElementById("inpNotifTitle").value.trim();
     const msgBody = document.getElementById("inpNotifBody").value.trim();
+    const destChoice = document.getElementById("inpNotifRouteTab").value;
+    let route = { tab: "home" };
+    if (destChoice === "jobs") route = { tab: "jobs", jobsTab: "afaq" };
+    else if (destChoice === "courses") route = { tab: "agencies", officeType: "courses" };
+    else if (destChoice === "requests") route = { tab: "requests" };
+    else if (destChoice === "wallet") route = { tab: "account", subTab: "wallet" };
+
     let targetUid = "ALL";
     if (targetRaw.toUpperCase() !== "ALL") {
       const uSnap = await getDocs(query(collection(db, "users"), where("email", "==", targetRaw.toLowerCase())));
       if (uSnap.empty) return showToast("لم يتم العثور على مستخدم بهذا الإيميل.");
       targetUid = uSnap.docs[0].id;
     }
-    await sendNotification({ userId: targetUid, type: "admin_broadcast", titleAr: title, titleEn: title, bodyAr: msgBody, bodyEn: msgBody });
+    await sendNotification({ userId: targetUid, type: "admin_broadcast", titleAr: title, titleEn: title, bodyAr: msgBody, bodyEn: msgBody, route });
     showToast(t("notifSentSuccess"));
     document.getElementById("adminSendNotifForm").reset();
     document.getElementById("inpNotifTarget").value = "ALL";
@@ -2836,17 +3159,19 @@ async function loadAllData() {
   renderAccountExtras();
 
   try {
-    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, setSnap] = await Promise.all([
+    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, reviewsSnap, setSnap] = await Promise.all([
       getDocs(collection(db, "home_posts")),
       getDocs(collection(db, "agency_pages")),
       getDocs(collection(db, "agency_posts")),
       getDocs(collection(db, "jobs")),
+      getDocs(collection(db, "reviews")),
       getDoc(doc(db, "settings", "transfer_accounts"))
     ]);
     s.homePosts = homeSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     s.agencyPages = agPagesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     s.agencyPosts = agPostsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     s.jobs = jobsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    s.reviews = reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     if (setSnap.exists()) s.transferSettings = { ...s.transferSettings, ...setSnap.data() };
   } catch (err) {
     console.error("Load public data error:", err);
@@ -2917,4 +3242,9 @@ export function refreshStep3Language() {
   renderAccountExtras();
 }
 
-window.AfaqStep3 = { init: initStep3, refreshLanguage: refreshStep3Language, reload: loadAllData };
+window.AfaqStep3 = {
+  init: initStep3,
+  refreshLanguage: refreshStep3Language,
+  reload: loadAllData,
+  navigateFromNotification
+};
