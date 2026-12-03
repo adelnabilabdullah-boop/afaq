@@ -1,9 +1,29 @@
 /* =========================================================
-   منصة آفاق (Afaq) — المرحلة 2
-   الـ CV الملون A4 + بورتفوليو الجهات المخصص + التوثيق ✓
+   منصة آفاق (Afaq) — المرحلة 2 (يدعم العربي RTL والإنجليزي LTR)
    ========================================================= */
 
-/* ضبط شريط الموبايل ليتسع لأزرار المرحلتين بسلاسة */
+html[dir="ltr"] body { direction: ltr; }
+html[dir="ltr"] .nav-item { text-align: left; }
+html[dir="ltr"] .afaq-cv-sheet { direction: ltr; }
+
+.lang-side-btn {
+  margin-top: 10px;
+  background: rgba(200, 157, 60, 0.22) !important;
+  border: 1px solid rgba(200, 157, 60, 0.6) !important;
+  color: #f9d98c !important;
+  text-align: center !important;
+}
+
+.topbar-actions {
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+}
+.topbar-compact-btn {
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
 .afaq-mobile-nav {
   grid-template-columns: repeat(6, 1fr) !important;
 }
@@ -19,9 +39,7 @@
 }
 
 @media (min-width: 1120px) {
-  .cv-studio-grid {
-    grid-template-columns: 380px 1fr;
-  }
+  .cv-studio-grid { grid-template-columns: 380px 1fr; }
 }
 
 .cv-editor-card {
@@ -60,12 +78,7 @@
   background: #fff;
 }
 
-.theme-swatches {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
+.theme-swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 
 .swatch-btn {
   border: 2px solid transparent;
@@ -77,10 +90,7 @@
   cursor: pointer;
   font-family: inherit;
 }
-.swatch-btn.active {
-  border-color: #111;
-  box-shadow: 0 0 0 2px #fff inset;
-}
+.swatch-btn.active { border-color: #111; box-shadow: 0 0 0 2px #fff inset; }
 
 .custom-sec-item {
   background: #f6f8fc;
@@ -94,12 +104,8 @@
   gap: 8px;
 }
 
-/* ====== ورقة الـ CV الملون A4 (قابلة للطباعة بالألوان) ====== */
-.cv-preview-scroll {
-  width: 100%;
-  overflow-x: auto;
-  padding-bottom: 10px;
-}
+/* ====== ورقة الـ CV الملون A4 ====== */
+.cv-preview-scroll { width: 100%; overflow-x: auto; padding-bottom: 10px; }
 
 .afaq-cv-sheet {
   --cv-primary: #0f2544;
@@ -118,10 +124,9 @@
   border: 1px solid #dde3ec;
 }
 
-/* الثيمات الأربعة للـ CV الملون */
-.afaq-cv-sheet.theme-navy { --cv-primary: #0f2544; --cv-accent: #c89d3c; --cv-soft: #f2f5fa; }
-.afaq-cv-sheet.theme-emerald { --cv-primary: #0d4a3e; --cv-accent: #d99b26; --cv-soft: #eef8f5; }
-.afaq-cv-sheet.theme-royal { --cv-primary: #1a3b7c; --cv-accent: #00a8b5; --cv-soft: #eef5fc; }
+.afaq-cv-sheet.theme-navy     { --cv-primary: #0f2544; --cv-accent: #c89d3c; --cv-soft: #f2f5fa; }
+.afaq-cv-sheet.theme-emerald  { --cv-primary: #0d4a3e; --cv-accent: #d99b26; --cv-soft: #eef8f5; }
+.afaq-cv-sheet.theme-royal    { --cv-primary: #1a3b7c; --cv-accent: #00a8b5; --cv-soft: #eef5fc; }
 .afaq-cv-sheet.theme-burgundy { --cv-primary: #5c162e; --cv-accent: #d4a13c; --cv-soft: #fbf2f5; }
 
 .cv-side {
@@ -133,10 +138,7 @@
   justify-content: space-between;
 }
 
-.cv-avatar-wrap {
-  text-align: center;
-  margin-bottom: 16px;
-}
+.cv-avatar-wrap { text-align: center; margin-bottom: 16px; }
 
 .cv-avatar-img, .cv-avatar-initials {
   width: 118px;
@@ -161,23 +163,10 @@
   color: var(--cv-accent);
   border-bottom: 1px solid rgba(255,255,255,0.2);
   padding-bottom: 5px;
-  letter-spacing: 0.4px;
 }
 
-.cv-contact-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.9;
-  color: #e6eef9;
-}
-
-.cv-skill-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.cv-contact-list { list-style: none; padding: 0; margin: 0; font-size: 12.5px; line-height: 1.9; color: #e6eef9; }
+.cv-skill-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .cv-skill-pill {
   background: rgba(255,255,255,0.14);
@@ -198,22 +187,10 @@
   text-align: center;
   border: 2px solid var(--cv-accent);
 }
-
-.cv-qr-box img {
-  width: 98px;
-  height: 98px;
-  display: block;
-  margin: 0 auto 6px;
-}
+.cv-qr-box img { width: 98px; height: 98px; display: block; margin: 0 auto 6px; }
 .cv-qr-box small { display: block; font-size: 11px; font-weight: 800; }
 
-.cv-main {
-  padding: 28px 28px 24px;
-  color: #1f2a38;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
+.cv-main { padding: 28px 28px 24px; color: #1f2a38; display: flex; flex-direction: column; gap: 18px; }
 
 .cv-header-banner {
   border-bottom: 3px solid var(--cv-accent);
@@ -224,19 +201,8 @@
   gap: 12px;
 }
 
-.cv-header-banner h1 {
-  margin: 0;
-  font-size: 26px;
-  color: var(--cv-primary);
-  line-height: 1.3;
-}
-.cv-header-banner .en-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #5c6c80;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-}
+.cv-header-banner h1 { margin: 0; font-size: 25px; color: var(--cv-primary); line-height: 1.3; }
+.cv-header-banner .en-name { font-size: 13px; font-weight: 700; color: #5c6c80; letter-spacing: 0.8px; text-transform: uppercase; }
 .cv-header-banner .job-role {
   margin-top: 5px;
   display: inline-block;
@@ -249,36 +215,12 @@
   font-size: 14px;
 }
 
-.cv-afaq-mini-brand {
-  text-align: center;
-  flex-shrink: 0;
-}
-.cv-afaq-mini-brand img {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-}
-.cv-afaq-mini-brand span {
-  display: block;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--cv-primary);
-}
+.cv-afaq-mini-brand { text-align: center; flex-shrink: 0; }
+.cv-afaq-mini-brand img { width: 44px; height: 44px; object-fit: contain; }
+.cv-afaq-mini-brand span { display: block; font-size: 10px; font-weight: 700; color: var(--cv-primary); }
 
-.cv-block h3 {
-  margin: 0 0 8px;
-  font-size: 15.5px;
-  color: var(--cv-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.cv-block h3::after {
-  content: "";
-  flex: 1;
-  height: 2px;
-  background: var(--cv-soft);
-}
+.cv-block h3 { margin: 0 0 8px; font-size: 15.5px; color: var(--cv-primary); display: flex; align-items: center; gap: 8px; }
+.cv-block h3::after { content: ""; flex: 1; height: 2px; background: var(--cv-soft); }
 
 .cv-bio-text {
   margin: 0;
@@ -291,11 +233,7 @@
   border-inline-start: 4px solid var(--cv-primary);
 }
 
-.cv-timeline-item {
-  border-inline-start: 3px solid var(--cv-accent);
-  padding-inline-start: 12px;
-  margin-bottom: 12px;
-}
+.cv-timeline-item { border-inline-start: 3px solid var(--cv-accent); padding-inline-start: 12px; margin-bottom: 12px; }
 .cv-timeline-item strong { display: block; font-size: 14px; color: var(--cv-primary); }
 .cv-timeline-item .meta { font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 3px; }
 .cv-timeline-item p { margin: 0; font-size: 13px; line-height: 1.7; color: #364558; }
@@ -313,13 +251,8 @@
   font-size: 12.5px;
 }
 
-/* ====== بورتفوليو الحسابات والجهات (5 ألوان وهويات مستقلة) ====== */
-.portfolio-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
+/* ====== بورتفوليو الجهات (5 ألوان وهويات مستقلة) ====== */
+.portfolio-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 
 .pf-filter-btn {
   border: 1.5px solid #cbd5e1;
@@ -332,11 +265,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.pf-filter-btn.active {
-  background: var(--afaq-navy);
-  color: #fff;
-  border-color: var(--afaq-navy);
-}
+.pf-filter-btn.active { background: var(--afaq-navy); color: #fff; border-color: var(--afaq-navy); }
 
 .entity-card {
   background: #fff;
@@ -348,13 +277,7 @@
   flex-direction: column;
 }
 
-.entity-banner {
-  padding: 18px 16px 14px;
-  color: #fff;
-  position: relative;
-}
-
-/* هوية لونية مختلفة لكل فئة حساب */
+.entity-banner { padding: 18px 16px 14px; color: #fff; }
 .entity-type-company .entity-banner { background: linear-gradient(135deg, #1e293b 0%, #3b5998 100%); }
 .entity-type-agency .entity-banner  { background: linear-gradient(135deg, #0f2544 0%, #b88625 100%); }
 .entity-type-tourism .entity-banner { background: linear-gradient(135deg, #0b6e75 0%, #e07a24 100%); }
@@ -382,7 +305,6 @@
   font-size: 11.5px;
   font-weight: 800;
   margin-inline-start: 6px;
-  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
 }
 
 .unverified-pill {
@@ -396,44 +318,16 @@
   margin-inline-start: 6px;
 }
 
-.entity-body {
-  padding: 15px 16px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.entity-stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  text-align: center;
-}
-.entity-stat {
-  background: #f5f7fb;
-  border-radius: 10px;
-  padding: 8px 4px;
-}
+.entity-body { padding: 15px 16px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.entity-stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.entity-stat { background: #f5f7fb; border-radius: 10px; padding: 8px 4px; }
 .entity-stat strong { display: block; color: var(--afaq-navy); font-size: 15px; }
 .entity-stat span { font-size: 11px; color: #5b6878; }
 
-.entity-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.entity-tag {
-  background: #eef3fa;
-  color: #1e3a5f;
-  padding: 3px 9px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-}
+.entity-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.entity-tag { background: #eef3fa; color: #1e3a5f; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; }
 
-/* ====== الطباعة الملونة للـ CV بدون تعارض مع الشهادة A4 ====== */
+/* ====== طباعة الـ CV بالألوان A4 ====== */
 @media print {
   body.print-mode-cv * { visibility: hidden !important; }
   body.print-mode-cv #afaqCvPrintTarget,
