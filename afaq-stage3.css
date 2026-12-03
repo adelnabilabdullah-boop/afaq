@@ -1,0 +1,126 @@
+/* =========================================================
+   منصة آفاق (Afaq) — جرس الإشعارات + شبكة الـ 12 أيقونة + النصائح
+   ========================================================= */
+
+.afaq-notif-btn {
+  position: relative;
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -6px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  border-radius: 999px;
+  padding: 0 4px;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.4);
+}
+.notif-badge.zero { display: none; }
+
+.quick-hub-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hub-hint { font-size: 12px; color: var(--afaq-muted); font-weight: 600; }
+
+/* شبكة الـ 12 أيقونة السريعة في وسط الرئيسية */
+.afaq-hub-12 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .afaq-hub-12 { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+}
+
+@media (min-width: 1024px) {
+  .afaq-hub-12 { grid-template-columns: repeat(6, 1fr); gap: 14px; }
+}
+
+.hub-tile {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 4px 12px rgba(15, 37, 68, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: inherit;
+}
+
+.hub-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--afaq-gold);
+  box-shadow: 0 8px 20px rgba(15, 37, 68, 0.1);
+}
+
+.hub-icon-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+.hub-tile-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  line-height: 1.35;
+}
+
+.hub-tile-sub {
+  font-size: 10.5px;
+  color: var(--afaq-muted);
+  line-height: 1.3;
+}
+
+.notif-item-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 11px 13px;
+  margin-bottom: 9px;
+  background: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.notif-item-card.unread {
+  background: #f8fbff;
+  border-inline-start: 4px solid var(--afaq-gold);
+}
