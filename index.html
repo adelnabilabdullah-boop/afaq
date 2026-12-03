@@ -10,12 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="afaq-stage1.css" />
-  <link rel="stylesheet" href="afaq-stage2.css" />
+  <link rel="stylesheet" href="afaq-stage1.css?v=3" />
+  <link rel="stylesheet" href="afaq-stage2.css?v=3" />
 </head>
 <body>
   <div class="afaq-shell">
-    <!-- القائمة الجانبية (كمبيوتر وتابلت) -->
+    <!-- القائمة الجانبية (للكمبيوتر والتابلت) -->
     <aside class="afaq-sidebar">
       <div class="brand-box">
         <img src="logo.jpg" alt="Afaq Platform" />
@@ -40,14 +40,11 @@
 
     <!-- المحتوى الرئيسي -->
     <div class="afaq-content-wrap">
-      <!-- الشريط العلوي -->
+      <!-- الشريط العلوي (سطر واحد مرتّب) -->
       <header class="afaq-topbar">
         <div class="topbar-brand">
           <img src="logo.jpg" alt="Afaq" />
-          <div>
-            <strong data-i18n="brandTitle">منصة آفاق</strong>
-            <span data-i18n="brandSub">التدريب • التوظيف • السياحة</span>
-          </div>
+          <strong data-i18n="brandTitle">منصة آفاق</strong>
         </div>
         <div class="topbar-actions">
           <button class="afaq-btn afaq-btn-primary topbar-compact-btn" onclick="toggleAfaqLang()" id="topbarLangBtn">🌐 EN</button>
@@ -180,7 +177,7 @@
     <button class="m-nav-btn" data-view="reports" onclick="openAfaqView('reports')">🚩<span data-i18n="mRep">البلاغات</span></button>
   </nav>
 
-  <script src="afaq-stage1.js"></script>
-  <script src="afaq-stage2.js"></script>
+  <script src="afaq-stage1.js?v=3"></script>
+  <script src="afaq-stage2.js?v=3"></script>
 </body>
 </html>
