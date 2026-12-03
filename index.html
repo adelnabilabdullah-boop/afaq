@@ -10,8 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="afaq-stage1.css?v=3" />
-  <link rel="stylesheet" href="afaq-stage2.css?v=3" />
+  <link rel="stylesheet" href="afaq-stage1.css?v=4" />
+  <link rel="stylesheet" href="afaq-stage2.css?v=4" />
+  <link rel="stylesheet" href="afaq-stage3.css?v=4" />
 </head>
 <body>
   <div class="afaq-shell">
@@ -40,13 +41,16 @@
 
     <!-- المحتوى الرئيسي -->
     <div class="afaq-content-wrap">
-      <!-- الشريط العلوي (سطر واحد مرتّب) -->
+      <!-- الشريط العلوي مع جرس الإشعارات -->
       <header class="afaq-topbar">
         <div class="topbar-brand">
           <img src="logo.jpg" alt="Afaq" />
           <strong data-i18n="brandTitle">منصة آفاق</strong>
         </div>
         <div class="topbar-actions">
+          <button class="afaq-notif-btn" id="afaqBellBtn" onclick="openNotificationsModal()" title="Notifications">
+            🔔<span class="notif-badge" id="afaqBellCount">3</span>
+          </button>
           <button class="afaq-btn afaq-btn-primary topbar-compact-btn" onclick="toggleAfaqLang()" id="topbarLangBtn">🌐 EN</button>
           <button class="afaq-btn afaq-btn-gold topbar-compact-btn" onclick="openCertVerifyModal()">📷 QR</button>
           <button class="afaq-btn afaq-btn-outline topbar-compact-btn" data-i18n="topTerms" onclick="openTermsModal('refund')">📜 الشروط</button>
@@ -54,7 +58,7 @@
       </header>
 
       <main class="afaq-main-area">
-        <!-- 1. الرئيسية -->
+        <!-- 1. الصفحة الرئيسية (البانر + الـ 12 أيقونة السريعة + النصائح والقواعد) -->
         <section id="view-home" class="stage-view active">
           <div class="hero-card">
             <div>
@@ -70,7 +74,18 @@
             <img class="hero-logo" src="logo.jpg" alt="Afaq Logo" />
           </div>
 
-          <h3 class="section-title" data-i18n="homeQuickTitle">قواعد المنصة والمعلومات السريعة (ⓘ)</h3>
+          <!-- شبكة الـ 12 أيقونة السريعة في وسط الصفحة -->
+          <div class="quick-hub-header">
+            <h3 class="section-title" style="margin:0;" id="hub12Title">الوصول السريع لأقسام منصة آفاق (12 خدمة)</h3>
+            <span class="hub-hint" id="hub12Hint">اضغط على أي أيقونة للانتقال أو الاستعراض فوراً</span>
+          </div>
+          <div id="afaqQuickHub12" class="afaq-hub-12"></div>
+
+          <!-- نصائح وإرشادات التشغيل والقواعد المهمة -->
+          <h3 class="section-title" style="margin-top:22px;" id="tipsHubTitle">💡 نصائح وإرشادات التشغيل لكل فئة</h3>
+          <div id="afaqTipsGrid" class="afaq-grid"></div>
+
+          <h3 class="section-title" style="margin-top:22px;" data-i18n="homeQuickTitle">قواعد المنصة والمعلومات السريعة (ⓘ)</h3>
           <div class="afaq-grid">
             <div class="info-card">
               <h4><span data-i18n="card1Title">الرصيد المعلّق والعمولة</span> <button class="info-tip-btn" onclick="showInfoTip('pending_balance')" title="Info">ⓘ</button></h4>
@@ -177,7 +192,8 @@
     <button class="m-nav-btn" data-view="reports" onclick="openAfaqView('reports')">🚩<span data-i18n="mRep">البلاغات</span></button>
   </nav>
 
-  <script src="afaq-stage1.js?v=3"></script>
-  <script src="afaq-stage2.js?v=3"></script>
+  <script src="afaq-stage1.js?v=4"></script>
+  <script src="afaq-stage2.js?v=4"></script>
+  <script src="afaq-stage3.js?v=4"></script>
 </body>
 </html>
