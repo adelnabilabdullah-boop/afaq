@@ -1,6 +1,5 @@
 /* =========================================================
-   منصة آفاق (Afaq) — المرحلة 1
-   الشهادات A4 + التحقق QR + الشروط والاسترداد + البلاغات المصنّفة + ملفات الهوية
+   منصة آفاق (Afaq) — المرحلة 1 (محدّثة بماسح كاميرا QR مباشر)
    ========================================================= */
 
 const AFAQ_ASSETS = {
@@ -11,39 +10,39 @@ const AFAQ_ASSETS = {
   trainerOfflineBannerUrl: localStorage.getItem("afaq_offline_banner_url") || ""
 };
 
-/* ---------- بيانات تجريبية جاهزة للمعاينة (ستُربط مباشرة بـ Firebase) ---------- */
 const AFAQ_CERTS_STORE = [
   {
     id: "AFAQ-2026-0001",
     studentNameEn: "MOHAMED AHMED HASSAN ALI",
     courseTitle: "Project Management & Site Supervision",
-    providerType: "academy", // أكاديمية أو مركز تدريب -> يظهر "بالشراكة مع"
+    providerType: "academy",
     partnerName: "Nile Engineering Academy",
     attendanceMode: "Offline",
     location: "Cairo",
     duration: "4 Weeks",
     attendancePercent: 100,
     issuedDate: "2026-12-03",
-    approvalStatus: "approved", // pending | approved | rejected
-    isPrintedPaper: true // نسخة رقمية + مطبوعة ورقياً ومختومة
+    approvalStatus: "approved",
+    isPrintedPaper: true
   },
   {
     id: "AFAQ-2026-0002",
     studentNameEn: "SARA MAHMOUD IBRAHIM HASSAN",
     courseTitle: "Digital Marketing & Growth Strategy",
-    providerType: "trainer", // مدرب فردي -> لا يُكتب اسم المدرب نهائياً
+    providerType: "trainer",
     partnerName: "",
     attendanceMode: "Online",
     location: "Online",
     duration: "18 Hours (Live)",
-    attendancePercent: 92, // مسحوب أوتوماتيك من القاعة الأونلاين
+    attendancePercent: 92,
     issuedDate: "2026-12-03",
     approvalStatus: "pending",
-    isPrintedPaper: false // نسخة رقمية فقط
+    isPrintedPaper: false
   }
 ];
 
 const AFAQ_REPORTS_LOG = [];
+let activeQrScanner = null;
 
 /* ---------- 1. التنقل بين شاشات المرحلة 1 ---------- */
 function switchStage1View(viewName, btnEl) {
@@ -79,7 +78,6 @@ function getCertById(certId) {
 }
 
 function buildAfaqCertificateHTML(cert, paperPrintMode = false) {
-  // الأكاديميات والمراكز فقط يظهر لها "بالشراكة مع" — المدرب الفردي لا يُذكر اسمه نهائياً
   const isAcademy = cert.providerType === "academy" || cert.providerType === "center";
   const partnerHTML = isAcademy && cert.partnerName
     ? `<div class="cert-partner-line">In Partnership with ${cert.partnerName} &bull; بالشراكة مع ${cert.partnerName}</div>`
@@ -225,15 +223,57 @@ function printAfaqCert(certId, paperMode) {
   setTimeout(() => window.print(), 250);
 }
 
-/* ---------- 4. التحقق والبحث عن الشهادات (QR) بدون تسجيل دخول ---------- */
+/* ---------- 4. التحقق من الشهادات: كاميرا QR مباشرة + مسح من صورة + بحث بالكود ---------- */
+function extractCertCodeFromQr(decodedText) {
+  const text = String(decodedText || "").trim();
+  try {
+    const url = new URL(text);
+    const v = url.searchParams.get("verify");
+    if (v) return v.trim().toUpperCase();
+  } catch (e) {}
+  return text.toUpperCase();
+}
+
+async function stopQrCamera() {
+  if (activeQrScanner) {
+    try {
+      if (activeQrScanner.isScanning) {
+        await activeQrScanner.stop();
+      }
+      activeQrScanner.clear();
+    } catch (e) {}
+    activeQrScanner = null;
+  }
+  const box = document.getElementById("afaqQrCameraBox");
+  const stopBtn = document.getElementById("afaqStopCamBtn");
+  const startBtn = document.getElementById("afaqStartCamBtn");
+  if (box) box.style.display = "none";
+  if (stopBtn) stopBtn.style.display = "none";
+  if (startBtn) startBtn.style.display = "inline-block";
+}
+
 function openCertVerifyModal(prefillCode = "") {
   const html = `
-    <p style="margin-top:0;color:#556;">أدخل رقم الشهادة التسلسلي للتحقق من صحتها ومعرفة حالتها (رقمية فقط أم مطبوعة ورقياً ومختومة):</p>
-    <div style="display:flex;gap:8px;margin-bottom:14px;">
-      <input id="afaqVerifyInput" type="text" value="${prefillCode}" placeholder="جرّب: AFAQ-2026-0001 أو AFAQ-2026-0002"
-        style="flex:1;padding:10px 12px;border:1.5px solid #cbd4e1;border-radius:10px;font-family:inherit;" />
-      <button class="afaq-btn afaq-btn-primary" id="afaqVerifyRunBtn">بحث وتحقق</button>
+    <p style="margin-top:0;color:#556;">امسح كود الـ QR بالكاميرا مباشرة، أو اختار صورة شهادة من جهازك، أو اكتب الكود يدوياً:</p>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <button class="afaq-btn afaq-btn-gold" id="afaqStartCamBtn">📷 فتح الكاميرا لمسح QR</button>
+      <button class="afaq-btn afaq-btn-danger" id="afaqStopCamBtn" style="display:none;">⏹️ إغلاق الكاميرا</button>
+      <button class="afaq-btn afaq-btn-outline" id="afaqScanFileBtn">🖼️ مسح QR من صورة محفوظة</button>
+      <input type="file" id="afaqQrFileInput" accept="image/*" style="display:none;" />
     </div>
+
+    <div id="afaqQrCameraBox" style="display:none;margin-bottom:14px;border:2px solid #0f2544;border-radius:12px;overflow:hidden;background:#000;">
+      <div id="afaqQrReader" style="width:100%;max-width:420px;margin:0 auto;"></div>
+    </div>
+    <div id="afaqQrFileTemp" style="display:none;"></div>
+
+    <div style="display:flex;gap:8px;margin-bottom:14px;">
+      <input id="afaqVerifyInput" type="text" value="${prefillCode}" placeholder="أو اكتب الكود يدوياً: AFAQ-2026-0001"
+        style="flex:1;padding:10px 12px;border:1.5px solid #cbd4e1;border-radius:10px;font-family:inherit;" />
+      <button class="afaq-btn afaq-btn-primary" id="afaqVerifyRunBtn">تحقق</button>
+    </div>
+
     <div id="afaqVerifyResult"></div>
   `;
   openAfaqModal("🔍 التحقق الرسمي من شهادات منصة آفاق", html);
@@ -242,7 +282,7 @@ function openCertVerifyModal(prefillCode = "") {
     const code = document.getElementById("afaqVerifyInput").value.trim().toUpperCase();
     const box = document.getElementById("afaqVerifyResult");
     if (!code) {
-      box.innerHTML = `<p style="color:#c62828;font-weight:700;">يرجى إدخال كود الشهادة أولاً.</p>`;
+      box.innerHTML = `<p style="color:#c62828;font-weight:700;">يرجى مسح كود QR أو إدخال رقم الشهادة.</p>`;
       return;
     }
 
@@ -276,6 +316,75 @@ function openCertVerifyModal(prefillCode = "") {
         <div style="margin-top:8px;"><strong>حالة النسخة:</strong> ${copyStatus}</div>
       </div>
     `;
+  };
+
+  // تشغيل الكاميرا الحية
+  document.getElementById("afaqStartCamBtn").onclick = async () => {
+    const resBox = document.getElementById("afaqVerifyResult");
+    if (typeof Html5Qrcode === "undefined") {
+      resBox.innerHTML = `<p style="color:#c62828;font-weight:700;">تعذر تحميل مكتبة الكاميرا، تأكد من الاتصال بالإنترنت وأعد المحاولة.</p>`;
+      return;
+    }
+
+    await stopQrCamera();
+    document.getElementById("afaqQrCameraBox").style.display = "block";
+    document.getElementById("afaqStartCamBtn").style.display = "none";
+    document.getElementById("afaqStopCamBtn").style.display = "inline-block";
+    resBox.innerHTML = `<p style="color:#556;">وجّه الكاميرا نحو كود الـ QR الموجود على الشهادة...</p>`;
+
+    activeQrScanner = new Html5Qrcode("afaqQrReader");
+    const config = { fps: 10, qrbox: { width: 220, height: 220 } };
+    const onSuccess = async (decodedText) => {
+      const extracted = extractCertCodeFromQr(decodedText);
+      await stopQrCamera();
+      document.getElementById("afaqVerifyInput").value = extracted;
+      runSearch();
+    };
+
+    try {
+      await activeQrScanner.start({ facingMode: "environment" }, config, onSuccess, () => {});
+    } catch (err) {
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        if (cams && cams.length) {
+          await activeQrScanner.start(cams[0].id, config, onSuccess, () => {});
+        } else {
+          throw err;
+        }
+      } catch (err2) {
+        await stopQrCamera();
+        resBox.innerHTML = `
+          <div style="padding:12px;border-radius:10px;background:#fff4db;color:#8a5a00;font-weight:700;">
+            ⚠️ لم يتم السماح بفتح الكاميرا. اسمح للمتصفح باستخدام الكاميرا من إعدادات الموقع أو استخدم زر «مسح QR من صورة».
+          </div>`;
+      }
+    }
+  };
+
+  document.getElementById("afaqStopCamBtn").onclick = stopQrCamera;
+
+  // مسح QR من صورة محفوظة في الاستوديو
+  document.getElementById("afaqScanFileBtn").onclick = () => {
+    document.getElementById("afaqQrFileInput").click();
+  };
+
+  document.getElementById("afaqQrFileInput").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const resBox = document.getElementById("afaqVerifyResult");
+    if (typeof Html5Qrcode === "undefined") return;
+
+    await stopQrCamera();
+    try {
+      const fileScanner = new Html5Qrcode("afaqQrFileTemp");
+      const decodedText = await fileScanner.scanFile(file, false);
+      fileScanner.clear();
+      document.getElementById("afaqVerifyInput").value = extractCertCodeFromQr(decodedText);
+      runSearch();
+    } catch (err) {
+      resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fdecea;color:#b71c1c;font-weight:700;">❌ لم يتم العثور على كود QR واضح داخل هذه الصورة.</div>`;
+    }
+    e.target.value = "";
   };
 
   document.getElementById("afaqVerifyRunBtn").onclick = runSearch;
@@ -534,6 +643,7 @@ function openAfaqModal(title, contentHTML) {
 }
 
 function closeAfaqModal() {
+  stopQrCamera();
   const el = document.getElementById("afaqModalBackdrop");
   if (el) el.classList.remove("open");
 }
