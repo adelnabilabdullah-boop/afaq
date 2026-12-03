@@ -1,5 +1,6 @@
 /* =========================================================
-   منصة آفاق (Afaq) — المرحلة 1 (محدّثة بماسح كاميرا QR مباشر)
+   منصة آفاق (Afaq) — المرحلة 1
+   كاميرا QR أصلية بدون اعتماد على unpkg + الشهادات + البلاغات + الشروط
    ========================================================= */
 
 const AFAQ_ASSETS = {
@@ -42,7 +43,8 @@ const AFAQ_CERTS_STORE = [
 ];
 
 const AFAQ_REPORTS_LOG = [];
-let activeQrScanner = null;
+let activeQrStream = null;
+let activeQrTimer = null;
 
 /* ---------- 1. التنقل بين شاشات المرحلة 1 ---------- */
 function switchStage1View(viewName, btnEl) {
@@ -223,7 +225,7 @@ function printAfaqCert(certId, paperMode) {
   setTimeout(() => window.print(), 250);
 }
 
-/* ---------- 4. التحقق من الشهادات: كاميرا QR مباشرة + مسح من صورة + بحث بالكود ---------- */
+/* ---------- 4. التحقق من الشهادات: كاميرا أصلية + مسح من صورة + كود يدوي ---------- */
 function extractCertCodeFromQr(decodedText) {
   const text = String(decodedText || "").trim();
   try {
@@ -234,16 +236,60 @@ function extractCertCodeFromQr(decodedText) {
   return text.toUpperCase();
 }
 
-async function stopQrCamera() {
-  if (activeQrScanner) {
+// تحميل مكتبة jsQR كاحتياطي للمتصفحات التي لا تدعم BarcodeDetector (مثل Safari)
+function loadJsQrFallback() {
+  if (typeof window.jsQR === "function") return Promise.resolve(true);
+  const urls = [
+    "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js"
+  ];
+  return new Promise(resolve => {
+    let idx = 0;
+    const tryNext = () => {
+      if (idx >= urls.length) return resolve(false);
+      const s = document.createElement("script");
+      s.src = urls[idx++];
+      s.onload = () => resolve(typeof window.jsQR === "function");
+      s.onerror = tryNext;
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+}
+
+async function decodeQrFromCanvas(canvas, ctx) {
+  // 1) المحرك الأصلي المدمج في Chrome على الموبايل (بدون إنترنت أو مكتبات)
+  if ("BarcodeDetector" in window) {
     try {
-      if (activeQrScanner.isScanning) {
-        await activeQrScanner.stop();
+      const detector = new BarcodeDetector({ formats: ["qr_code"] });
+      const codes = await detector.detect(canvas);
+      if (codes && codes.length && codes[0].rawValue) {
+        return codes[0].rawValue;
       }
-      activeQrScanner.clear();
     } catch (e) {}
-    activeQrScanner = null;
   }
+  // 2) المحرك الاحتياطي jsQR
+  if (typeof window.jsQR === "function") {
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = window.jsQR(imgData.data, imgData.width, imgData.height, {
+      inversionAttempts: "attemptBoth"
+    });
+    if (code && code.data) return code.data;
+  }
+  return null;
+}
+
+function stopQrCamera() {
+  if (activeQrTimer) {
+    clearInterval(activeQrTimer);
+    activeQrTimer = null;
+  }
+  if (activeQrStream) {
+    activeQrStream.getTracks().forEach(track => track.stop());
+    activeQrStream = null;
+  }
+  const video = document.getElementById("afaqQrVideo");
+  if (video) video.srcObject = null;
   const box = document.getElementById("afaqQrCameraBox");
   const stopBtn = document.getElementById("afaqStopCamBtn");
   const startBtn = document.getElementById("afaqStartCamBtn");
@@ -263,10 +309,12 @@ function openCertVerifyModal(prefillCode = "") {
       <input type="file" id="afaqQrFileInput" accept="image/*" style="display:none;" />
     </div>
 
-    <div id="afaqQrCameraBox" style="display:none;margin-bottom:14px;border:2px solid #0f2544;border-radius:12px;overflow:hidden;background:#000;">
-      <div id="afaqQrReader" style="width:100%;max-width:420px;margin:0 auto;"></div>
+    <div id="afaqQrCameraBox" style="display:none;position:relative;margin-bottom:14px;border:2px solid #0f2544;border-radius:12px;overflow:hidden;background:#000;">
+      <video id="afaqQrVideo" playsinline autoplay muted style="width:100%;max-height:320px;object-fit:cover;display:block;"></video>
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+        <div style="width:200px;height:200px;border:3px solid #c89d3c;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,0.35);"></div>
+      </div>
     </div>
-    <div id="afaqQrFileTemp" style="display:none;"></div>
 
     <div style="display:flex;gap:8px;margin-bottom:14px;">
       <input id="afaqVerifyInput" type="text" value="${prefillCode}" placeholder="أو اكتب الكود يدوياً: AFAQ-2026-0001"
@@ -318,52 +366,75 @@ function openCertVerifyModal(prefillCode = "") {
     `;
   };
 
-  // تشغيل الكاميرا الحية
+  // تشغيل الكاميرا الحية مباشرة
   document.getElementById("afaqStartCamBtn").onclick = async () => {
     const resBox = document.getElementById("afaqVerifyResult");
-    if (typeof Html5Qrcode === "undefined") {
-      resBox.innerHTML = `<p style="color:#c62828;font-weight:700;">تعذر تحميل مكتبة الكاميرا، تأكد من الاتصال بالإنترنت وأعد المحاولة.</p>`;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fff4db;color:#8a5a00;font-weight:700;">⚠️ هذا المتصفح لا يدعم فتح الكاميرا مباشرة. استخدم زر «مسح QR من صورة».</div>`;
       return;
     }
 
-    await stopQrCamera();
-    document.getElementById("afaqQrCameraBox").style.display = "block";
-    document.getElementById("afaqStartCamBtn").style.display = "none";
-    document.getElementById("afaqStopCamBtn").style.display = "inline-block";
-    resBox.innerHTML = `<p style="color:#556;">وجّه الكاميرا نحو كود الـ QR الموجود على الشهادة...</p>`;
+    stopQrCamera();
+    resBox.innerHTML = `<p style="color:#556;">جاري فتح الكاميرا...</p>`;
 
-    activeQrScanner = new Html5Qrcode("afaqQrReader");
-    const config = { fps: 10, qrbox: { width: 220, height: 220 } };
-    const onSuccess = async (decodedText) => {
-      const extracted = extractCertCodeFromQr(decodedText);
-      await stopQrCamera();
-      document.getElementById("afaqVerifyInput").value = extracted;
-      runSearch();
-    };
+    // لو المتصفح ما فيهوش BarcodeDetector نحمّل jsQR الاحتياطي؛ ولو فيه نحمّله في الخلفية بدون انتظار
+    if (!("BarcodeDetector" in window)) {
+      await loadJsQrFallback();
+    } else {
+      loadJsQrFallback();
+    }
 
     try {
-      await activeQrScanner.start({ facingMode: "environment" }, config, onSuccess, () => {});
-    } catch (err) {
       try {
-        const cams = await Html5Qrcode.getCameras();
-        if (cams && cams.length) {
-          await activeQrScanner.start(cams[0].id, config, onSuccess, () => {});
-        } else {
-          throw err;
-        }
-      } catch (err2) {
-        await stopQrCamera();
-        resBox.innerHTML = `
-          <div style="padding:12px;border-radius:10px;background:#fff4db;color:#8a5a00;font-weight:700;">
-            ⚠️ لم يتم السماح بفتح الكاميرا. اسمح للمتصفح باستخدام الكاميرا من إعدادات الموقع أو استخدم زر «مسح QR من صورة».
-          </div>`;
+        activeQrStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+      } catch (e) {
+        activeQrStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
+
+      const video = document.getElementById("afaqQrVideo");
+      video.srcObject = activeQrStream;
+      await video.play();
+
+      document.getElementById("afaqQrCameraBox").style.display = "block";
+      document.getElementById("afaqStartCamBtn").style.display = "none";
+      document.getElementById("afaqStopCamBtn").style.display = "inline-block";
+      resBox.innerHTML = `<p style="color:#0f2544;font-weight:700;">وجّه المربع الذهبي نحو كود الـ QR الموجود على الشهادة...</p>`;
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      let busy = false;
+
+      activeQrTimer = setInterval(async () => {
+        if (busy || !video.videoWidth || !video.videoHeight) return;
+        busy = true;
+        try {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const raw = await decodeQrFromCanvas(canvas, ctx);
+          if (raw) {
+            stopQrCamera();
+            document.getElementById("afaqVerifyInput").value = extractCertCodeFromQr(raw);
+            runSearch();
+          }
+        } catch (e) {}
+        busy = false;
+      }, 220);
+    } catch (err) {
+      stopQrCamera();
+      resBox.innerHTML = `
+        <div style="padding:12px;border-radius:10px;background:#fff4db;color:#8a5a00;font-weight:700;">
+          ⚠️ لم يتم السماح بفتح الكاميرا. اسمح للمتصفح باستخدام الكاميرا من إعدادات الموقع (أيقونة القفل بجانب الرابط)، أو استخدم زر «مسح QR من صورة».
+        </div>`;
     }
   };
 
   document.getElementById("afaqStopCamBtn").onclick = stopQrCamera;
 
-  // مسح QR من صورة محفوظة في الاستوديو
+  // مسح QR من صورة محفوظة في الموبايل
   document.getElementById("afaqScanFileBtn").onclick = () => {
     document.getElementById("afaqQrFileInput").click();
   };
@@ -372,18 +443,53 @@ function openCertVerifyModal(prefillCode = "") {
     const file = e.target.files[0];
     if (!file) return;
     const resBox = document.getElementById("afaqVerifyResult");
-    if (typeof Html5Qrcode === "undefined") return;
+    stopQrCamera();
+    resBox.innerHTML = `<p style="color:#556;">جاري قراءة كود الـ QR من الصورة...</p>`;
 
-    await stopQrCamera();
-    try {
-      const fileScanner = new Html5Qrcode("afaqQrFileTemp");
-      const decodedText = await fileScanner.scanFile(file, false);
-      fileScanner.clear();
-      document.getElementById("afaqVerifyInput").value = extractCertCodeFromQr(decodedText);
-      runSearch();
-    } catch (err) {
-      resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fdecea;color:#b71c1c;font-weight:700;">❌ لم يتم العثور على كود QR واضح داخل هذه الصورة.</div>`;
-    }
+    if (!("BarcodeDetector" in window)) await loadJsQrFallback();
+    else loadJsQrFallback();
+
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = async () => {
+      try {
+        const maxDim = 1200;
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+
+        let raw = await decodeQrFromCanvas(canvas, ctx);
+        if (!raw) {
+          await loadJsQrFallback();
+          raw = await decodeQrFromCanvas(canvas, ctx);
+        }
+        URL.revokeObjectURL(objectUrl);
+
+        if (raw) {
+          document.getElementById("afaqVerifyInput").value = extractCertCodeFromQr(raw);
+          runSearch();
+        } else {
+          resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fdecea;color:#b71c1c;font-weight:700;">❌ لم يتم العثور على كود QR واضح في هذه الصورة.</div>`;
+        }
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fdecea;color:#b71c1c;font-weight:700;">❌ تعذر قراءة الصورة، جرّب صورة أوضح لكود الـ QR.</div>`;
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resBox.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fdecea;color:#b71c1c;font-weight:700;">❌ الملف المختار ليس صورة صالحة.</div>`;
+    };
+    img.src = objectUrl;
     e.target.value = "";
   };
 
