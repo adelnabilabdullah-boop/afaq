@@ -6,14 +6,16 @@
   <meta name="theme-color" content="#0f2544" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>منصة آفاق | Afaq Platform — التدريب والتوظيف والسياحة</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="afaq-stage1.css" />
+  <link rel="stylesheet" href="afaq-stage2.css" />
 </head>
 <body>
   <div class="afaq-shell">
-    <!-- القائمة الجانبية (تظهر على الكمبيوتر والتابلت الكبير) -->
+    <!-- القائمة الجانبية (للكمبيوتر والتابلت الكبير) -->
     <aside class="afaq-sidebar">
       <div class="brand-box">
         <img src="logo.jpg" alt="منصة آفاق" />
@@ -24,10 +26,12 @@
       </div>
 
       <nav class="sidebar-nav">
-        <button class="nav-item active" onclick="switchStage1View('home', this)">🏠 الرئيسية والهوية</button>
-        <button class="nav-item" onclick="switchStage1View('certs', this)">🎓 إدارة واعتماد الشهادات</button>
-        <button class="nav-item" onclick="openCertVerifyModal()">🔍 التحقق من شهادة (QR)</button>
-        <button class="nav-item" onclick="switchStage1View('reports', this)">🚩 نظام البلاغات المصنّف</button>
+        <button class="nav-item active" data-view="home" onclick="openAfaqView('home')">🏠 الرئيسية والهوية</button>
+        <button class="nav-item" data-view="cv" onclick="openAfaqView('cv')">🎨 الـ CV والبورتفوليو الملون</button>
+        <button class="nav-item" data-view="portfolios" onclick="openAfaqView('portfolios')">🏢 بورتفوليو الجهات والتوثيق ✓</button>
+        <button class="nav-item" data-view="certs" onclick="openAfaqView('certs')">🎓 إدارة واعتماد الشهادات</button>
+        <button class="nav-item" onclick="openCertVerifyModal()">🔍 التحقق من شهادة (كاميرا QR)</button>
+        <button class="nav-item" data-view="reports" onclick="openAfaqView('reports')">🚩 نظام البلاغات المصنّف</button>
         <button class="nav-item" onclick="openAdminBrandAssetsModal()">🎨 لوجو وبنر المدربين (إدارة)</button>
         <button class="nav-item" onclick="openTermsModal('trainers')">📜 الشروط والرسوم والاسترداد</button>
       </nav>
@@ -45,28 +49,29 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <button class="afaq-btn afaq-btn-gold" onclick="openCertVerifyModal()">🔍 QR تحقق</button>
-          <button class="afaq-btn afaq-btn-outline" onclick="openTermsModal('refund')">📜 الشروط والاسترداد</button>
+          <button class="afaq-btn afaq-btn-gold topbar-compact-btn" onclick="openCertVerifyModal()">📷 QR</button>
+          <button class="afaq-btn afaq-btn-outline topbar-compact-btn" onclick="openTermsModal('refund')">📜 الشروط</button>
         </div>
       </header>
 
       <main class="afaq-main-area">
-        <!-- قسم الرئيسية والهوية -->
+        <!-- 1. قسم الرئيسية -->
         <section id="view-home" class="stage-view active">
           <div class="hero-card">
             <div>
-              <span class="pill-badge">المرحلة 1 — الهوية والشهادات والقانونية</span>
+              <span class="pill-badge">منصة آفاق — الهوية والشهادات والبورتفوليو</span>
               <h1>أهلاً بك في منصة آفاق (Afaq)</h1>
-              <p>منصة مصرية متكاملة للتدريب الأونلاين والأوفلاين، التوظيف وإلحاق العمالة، وخدمات السياحة والسفر، بشهادات معتمدة قابلة للتحقق الفوري.</p>
+              <p>منصة مصرية متكاملة للتدريب الأونلاين والأوفلاين، التوظيف وإلحاق العمالة، وخدمات السياحة والسفر، بشهادات معتمدة وبورتفوليو احترافي.</p>
               <div class="hero-btns">
-                <button class="afaq-btn afaq-btn-gold" onclick="switchStage1View('certs')">🎓 استعراض الشهادات A4</button>
-                <button class="afaq-btn afaq-btn-light" onclick="openTermsModal('trainers')">📜 مراجعة الشروط والأحكام</button>
+                <button class="afaq-btn afaq-btn-gold" onclick="openAfaqView('cv')">🎨 اصنع CV ملون بـ QR</button>
+                <button class="afaq-btn afaq-btn-light" onclick="openAfaqView('portfolios')">🏢 بورتفوليو الجهات</button>
+                <button class="afaq-btn afaq-btn-light" onclick="openAfaqView('certs')">🎓 الشهادات A4</button>
               </div>
             </div>
             <img class="hero-logo" src="logo.jpg" alt="شعار منصة آفاق" />
           </div>
 
-          <h3 class="section-title">اختبر أيقونات المعلومات السريعة (ⓘ) والملفات</h3>
+          <h3 class="section-title">قواعد المنصة والمعلومات السريعة (ⓘ)</h3>
           <div class="afaq-grid">
             <div class="info-card">
               <h4>الرصيد المعلّق والعمولة <button class="info-tip-btn" onclick="showInfoTip('pending_balance')" title="معلومة">ⓘ</button></h4>
@@ -80,26 +85,59 @@
               <h4>البريزنتيشن والهوية البصرية <button class="info-tip-btn" onclick="showInfoTip('presentation_48h')" title="معلومة">ⓘ</button></h4>
               <p>تسليم قبل المحاضرة بـ 3–7 أيام (بحد أقصى 48 ساعة) مع التزام وضع اللوجو أو البنر.</p>
               <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="afaq-btn afaq-btn-primary" onclick="openTrainerDownloadsModal()">📥 تحميل اللوجو والبنر (للمدربين)</button>
+                <button class="afaq-btn afaq-btn-primary" onclick="openTrainerDownloadsModal()">📥 تحميل اللوجو والبنر</button>
                 <button class="afaq-btn afaq-btn-outline" onclick="openAdminBrandAssetsModal()">⚙️ رفع/تحديث (إدارة)</button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- قسم إدارة واعتماد الشهادات -->
+        <!-- 2. قسم الـ CV الفردي الملون A4 -->
+        <section id="view-cv" class="stage-view">
+          <div class="section-head">
+            <div>
+              <h2>🎨 منشئ الـ CV والبورتفوليو الفردي الملون (A4)</h2>
+              <p>اختر اللون، عدّل بياناتك، أضف أي أقسام إضافية بحرية، وشارك رابطك أو اطبعه بـ <strong>كود QR</strong> جاهز.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="afaq-btn afaq-btn-gold" onclick="sharePortfolioLink('cv', currentUserCv.id)">🔗 مشاركة (Share)</button>
+              <button class="afaq-btn afaq-btn-primary" onclick="printAfaqCv()">🖨️ طباعة / PDF ملون A4</button>
+            </div>
+          </div>
+          <div class="cv-studio-grid">
+            <div id="cvEditorContainer" class="cv-editor-card"></div>
+            <div class="cv-preview-scroll">
+              <div id="cvPreviewContainer"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. قسم بورتفوليو الجهات والتوثيق ✓ -->
+        <section id="view-portfolios" class="stage-view">
+          <div class="section-head">
+            <div>
+              <h2>🏢 البورتفوليو الملون للجهات + التوثيق ✓ <button class="info-tip-btn" onclick="showInfoTip('verification')" title="معلومة">ⓘ</button></h2>
+              <p>كل فئة حساب ليها تصميم وألوان مختلفة (شركات — إلحاق عمالة — سياحة — مدربين — أكاديميات) مع حفظ مستندات التوثيق للإدارة فقط.</p>
+            </div>
+            <button class="afaq-btn afaq-btn-gold" onclick="openVerificationUploadModal()">📄 رفع سجل تجاري / ترخيص</button>
+          </div>
+          <div id="portfolioFilterBar" class="portfolio-filter-bar"></div>
+          <div id="entitiesGrid" class="afaq-grid"></div>
+        </section>
+
+        <!-- 4. قسم إدارة واعتماد الشهادات -->
         <section id="view-certs" class="stage-view">
           <div class="section-head">
             <div>
               <h2>🎓 طابور اعتماد وطباعة الشهادات (لوحة الإدارة)</h2>
-              <p>جرب الفرق بين شهادة <strong>الأكاديمية (بالشراكة مع...)</strong> وشهادة <strong>المدرب الفردي (بدون اسم مدرب)</strong>، وجرب زر الطباعة الورقية (بالإمضاء بدون ختم).</p>
+              <p>شهادة <strong>الأكاديمية (بالشراكة مع...)</strong> مقابل <strong>المدرب الفردي (بدون اسم مدرب)</strong>، وزر الطباعة الورقية (بالإمضاء بدون ختم).</p>
             </div>
-            <button class="afaq-btn afaq-btn-gold" onclick="openCertVerifyModal()">🔍 بحث بالـ QR</button>
+            <button class="afaq-btn afaq-btn-gold" onclick="openCertVerifyModal()">📷 مسح QR</button>
           </div>
           <div id="adminCertsList" class="afaq-grid"></div>
         </section>
 
-        <!-- قسم اختبار نظام البلاغات المصنّف -->
+        <!-- 5. قسم نظام البلاغات المصنّف -->
         <section id="view-reports" class="stage-view">
           <div class="section-head">
             <div>
@@ -132,15 +170,15 @@
 
   <!-- شريط التنقل السفلي (للموبايل فقط) -->
   <nav class="afaq-mobile-nav">
-    <button class="m-nav-btn active" onclick="switchStage1View('home', this)">🏠<span>الرئيسية</span></button>
-    <button class="m-nav-btn" onclick="switchStage1View('certs', this)">🎓<span>الشهادات</span></button>
-    <button class="m-nav-btn" onclick="openCertVerifyModal()">🔍<span>تحقق QR</span></button>
-    <button class="m-nav-btn" onclick="switchStage1View('reports', this)">🚩<span>البلاغات</span></button>
-    <button class="m-nav-btn" onclick="openTermsModal('trainers')">📜<span>الشروط</span></button>
+    <button class="m-nav-btn active" data-view="home" onclick="openAfaqView('home')">🏠<span>الرئيسية</span></button>
+    <button class="m-nav-btn" data-view="cv" onclick="openAfaqView('cv')">🎨<span>الـ CV</span></button>
+    <button class="m-nav-btn" data-view="portfolios" onclick="openAfaqView('portfolios')">🏢<span>الجهات</span></button>
+    <button class="m-nav-btn" data-view="certs" onclick="openAfaqView('certs')">🎓<span>الشهادات</span></button>
+    <button class="m-nav-btn" onclick="openCertVerifyModal()">📷<span>QR</span></button>
+    <button class="m-nav-btn" data-view="reports" onclick="openAfaqView('reports')">🚩<span>البلاغات</span></button>
   </nav>
 
   <script src="afaq-stage1.js"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="afaq-stage1.js"></script>
+  <script src="afaq-stage2.js"></script>
 </body>
 </html>
