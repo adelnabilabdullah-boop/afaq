@@ -1,4 +1,4 @@
-// ===== نظام الكورسات المتكامل: الحجز الرباعي، الشات الجماعي، الحضور، الإلغاء/التأجيل، والشهادة A4 (v15) =====
+// ===== نظام الكورسات المتكامل: الحجز الرباعي، الشات الجماعي، الحضور، البريزنتيشن 48 ساعة، والشهادة A4 باللوجو والختم والتوقيع =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -16,6 +16,13 @@ import {
 
 const DEFAULT_HARDCOPY_PRICE = 300;
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+
+const AFAQ_CERT_ASSETS = {
+  logo: "./logo.jpg",
+  stamp: "./stamp.jpg",
+  signature: "./signature.jpg"
+};
 
 function getHardcopyPrice(ctx) {
   return Math.max(0, Number(ctx.s?.transferSettings?.hardcopyCertPriceEGP ?? DEFAULT_HARDCOPY_PRICE));
@@ -27,8 +34,40 @@ function parseDateStartMs(dateStr) {
   return Number.isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
-// ===== 1. حقن النوافذ الخاصة بالكورسات والشهادة الورقية =====
+function ensurePrintContainer() {
+  let el = document.getElementById("printContainer");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "printContainer";
+    el.className = "print-only-container";
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+// ===== جلب ملفات الهوية (لوجو الأونلاين + بنر الأوفلاين) من Firestore =====
+export async function fetchBrandAssets() {
+  try {
+    const snap = await getDoc(doc(db, "settings", "brand_assets"));
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      return {
+        onlineLogoUrl: d.onlineLogoUrl || AFAQ_CERT_ASSETS.logo,
+        offlineBannerUrl: d.offlineBannerUrl || "",
+        updatedAtMs: d.updatedAtMs || 0
+      };
+    }
+  } catch (_) {}
+  return {
+    onlineLogoUrl: AFAQ_CERT_ASSETS.logo,
+    offlineBannerUrl: "",
+    updatedAtMs: 0
+  };
+}
+
+// ===== 1. حقن النوافذ الخاصة بالكورسات والشهادة الورقية وملفات الهوية =====
 export function injectCourseModals() {
+  ensurePrintContainer();
   if (document.getElementById("attendanceModal")) return;
   const wrap = document.createElement("div");
   wrap.innerHTML = `
@@ -53,7 +92,7 @@ export function injectCourseModals() {
     </div>
 
     <div id="certA4Modal" class="modal hidden">
-      <div class="modal-box ats-modal-box" style="max-width:680px">
+      <div class="modal-box ats-modal-box" style="max-width:860px">
         <div class="modal-header">
           <h3>🏅 شهادة آفاق المعتمدة (A4)</h3>
           <button class="close-modal" data-close-crs="certA4Modal">✕</button>
@@ -71,6 +110,16 @@ export function injectCourseModals() {
         <div class="ats-modal-body" id="hardcopyCertModalBody"></div>
       </div>
     </div>
+
+    <div id="brandKitModal" class="modal hidden">
+      <div class="modal-box ats-modal-box">
+        <div class="modal-header">
+          <h3 id="brandKitModalTitle">🎨 ملفات الهوية البصرية لمنصة آفاق</h3>
+          <button class="close-modal" data-close-crs="brandKitModal">✕</button>
+        </div>
+        <div class="ats-modal-body" id="brandKitModalBody"></div>
+      </div>
+    </div>
   `;
   document.body.appendChild(wrap);
 
@@ -78,6 +127,140 @@ export function injectCourseModals() {
     btn.addEventListener("click", () => {
       document.getElementById(btn.dataset.closeCrs)?.classList.add("hidden");
     });
+  });
+}
+
+// ===== نافذة تحميل لوجو الأونلاين وبنر الأوفلاين للمدربين والمراكز =====
+export async function openBrandAssetsDownloadModal(ctx) {
+  injectCourseModals();
+  const isAr = (ctx?.core?.()?.state?.lang || "ar") === "ar";
+  const body = document.getElementById("brandKitModalBody");
+  const title = document.getElementById("brandKitModalTitle");
+  if (title) {
+    title.textContent = isAr
+      ? "📥 تحميل لوجو وبنر منصة آفاق للمدربين والمراكز"
+      : "📥 Download Afaq Official Logo & Banner";
+  }
+  if (body) body.innerHTML = `<p class="muted-sm">${isAr ? "جاري تحميل الملفات المعتمدة..." : "Loading official assets..."}</p>`;
+  document.getElementById("brandKitModal")?.classList.remove("hidden");
+
+  const assets = await fetchBrandAssets();
+  const bannerHtml = assets.offlineBannerUrl
+    ? `
+      <img src="${assets.offlineBannerUrl}" alt="Afaq Offline Banner" class="brand-kit-preview-banner" />
+      <a href="${assets.offlineBannerUrl}" download="afaq-offline-banner.jpg" class="btn-gold btn-sm" style="display:inline-block;text-decoration:none">
+        📥 ${isAr ? "تحميل بنر قاعات الأوفلاين (للطباعة)" : "Download Offline Hall Banner"}
+      </a>
+    `
+    : `
+      <div class="note-box" style="margin:0">
+        ${isAr
+          ? "⏳ سيتم إتاحة تصميم بنر قاعات الأوفلاين هنا فور رفعه من إدارة منصة آفاق (مضافاً إليه كود QR ولينك التطبيق)."
+          : "⏳ The official offline hall banner (with QR & App link) will appear here once uploaded by Afaq Management."}
+      </div>
+    `;
+
+  if (body) {
+    body.innerHTML = `
+      <div class="note-box" style="margin-top:0;margin-bottom:12px">
+        ${isAr
+          ? "<strong>📌 التزام إجباري للمدربين والأكاديميات:</strong><br/>• يُوضع <b>لوجو منصة آفاق</b> بوضوح في شرائح البريزنتيشن الأونلاين.<br/>• يُوضع <b>بنر منصة آفاق</b> داخل قاعة التدريب في الكورسات الأوفلاين."
+          : "<strong>📌 Mandatory for Trainers &amp; Academies:</strong><br/>• Display <b>Afaq Logo</b> inside online presentation slides.<br/>• Display <b>Afaq Banner</b> inside offline training halls."}
+      </div>
+
+      <div class="brand-kit-section">
+        <h4>1. ${isAr ? "لوجو منصة آفاق الرسمي (لشرائح الأونلاين)" : "Official Afaq Logo (Online Slides)"}</h4>
+        <img src="${assets.onlineLogoUrl}" alt="Afaq Logo" class="brand-kit-preview-logo" />
+        <a href="${assets.onlineLogoUrl}" download="afaq-logo.jpg" class="btn-primary btn-sm" style="display:inline-block;text-decoration:none">
+          📥 ${isAr ? "تحميل اللوجو الرسمي" : "Download Official Logo"}
+        </a>
+      </div>
+
+      <div class="brand-kit-section">
+        <h4>2. ${isAr ? "بنر منصة آفاق الرسمي (لقاعات الأوفلاين)" : "Official Afaq Banner (Offline Halls)"}</h4>
+        ${bannerHtml}
+      </div>
+    `;
+  }
+}
+
+// ===== نافذة رفع/تحديث اللوجو والبنر (تُستدعى من لوحة الإدارة) =====
+export async function openAdminBrandAssetsUploadModal(ctx) {
+  injectCourseModals();
+  const { core } = ctx;
+  const { showToast } = core();
+  const body = document.getElementById("brandKitModalBody");
+  const title = document.getElementById("brandKitModalTitle");
+  if (title) title.textContent = "⚙️ إدارة لوجو وبنر المدربين والمراكز (إدارة فقط)";
+  document.getElementById("brandKitModal")?.classList.remove("hidden");
+
+  const current = await fetchBrandAssets();
+  body.innerHTML = `
+    <div class="note-box" style="margin-top:0;margin-bottom:12px">
+      ارفع هنا <b>لوجو البريزنتيشن</b> و<b>بنر قاعات الأوفلاين</b> (وقت ما يجهز بالـ QR ولينك Google Play)، وسيظهر فوراً للتحميل عند جميع المدربين ومراكز التدريب.
+    </div>
+    <form id="adminBrandAssetsForm">
+      <div class="form-group">
+        <label class="form-label">1. لوجو البريزنتيشن (للأونلاين — اختياري للتحديث):</label>
+        <input type="file" id="inpAdminOnlineLogo" class="input" accept="image/*" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">2. بنر قاعات الأوفلاين (بالـ QR ولينك التطبيق):</label>
+        <input type="file" id="inpAdminOfflineBanner" class="input" accept="image/*" />
+        ${current.offlineBannerUrl ? `<div class="muted-xs" style="color:#15803D;margin-top:4px">✓ يوجد بنر مرفوع حالياً ومتاح للمدربين</div>` : `<div class="muted-xs" style="margin-top:4px">لم يُرفع بنر أوفلاين بعد.</div>`}
+      </div>
+      <button type="submit" id="btnSaveBrandAssets" class="btn-primary full-width">💾 حفظ وتحديث للمدربين والأكاديميات</button>
+    </form>
+  `;
+
+  const compressImageToDataUrl = (file, maxWidth = 1100, quality = 0.82) => new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (w > maxWidth) {
+          h = Math.round((h * maxWidth) / w);
+          w = maxWidth;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("adminBrandAssetsForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btnSaveBrandAssets");
+    btn.disabled = true;
+    try {
+      const logoFile = document.getElementById("inpAdminOnlineLogo").files?.[0];
+      const bannerFile = document.getElementById("inpAdminOfflineBanner").files?.[0];
+      if (!logoFile && !bannerFile) {
+        showToast("اختر صورة واحدة على الأقل للرفع.");
+        btn.disabled = false;
+        return;
+      }
+      const payload = { updatedAtMs: Date.now() };
+      if (logoFile) payload.onlineLogoUrl = await compressImageToDataUrl(logoFile, 600, 0.88);
+      if (bannerFile) payload.offlineBannerUrl = await compressImageToDataUrl(bannerFile, 1100, 0.8);
+
+      await setDoc(doc(db, "settings", "brand_assets"), payload, { merge: true });
+      document.getElementById("brandKitModal")?.classList.add("hidden");
+      showToast("تم حفظ وتحديث اللوجو والبنر وظهرا فوراً لجميع المدربين والمراكز ✓");
+    } catch (err) {
+      showToast(`خطأ في الحفظ: ${err.message}`);
+      btn.disabled = false;
+    }
   });
 }
 
@@ -106,7 +289,7 @@ export async function ensureCourseGroupAndJoin(course, userId, userName, isHost 
         courseTitle: titleAr,
         courseStartDate: course.startDate || course.courseStartDate || "2027-01-15",
         hostUid,
-        chatManualMode: "auto", // auto (يفتح قبل 3 أيام) | open | locked
+        chatManualMode: "auto",
         participants,
         participantNames,
         lastMessage: "تم إنشاء جروب الكورس التدريبي 🎓",
@@ -195,7 +378,6 @@ export function openCourseBookingModalV2(course, ctx) {
   const price = Number(course.priceEGP || 0);
   const bal = Number(state.userData?.balanceEGP || 0);
   const hasBalance = bal >= price;
-  const fee15 = Math.round(price * 0.15);
   const provLine = formatCourseProviderLine(course);
   const modeLine = formatCourseModeLine(course);
 
@@ -231,8 +413,8 @@ export function openCourseBookingModalV2(course, ctx) {
       </div>
       <div class="note-box" style="margin-bottom:12px">
         • جميع شهادات آفاق تصدر <b>باللغة الإنجليزية</b> بالاسم الرباعي المسجّل أعلاه.<br/>
-        • فور تأكيد الدفع تنضم تلقائياً إلى <b>الشات الجماعي للكورس</b> (تُفتح الكتابة للمتدربين قبل الموعد بـ 3 أيام).<br/>
-        • إلغاء المتدرب قبل الكورس بيوم يخصم 15% (${fee15} ج.م)، وإلغاء الإدارة أو المدرب يرد المبلغ كاملاً (100%) لمحفظتك.
+        • الدفع يتم عبر <b>منصة آفاق فقط</b>؛ وفور تأكيد الدفع تنضم تلقائياً إلى الشات الجماعي للكورس.<br/>
+        • <b>سياسة الاسترداد:</b> استرداد كامل 100% عند الإلغاء قبل بدء الكورس بـ 48 ساعة على الأقل أو في حال إلغاء الكورس من جهة التدريب أو الإدارة.
       </div>
       <div class="actions-row" style="margin-top:0">
         ${hasBalance
@@ -387,13 +569,14 @@ export async function confirmPendingCourseBooking(booking, ctx) {
   }
 }
 
-// ===== 4. داشبورد الحضور وإدارة الكورس (للمدرب / مركز التدريب / الإدارة) =====
+// ===== 4. داشبورد الحضور + تسليم البريزنتيشن (48 ساعة) + تحميل اللوجو والبنر =====
 export async function openTrainerAttendanceDashboard(course, ctx) {
   const { core, isSuperAdmin, openChatThread, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
   const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title);
   const titleEn = getLocalizedText(course.title, "en") || titleAr;
   const isOwner = state.user && course.trainerId === state.user.uid;
+  const adminFlag = Boolean(isSuperAdmin && isSuperAdmin());
 
   document.getElementById("attendanceModalTitle").textContent = `🎓 إدارة الكورس: ${titleAr}`;
   const body = document.getElementById("attendanceModalBody");
@@ -401,28 +584,84 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
   document.getElementById("attendanceModal").classList.remove("hidden");
 
   try {
-    const snap = await getDocs(
-      query(collection(db, "wallet_requests"), where("courseId", "==", course.id))
-    );
+    const [snap, courseSnap] = await Promise.all([
+      getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", course.id))),
+      getDoc(doc(db, "home_posts", course.id)).catch(() => null)
+    ]);
+    const liveCourse = courseSnap?.exists() ? { ...course, ...courseSnap.data() } : course;
+
     const bookings = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((b) => b.requestType === "course_booking" && b.status === "approved")
       .sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
 
+    // حساب مهلة البريزنتيشن (قبل الموعد بـ 3–7 أيام وبحد أقصى إجباري 48 ساعة)
+    const startMs = parseDateStartMs(liveCourse.startDate);
+    const msLeft = startMs ? startMs - Date.now() : 0;
+    const hoursLeft = startMs ? Math.ceil(msLeft / (60 * 60 * 1000)) : 999;
+    const hasDeck = Boolean(liveCourse.presentationUrl || liveCourse.presentationName);
+    const isOverdue48h = Boolean(startMs && msLeft > 0 && msLeft <= FORTY_EIGHT_HOURS_MS && !hasDeck);
+
+    if (isOverdue48h) {
+      const alertKey = `afaq_deck_overdue_${liveCourse.id}_${liveCourse.startDate}`;
+      if (!localStorage.getItem(alertKey)) {
+        localStorage.setItem(alertKey, "1");
+        sendNotification({
+          userId: "ADMIN",
+          type: "trainer_course_pending",
+          titleAr: `⚠️ تأخر تسليم بريزنتيشن كورس (${titleAr}) عن مهلة 48 ساعة`,
+          titleEn: `Presentation Overdue (<48h): ${titleEn}`,
+          bodyAr: `متبقي أقل من 48 ساعة على بدء كورس (${titleAr}) ولم يتم رفع البريزنتيشن بعد. يرجى المراجعة أو إيقاف المحاضرة.`,
+          bodyEn: `Less than 48 hours left before ${titleEn} with no presentation uploaded.`,
+          route: { tab: "account", subTab: "admin", adminTab: "courses" }
+        });
+      }
+    }
+
+    const deckStatusHtml = hasDeck
+      ? `<div class="deck-status-pill ok">✓ تم تسليم البريزنتيشن: ${escapeHtml(liveCourse.presentationName || "مرفوع")} ${liveCourse.presentationApproved ? "(معتمد ✓)" : "(قيد مراجعة الإدارة)"}</div>`
+      : isOverdue48h
+        ? `<div class="deck-status-pill danger">🚨 تحذير: متبقي ${hoursLeft} ساعة فقط (أقل من 48 ساعة) ولم يُرفع البريزنتيشن — وصل إشعار لإدارة آفاق!</div>`
+        : `<div class="deck-status-pill warn">⏳ مطلوب رفع البريزنتيشن قبل الموعد بـ 3–7 أيام (والحد الأقصى الإجباري 48 ساعة قبل البدء).</div>`;
+
     body.innerHTML = `
       <div class="note-box" style="margin-top:0;margin-bottom:10px">
-        <strong>📅 الموعد:</strong> ${escapeHtml(course.startDate || "-")} • <strong>المتدربون المؤكدون:</strong> ${bookings.length}
+        <strong>📅 الموعد:</strong> ${escapeHtml(liveCourse.startDate || "-")} • <strong>المتدربون المؤكدون:</strong> ${bookings.length}
+      </div>
+
+      <!-- صندوق التزام البريزنتيشن والهوية البصرية (لوجو الأونلاين + بنر الأوفلاين) -->
+      <div class="deck-compliance-box">
+        <div class="deck-compliance-head">
+          <strong>📑 البريزنتيشن والهوية البصرية لمنصة آفاق</strong>
+          <button type="button" id="btnDownloadBrandKit" class="btn-gold btn-sm">📥 تحميل اللوجو والبنر</button>
+        </div>
+        ${deckStatusHtml}
+        <div class="muted-xs" style="margin:6px 0 8px">
+          • <b>أونلاين:</b> ضع لوجو آفاق الرسمي في شرائح البريزنتيشن. • <b>أوفلاين:</b> ضع بنر آفاق الرسمي في القاعة.
+        </div>
+        ${(isOwner || adminFlag) ? `
+          <div class="search-row" style="margin-top:6px">
+            <input type="url" id="inpDeckLink" class="input" dir="ltr" placeholder="رابط البريزنتيشن (Google Drive / PDF / PPTX)..." value="${escapeHtml(liveCourse.presentationUrl || "")}" />
+            <button type="button" id="btnSubmitDeckLink" class="btn-primary btn-sm">رفع للمراجعة</button>
+          </div>
+          ${liveCourse.presentationUrl ? `
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <a href="${escapeHtml(liveCourse.presentationUrl)}" target="_blank" rel="noopener" class="terms-inline-link">👁️ فتح البريزنتيشن المرفوع</a>
+              ${adminFlag && !liveCourse.presentationApproved ? `<button type="button" id="btnAdminApproveDeck" class="btn-success btn-sm">✓ اعتماد البريزنتيشن (إدارة)</button>` : ""}
+            </div>
+          ` : ""}
+        ` : ""}
       </div>
 
       <div class="actions-row" style="margin-top:0;margin-bottom:12px">
         <button id="btnOpenCrsGroupFromDash" class="btn-primary btn-sm">💬 فتح الشات الجماعي للكورس</button>
-        ${(isOwner || isSuperAdmin()) && !course.cancelled ? `
+        ${(isOwner || adminFlag) && !liveCourse.cancelled ? `
           <button id="btnReqPostponeCrs" class="btn-gold btn-sm">📅 طلب تأجيل الكورس</button>
           <button id="btnReqCancelCrs" class="btn-danger-outline btn-sm">⛔ طلب إلغاء الكورس</button>
         ` : ""}
       </div>
 
-      <div class="form-label" style="margin-bottom:8px">📋 كشف الحضور وإصدار الشهادات التلقائي:</div>
+      <div class="form-label" style="margin-bottom:8px">📋 كشف الحضور وإصدار الشهادات:</div>
       <div id="attendanceListContainer">
         ${!bookings.length
           ? `<div class="card empty-state"><p>لا يوجد متدربون مؤكدون في هذا الكورس حتى الآن.</p></div>`
@@ -442,7 +681,12 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
                         ? `<span class="status-badge status-rejected">✕ غائب</span>`
                         : `<span class="status-badge status-pending">قيد الانتظار</span>`}
                   </div>
-                  ${b.certificateCode ? `<div class="muted-xs" style="color:#15803D;font-weight:800;margin-top:4px">🏅 كود الشهادة: ${escapeHtml(b.certificateCode)}</div>` : ""}
+                  ${b.certificateCode ? `
+                    <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                      <span class="muted-xs" style="color:#15803D;font-weight:800">🏅 كود الشهادة: ${escapeHtml(b.certificateCode)}</span>
+                      <button type="button" class="btn-outline btn-sm btn-preview-issued-cert" data-code="${escapeHtml(b.certificateCode)}">👁️ معاينة / طباعة A4</button>
+                    </div>
+                  ` : ""}
                   ${st !== "attended" ? `
                     <div class="actions-row">
                       <button class="btn-success btn-mark-attend" data-bid="${b.id}">✓ تأكيد الحضور وإصدار الشهادة</button>
@@ -455,9 +699,77 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       </div>
     `;
 
+    // تحميل اللوجو والبنر الرسمي
+    document.getElementById("btnDownloadBrandKit")?.addEventListener("click", () => {
+      openBrandAssetsDownloadModal(ctx);
+    });
+
+    // رفع رابط البريزنتيشن للمراجعة قبل 48 ساعة
+    document.getElementById("btnSubmitDeckLink")?.addEventListener("click", async () => {
+      const url = (document.getElementById("inpDeckLink")?.value || "").trim();
+      if (!url) { showToast("يرجى إدخال رابط البريزنتيشن أولاً."); return; }
+      try {
+        await updateDoc(doc(db, "home_posts", liveCourse.id), {
+          presentationUrl: url,
+          presentationName: "عرض تقديمي مرفوع",
+          presentationSubmittedAtMs: Date.now(),
+          presentationApproved: adminFlag
+        });
+        sendNotification({
+          userId: "ADMIN",
+          type: "trainer_course_pending",
+          titleAr: `📑 تم رفع بريزنتيشن كورس (${titleAr}) للمراجعة`,
+          titleEn: `Presentation Uploaded: ${titleEn}`,
+          bodyAr: `قام ${state.userData?.name || "المدرب"} برفع البريزنتيشن للمراجعة والتأكد من وضع لوجو آفاق.`,
+          bodyEn: `Presentation submitted for review.`,
+          route: { tab: "account", subTab: "admin", adminTab: "courses" }
+        });
+        showToast("تم رفع البريزنتيشن لإدارة آفاق للمراجعة بنجاح ✓");
+        await openTrainerAttendanceDashboard(liveCourse, ctx);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    // اعتماد البريزنتيشن من الإدارة
+    document.getElementById("btnAdminApproveDeck")?.addEventListener("click", async () => {
+      try {
+        await updateDoc(doc(db, "home_posts", liveCourse.id), {
+          presentationApproved: true,
+          presentationApprovedAtMs: Date.now()
+        });
+        if (liveCourse.trainerId) {
+          sendNotification({
+            userId: liveCourse.trainerId,
+            type: "trainer_course_approved",
+            titleAr: `✓ تم اعتماد بريزنتيشن كورس (${titleAr})`,
+            titleEn: `Presentation Approved: ${titleEn}`,
+            bodyAr: "تمت مراجعة البريزنتيشن واعتماده من إدارة منصة آفاق — يمكنك الآن بدء الكورس في موعده.",
+            bodyEn: "Your course presentation has been approved by Afaq Management."
+          });
+        }
+        showToast("تم اعتماد البريزنتيشن بنجاح ✓");
+        await openTrainerAttendanceDashboard(liveCourse, ctx);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    // معاينة الشهادة الصادرة
+    body.querySelectorAll(".btn-preview-issued-cert").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const snapCert = await getDoc(doc(db, "certificates", btn.dataset.code));
+        if (snapCert.exists()) {
+          openCertificateA4Modal(snapCert.data(), ctx);
+        } else {
+          showToast("تعذّر تحميل بيانات الشهادة.");
+        }
+      });
+    });
+
     // فتح الجروب الجماعي للكورس
     document.getElementById("btnOpenCrsGroupFromDash")?.addEventListener("click", async () => {
-      const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, state.userData?.name || "المدرب", true);
+      const chatId = await ensureCourseGroupAndJoin(liveCourse, state.user.uid, state.userData?.name || "المدرب", true);
       if (chatId) {
         document.getElementById("attendanceModal").classList.add("hidden");
         openChatThread(chatId, `🎓 جروب: ${titleAr}`);
@@ -465,15 +777,14 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       }
     });
 
-    // طلب تأجيل أو إلغاء الكورس (يرسل للإدارة للموافقة)
     document.getElementById("btnReqPostponeCrs")?.addEventListener("click", () => {
-      openCourseChangeRequestModal(course, "postpone", ctx);
+      openCourseChangeRequestModal(liveCourse, "postpone", ctx);
     });
     document.getElementById("btnReqCancelCrs")?.addEventListener("click", () => {
-      openCourseChangeRequestModal(course, "cancel", ctx);
+      openCourseChangeRequestModal(liveCourse, "cancel", ctx);
     });
 
-    // تأكيد الحضور وإصدار الشهادة الإنجليزية أوتوماتيك
+    // تأكيد الحضور وإصدار الشهادة الإنجليزية (الأكاديمية/المركز بالشراكة فقط — بدون اسم مدرب فردي)
     body.querySelectorAll(".btn-mark-attend").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const b = bookings.find((x) => x.id === btn.dataset.bid);
@@ -482,11 +793,10 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         try {
           const code = `AFAQ-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
           const issueDate = new Date().toISOString().slice(0, 10);
-          const providerEn = course.providerType === "center"
-            ? `In collaboration with ${course.providerName || "Partner Center"}`
-            : course.providerType === "trainer"
-              ? `Instructed by ${course.providerName || "Verified Trainer"}`
-              : "Afaq Training Platform";
+
+          const isPartnerCenter = liveCourse.providerType === "center" || liveCourse.providerType === "academy";
+          const partnerName = isPartnerCenter ? (liveCourse.providerName || "") : "";
+          const providerEn = partnerName ? `In Partnership with ${partnerName}` : "";
 
           const certObj = {
             code,
@@ -494,15 +804,18 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
             studentEmail: (b.userEmail || "").toLowerCase(),
             studentNameAr: b.studentNameAr || b.userName || "",
             studentNameEn: b.studentNameEn || b.studentNameAr || b.userName || "",
-            courseId: course.id,
+            courseId: liveCourse.id,
             courseTitleAr: titleAr,
             courseTitleEn: titleEn,
-            providerName: course.providerName || "Afaq Training",
+            providerName: liveCourse.providerName || "Afaq Training",
+            partnerName,
             providerLineEn: providerEn,
-            trainerId: course.trainerId || "",
-            providerType: course.providerType || "afaq",
-            duration: getLocalizedText(course.duration, "en") || getLocalizedText(course.duration) || "",
-            deliveryMode: course.deliveryMode || "online",
+            trainerId: liveCourse.trainerId || "",
+            providerType: liveCourse.providerType || "afaq",
+            duration: getLocalizedText(liveCourse.duration, "en") || getLocalizedText(liveCourse.duration) || "",
+            deliveryMode: liveCourse.deliveryMode || "online",
+            location: liveCourse.city || "Egypt",
+            isPrintedPaper: false,
             issueDate,
             issuedByUid: state.user.uid,
             createdAt: serverTimestamp(),
@@ -516,11 +829,11 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
             certificateIssuedAtMs: Date.now()
           });
 
-          const rateRoute = course.trainerId
+          const rateRoute = liveCourse.trainerId
             ? {
                 tab: "agencies",
-                officeType: course.providerType === "center" ? "center" : "trainer",
-                officeId: course.trainerId
+                officeType: isPartnerCenter ? "center" : "trainer",
+                officeId: liveCourse.trainerId
               }
             : { tab: "account", subTab: "portfolio" };
 
@@ -529,12 +842,12 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
             type: "cert_issued",
             titleAr: "مبروك! تم تأكيد حضورك وصدرت شهادتك من آفاق 🏅",
             titleEn: "Attendance Confirmed — Certificate Issued 🏅",
-            bodyAr: `تمت إضافة شهادة (${titleAr}) بكود (${code}) في حسابك وبورتفوليوك. يمكنك طباعتها A4 أو طلبها ورقياً، كما يمكنك الآن تقييم المدرب/المركز.`,
+            bodyAr: `تمت إضافة شهادة (${titleAr}) بكود (${code}) في حسابك وبورتفوليوك. يمكنك طباعتها A4 أو طلبها ورقياً مختومة، كما يمكنك الآن تقييم المدرب/المركز.`,
             bodyEn: `Your certificate (${code}) for ${titleEn} is ready in your account.`,
             route: { tab: "account", subTab: "portfolio" }
           });
 
-          if (course.trainerId) {
+          if (liveCourse.trainerId) {
             sendNotification({
               userId: b.userId,
               type: "new_review",
@@ -548,7 +861,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
 
           showToast(`تم تأكيد الحضور وإصدار الشهادة (${code}) بنجاح 🏅`);
           await loadAllData();
-          await openTrainerAttendanceDashboard(course, ctx);
+          await openTrainerAttendanceDashboard(liveCourse, ctx);
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
@@ -556,7 +869,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       });
     });
 
-    // تسجيل غياب
     body.querySelectorAll(".btn-mark-absent").forEach((btn) => {
       btn.addEventListener("click", async () => {
         btn.disabled = true;
@@ -565,7 +877,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
             attendanceStatus: "absent"
           });
           showToast("تم تسجيل الغياب.");
-          await openTrainerAttendanceDashboard(course, ctx);
+          await openTrainerAttendanceDashboard(liveCourse, ctx);
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
@@ -595,7 +907,7 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
     ${!isPostpone ? `
       <div class="expiry-banner danger" style="margin-bottom:10px">
         ⚠️ <b>تنبيه هام:</b> لن يتم الإلغاء إلا بعد موافقة إدارة آفاق.<br/>
-        • عند إلغاء الكورس من طرف المدرب أو المركز، <b>لا يُرد مبلغ الجدية (100 ج.م)</b>، ويتم رد مبالغ المتدربين بالكامل لمحافظهم.
+        • عند إلغاء الكورس من طرف المدرب أو المركز، <b>لا يُرد مبلغ الجدية (100 ج.م)</b>، ويتم رد مبالغ المتدربين بالكامل (100%) لمحافظهم.
       </div>
     ` : `
       <div class="company-info-banner">
@@ -663,19 +975,17 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
   });
 }
 
-// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس (من المدرب/المركز) أو تأجيله =====
+// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس أو تأجيله =====
 export async function handleAdminApproveCourseCancel(req, ctx) {
   const { core, loadAllData } = ctx;
   const { showToast, sendNotification } = core();
   try {
-    // 1. تعليم الكورس كملغي من طرف المدرب/المركز (بدون رد جدية الـ 100 ج.م)
     await updateDoc(doc(db, "home_posts", req.courseId), {
       cancelled: true,
       cancelledByHost: true,
       cancelReason: req.reason || ""
     });
 
-    // 2. رد المبلغ 100% لمحفظة كل متدرب داخل التطبيق + إرسال إشعار للتواصل مع الإدارة لاسترداد الكاش
     const snap = await getDocs(
       query(collection(db, "wallet_requests"), where("courseId", "==", req.courseId))
     );
@@ -700,8 +1010,8 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
           type: "course_cancelled_admin",
           titleAr: `⛔ إلغاء كورس (${req.courseTitle}) — تم رد المبلغ لمحفظتك`,
           titleEn: `Course Cancelled — Refund Added to Wallet`,
-          bodyAr: `تم إلغاء كورس (${req.courseTitle}) ونزل المبلغ كاملاً (${amt} ج.م) في محفظتك بالتطبيق فوراً. إذا رغبت في استرداد المبلغ نقداً تواصل مع الإدارة أو قدّم طلب سحب لتحويله بالطريقة المتفق عليها.`,
-          bodyEn: `Course (${req.courseTitle}) was cancelled. ${amt} EGP returned to your wallet. Contact admin to withdraw externally.`,
+          bodyAr: `تم إلغاء كورس (${req.courseTitle}) ونزل المبلغ كاملاً (${amt} ج.م) في محفظتك بالتطبيق فوراً.`,
+          bodyEn: `Course (${req.courseTitle}) was cancelled. ${amt} EGP returned to your wallet.`,
           route: { tab: "account", subTab: "wallet" }
         });
       } else {
@@ -718,7 +1028,6 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
       }
     }
 
-    // 3. تحديث حالة الطلب وإبلاغ المدرب/المركز
     await updateDoc(doc(db, "agency_requests", req.id), { status: "approved" });
     sendNotification({
       userId: req.userId,
@@ -742,7 +1051,6 @@ export async function handleAdminApproveCoursePostpone(req, ctx) {
   try {
     const newDate = req.newStartDate || req.oldStartDate;
 
-    // 1. تحديث تاريخ الكورس وتاريخ الشات الجماعي
     await updateDoc(doc(db, "home_posts", req.courseId), {
       startDate: newDate,
       postponedFrom: req.oldStartDate || "",
@@ -756,7 +1064,6 @@ export async function handleAdminApproveCoursePostpone(req, ctx) {
       });
     } catch (_) {}
 
-    // 2. تحديث الحجوزات وإرسال إشعار فوري لجميع المسجلين بالموعد الجديد
     const snap = await getDocs(
       query(collection(db, "wallet_requests"), where("courseId", "==", req.courseId))
     );
@@ -792,39 +1099,39 @@ export async function handleAdminApproveCoursePostpone(req, ctx) {
   }
 }
 
-// ===== 7. الشهادة الاحترافية A4 الإنجليزية + طلب النسخة الورقية (300 ج.م) =====
-export function buildProfessionalCertA4Html(cert, escapeHtml) {
+// ===== 7. الشهادة الاحترافية A4 باللوجو الرسمي والختم الحبر الأزرق والتوقيع الحقيقي =====
+export function buildProfessionalCertA4Html(cert, escapeHtml, paperPrintMode = false) {
   const code = escapeHtml(cert.code || "AFAQ-2026-0000");
   const studentEn = escapeHtml(cert.studentNameEn || cert.studentName || "TRAINEE NAME");
   const courseEn = escapeHtml(cert.courseTitleEn || cert.courseTitle || "Professional Training Program");
-  const providerEn = escapeHtml(cert.providerLineEn || "Afaq Training Platform");
   const issueDate = escapeHtml(cert.issueDate || new Date().toISOString().slice(0, 10));
   const duration = escapeHtml(cert.duration || "");
-  const verifyUrl = `https://adelnabilabdullah-boop.github.io/afaq/?cert=${encodeURIComponent(cert.code || "")}`;
+  const modeLabel = cert.deliveryMode === "offline"
+    ? `Offline — ${escapeHtml(cert.location || "Egypt")}`
+    : "Online Live Training";
+
+  // قاعدة الشراكة: يظهر اسم الأكاديمية/المركز فقط — ولا يظهر اسم المدرب الفردي نهائياً
+  const isPartnerCenter = cert.providerType === "center" || cert.providerType === "academy";
+  const partnerName = isPartnerCenter ? escapeHtml(cert.partnerName || cert.providerName || "") : "";
+  const partnerBadgeHtml = partnerName
+    ? `<div class="cert-partner-pill">In Partnership with ${partnerName}</div>`
+    : "";
+
+  const verifyUrl = `${window.location.origin}${window.location.pathname}?cert=${encodeURIComponent(cert.code || "")}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(verifyUrl)}`;
 
   return `
-    <div class="cert-a4-sheet">
+    <div class="cert-a4-sheet ${paperPrintMode ? "paper-print-mode" : ""}">
       <div class="cert-watermark">
-        <div class="cert-watermark-text">AFAQ • آفاق • VERIFIED</div>
+        <div class="cert-watermark-text">AFAQ • VERIFIED</div>
       </div>
       <div class="cert-inner-frame">
         <div class="cert-top-header">
           <div class="cert-brand-block">
-            <svg class="cert-logo-svg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="afaqGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#FDE68A" />
-                  <stop offset="50%" stop-color="#D4AF37" />
-                  <stop offset="100%" stop-color="#9A7209" />
-                </linearGradient>
-              </defs>
-              <rect x="2" y="2" width="60" height="60" rx="14" fill="#0B1F3A" stroke="url(#afaqGoldGrad)" stroke-width="3" />
-              <path d="M32 14 L48 48 L41 48 L37.5 40 L26.5 40 L23 48 L16 48 Z M32 24.5 L28.8 34 L35.2 34 Z" fill="url(#afaqGoldGrad)" />
-            </svg>
+            <img src="${AFAQ_CERT_ASSETS.logo}" alt="Afaq Logo" class="cert-logo-real" />
             <div>
               <div class="cert-brand-title">AFAQ TRAINING</div>
-              <div class="cert-brand-sub">Verified Career & Training Platform</div>
+              <div class="cert-brand-sub">Verified Career &amp; Training Platform</div>
             </div>
           </div>
           <div class="cert-serial-box">
@@ -834,30 +1141,32 @@ export function buildProfessionalCertA4Html(cert, escapeHtml) {
           </div>
         </div>
 
-        <div class="cert-kicker">Official Accredited Credential</div>
-        <div class="cert-main-title">CERTIFICATE OF COMPLETION</div>
-        <div class="cert-presented-to">This is proudly presented to</div>
-        <div class="cert-student-name">${studentEn}</div>
+        <div class="cert-center-body">
+          <div class="cert-kicker">OFFICIAL ACCREDITED CREDENTIAL</div>
+          <div class="cert-main-title">CERTIFICATE OF COMPLETION</div>
+          <div class="cert-presented-to">This is proudly presented to</div>
+          <div class="cert-student-name">${studentEn}</div>
 
-        <div class="cert-body-text">
-          for successfully attending and completing all training requirements of the professional program:
-        </div>
-        <div class="cert-course-name">${courseEn}</div>
-        <div class="cert-provider-line">
-          Trained by Afaq Training Platform — ${providerEn}${duration ? ` • Duration: ${duration}` : ""}
+          <div class="cert-body-text">
+            for successfully attending and completing all training requirements of the professional program:
+          </div>
+          <div class="cert-course-name">${courseEn}</div>
+          ${partnerBadgeHtml}
+          <div class="cert-provider-line">
+            Trained by Afaq Training Platform &bull; ${modeLabel}${duration ? ` &bull; Duration: ${duration}` : ""}
+          </div>
         </div>
 
         <div class="cert-footer-grid">
           <div class="cert-sig-col">
-            <div class="cert-sig-script">Afaq Management</div>
+            <img src="${AFAQ_CERT_ASSETS.signature}" alt="Adel Nabil Signature" class="cert-sig-real" />
             <div class="cert-sig-line"></div>
-            <div class="cert-sig-label">Platform Director</div>
+            <div class="cert-sig-name">Adel Nabil</div>
+            <div class="cert-sig-label">Founder &amp; CEO — Afaq</div>
           </div>
 
-          <div class="cert-official-seal">
-            <div class="cert-seal-top">★ OFFICIAL ★</div>
-            <div class="cert-seal-mid">AFAQ</div>
-            <div class="cert-seal-bot">VERIFIED SEAL</div>
+          <div class="cert-stamp-col">
+            <img src="${AFAQ_CERT_ASSETS.stamp}" alt="Afaq Official Stamp" class="cert-stamp-real" />
           </div>
 
           <div class="cert-qr-col">
@@ -871,26 +1180,57 @@ export function buildProfessionalCertA4Html(cert, escapeHtml) {
 }
 
 export function openCertificateA4Modal(cert, ctx) {
-  const { core } = ctx;
-  const { escapeHtml } = core();
-  const certHtml = buildProfessionalCertA4Html(cert, escapeHtml);
+  injectCourseModals();
+  const { core, isSuperAdmin } = ctx;
+  const { escapeHtml, showToast } = core();
+  const adminFlag = Boolean(isSuperAdmin && isSuperAdmin());
+  const certHtml = buildProfessionalCertA4Html(cert, escapeHtml, false);
   const price = getHardcopyPrice(ctx);
 
   document.getElementById("certA4ModalBody").innerHTML = `
-    <div class="cert-preview-scroll">${certHtml}</div>
-    <div class="actions-row" style="margin-top:14px">
-      <button id="btnPrintCertA4Now" class="btn-primary full-width">🖨️ طباعة / حفظ الشهادة PDF (A4)</button>
-      <button id="btnRequestHardcopyCert" class="btn-gold full-width">📦 طلب الشهادة ورقياً بالعلامة المائية والختم (${price} ج.م)</button>
+    <div class="cert-preview-scroll" id="certA4PreviewBox">${certHtml}</div>
+    <div class="actions-row" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button id="btnPrintCertA4Now" class="btn-primary full-width">🖨️ طباعة / حفظ الشهادة PDF (نسخة إلكترونية بالختم)</button>
+      ${adminFlag ? `
+        <button id="btnPrintPaperNoStamp" class="btn-gold full-width">🖨️ طباعة النسخة الورقية (بالإمضاء بدون ختم — للختم اليدوي)</button>
+        <button id="btnToggleCertPaperFlag" class="btn-outline full-width">
+          ${cert.isPrintedPaper ? "✅ مسجّلة في QR كـ (رقمية + ورقية مختومة) — اضغط للتبديل" : "📄 مسجّلة في QR كـ (رقمية فقط) — اعتمادها كورقية مختومة"}
+        </button>
+      ` : `
+        <button id="btnRequestHardcopyCert" class="btn-gold full-width">📦 طلب الشهادة ورقياً بالختم الحقيقي والعلامة المائية (${price} ج.م)</button>
+      `}
     </div>
   `;
   document.getElementById("certA4Modal").classList.remove("hidden");
 
   document.getElementById("btnPrintCertA4Now").addEventListener("click", () => {
-    document.getElementById("printContainer").innerHTML = certHtml;
-    window.print();
+    const pc = ensurePrintContainer();
+    pc.innerHTML = buildProfessionalCertA4Html(cert, escapeHtml, false);
+    setTimeout(() => window.print(), 200);
   });
 
-  document.getElementById("btnRequestHardcopyCert").addEventListener("click", () => {
+  document.getElementById("btnPrintPaperNoStamp")?.addEventListener("click", () => {
+    const pc = ensurePrintContainer();
+    pc.innerHTML = buildProfessionalCertA4Html(cert, escapeHtml, true);
+    setTimeout(() => window.print(), 200);
+  });
+
+  document.getElementById("btnToggleCertPaperFlag")?.addEventListener("click", async () => {
+    try {
+      const nextVal = !cert.isPrintedPaper;
+      await updateDoc(doc(db, "certificates", cert.code), {
+        isPrintedPaper: nextVal,
+        paperStatusUpdatedAtMs: Date.now()
+      });
+      cert.isPrintedPaper = nextVal;
+      showToast(nextVal ? "تم تحديث حالة الشهادة في QR إلى (رقمية + ورقية مختومة) ✓" : "تم تحديث الحالة إلى (رقمية فقط)");
+      openCertificateA4Modal(cert, ctx);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("btnRequestHardcopyCert")?.addEventListener("click", () => {
     openHardcopyCertModal(cert, ctx);
   });
 }
@@ -905,7 +1245,7 @@ export function openHardcopyCertModal(cert, ctx) {
   document.getElementById("hardcopyCertModalBody").innerHTML = `
     <div class="note-box" style="margin-top:0;margin-bottom:10px">
       <strong>🏅 الشهادة:</strong> ${escapeHtml(cert.courseTitleEn || cert.courseTitle)} (${escapeHtml(cert.code)})<br/>
-      <strong>💰 التكلفة (شاملة الطباعة الفاخرة والعلامة المائية والختم والشحن):</strong> ${price} ${t("egp")}<br/>
+      <strong>💰 التكلفة (شاملة الطباعة الفاخرة والختم الحقيقي والشحن):</strong> ${price} ${t("egp")}<br/>
       <strong>💳 رصيد محفظتك الحالي:</strong> <b style="color:${hasBalance ? "#15803D" : "#DC2626"}">${bal} ${t("egp")}</b>
     </div>
 
@@ -967,6 +1307,12 @@ export function openHardcopyCertModal(cert, ctx) {
         createdAtMs: Date.now()
       });
 
+      if (hasBalance && cert.code) {
+        try {
+          await updateDoc(doc(db, "certificates", cert.code), { isPrintedPaper: true });
+        } catch (_) {}
+      }
+
       sendNotification({
         userId: "ADMIN",
         type: "wallet_topup",
@@ -1023,6 +1369,12 @@ export async function payPendingHardcopyRequest(req, ctx) {
       status: "approved",
       paidAtMs: Date.now()
     });
+
+    if (req.certCode) {
+      try {
+        await updateDoc(doc(db, "certificates", req.certCode), { isPrintedPaper: true });
+      } catch (_) {}
+    }
 
     sendNotification({
       userId: "ADMIN",
