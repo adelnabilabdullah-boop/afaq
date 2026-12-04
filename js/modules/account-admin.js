@@ -1,4 +1,4 @@
-// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، الشهادات A4، ولوحة الإدارة الشاملة =====
+// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، المحفظة والرصيد المعلّق، الشهادات A4، ولوحة الإدارة الشاملة =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -17,8 +17,10 @@ import { SPECIALTY_KEYS } from "../data/catalog.js?v=15";
 import {
   openAdminBrandAssetsUploadModal,
   openBrandAssetsDownloadModal,
-  openCertificateA4Modal as openCertA4Direct
-} from "./courses-system.js?v=18";
+  openCertificateA4Modal as openCertA4Direct,
+  releaseCoursePendingFunds,
+  toggleCourseFundsFreeze
+} from "./courses-system.js?v=20";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -285,21 +287,44 @@ function renderPortfolioSection(body, ctx) {
   });
 
   document.getElementById("btnPreviewMyCV")?.addEventListener("click", () =>
-    openSingleCVPreview(state.userData.portfolio, state.user.email, afaqCerts)
+    openSingleCVPreview(state.userData.portfolio, state.user.email, afaqCerts, state.user.uid)
   );
 }
 
-// ===== 2. المحفظة (شحن + سحب مع شرط تطابق الاسم) =====
+// ===== 2. المحفظة (الرصيد القابل للسحب + الرصيد المعلّق + شحن + سحب) =====
 function renderWalletSection(body, ctx) {
-  const { core, s, compressImageFile, loadAllData } = ctx;
+  const { core, s, compressImageFile, loadAllData, getCourseCommissionPct } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
+  const isAr = state.lang === "ar";
   const role = state.userData?.role || "seeker";
-  const canWithdraw = ["trainer", "center"].includes(role) || ctx.isSuperAdmin?.();
+  const isTrainingProvider = ["trainer", "center"].includes(role);
+  const canWithdraw = isTrainingProvider || ctx.isSuperAdmin?.();
+  const availableBal = Number(state.userData?.balanceEGP || 0);
+  const pendingBal = Number(state.userData?.pendingBalanceEGP || 0);
+  const commPct = getCourseCommissionPct ? getCourseCommissionPct() : 15;
   s.tempWalletProofBase64 = "";
 
   body.innerHTML = `
     <div class="section-card" style="margin-top:0">
-      <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData?.balanceEGP || 0} ${t("egp")}</span></div>
+      <div class="wallet-box" style="margin-bottom:8px">
+        <span>${isAr ? "💳 الرصيد المتاح / القابل للسحب" : "💳 Available / Withdrawable Balance"}</span>
+        <span class="wallet-amount">${availableBal} ${t("egp")}</span>
+      </div>
+
+      ${(isTrainingProvider || pendingBal > 0 || ctx.isSuperAdmin?.()) ? `
+        <div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-bottom:10px">
+          <div>
+            <div style="font-weight:800;color:#92400E">⏳ ${isAr ? "الرصيد المعلّق (مستحقات الكورسات الجارية)" : "Pending Balance (Active Courses)"}</div>
+            <div class="muted-xs" style="color:#78350F">
+              ${isAr
+                ? `صافي مستحقاتك بعد عمولة آفاق (${commPct}%) — ينتقل للرصيد القابل للسحب بعد انتهاء الكورس بالكامل.`
+                : `Net earnings after ${commPct}% Afaq fee — unlocks after course completion.`}
+            </div>
+          </div>
+          <span class="wallet-amount" style="color:#B45309">${pendingBal} ${t("egp")}</span>
+        </div>
+      ` : ""}
+
       <div class="section-title">${t("topUpTitle")}</div>
       <div class="note-box" style="margin-bottom:12px">
         <strong>${t("transferInfoHeading")}</strong><br/>
@@ -326,10 +351,10 @@ function renderWalletSection(body, ctx) {
     <div class="section-card">
       <div class="section-title">⬇️ ${t("withdrawTitle")}</div>
       <div class="note-box" style="margin-top:8px;margin-bottom:10px">
-        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> (أو استرداد الرصيد في حالة إلغاء كورس).<br/>
+        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> من الرصيد القابل للسحب (أو استرداد الرصيد في حالة إلغاء كورس).<br/>
         • يُشترط <b>تطابق اسم صاحب الحساب البنكي أو المحفظة</b> مع الاسم المسجّل على آفاق (<b>${escapeHtml(state.userData?.name || "")}</b>)، ويتم التحويل خلال <b>يوم عمل واحد</b>.
       </div>
-      ${canWithdraw || Number(state.userData?.balanceEGP || 0) > 0 ? `
+      ${canWithdraw || availableBal > 0 ? `
         <form id="withdrawForm" style="margin-top:8px">
           <div class="form-row">
             <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")}</label><input type="number" id="inpWithdrawAmount" class="input" min="50" required placeholder="200" /></div>
@@ -1245,39 +1270,57 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 2. تبويب البلاغات (🚩 Reports + نظام الإنذارات 1 - 2 - 3)
+  // 2. تبويب البلاغات (🚩 Reports + تجميد رصيد الكورس + نظام الإنذارات 1 - 2 - 3)
   if (s.adminSubTab === "reports") {
     const reps = s.adminReports || [];
     if (!reps.length) { sub.innerHTML = `<div class="card empty-state"><p>لا توجد بلاغات واردة حالياً.</p></div>`; return; }
-    sub.innerHTML = reps.map((r) => `
-      <div class="admin-audit-card">
-        <div class="applicant-head">
-          <div>
-            <span class="report-reason-badge">🚩 ${escapeHtml(r.reason || "بلاغ مخالفة")}</span>
-            <div style="font-weight:800;color:var(--navy)">${escapeHtml(r.targetTitle || "-")}</div>
-            <div class="muted-xs">
-              الفئة: <b>${escapeHtml(r.targetType || "")}</b> • المُبلّغ: ${escapeHtml(r.reporterName || r.reporterEmail || "")}
+    sub.innerHTML = reps.map((r) => {
+      const isCourseRep = Boolean(r.autoFreezePendingCourseFunds || r.targetCollection === "home_posts");
+      const linkedCourse = isCourseRep ? (s.homePosts || []).find((c) => c.id === r.targetId) : null;
+      const isFrozen = Boolean(linkedCourse?.fundsFrozen);
+      return `
+        <div class="admin-audit-card">
+          <div class="applicant-head">
+            <div>
+              <span class="report-reason-badge">🚩 ${escapeHtml(r.reason || "بلاغ مخالفة")}</span>
+              <div style="font-weight:800;color:var(--navy)">${escapeHtml(r.targetTitle || "-")}</div>
+              <div class="muted-xs">
+                الفئة: <b>${escapeHtml(r.targetType || "")}</b> • المُبلّغ: ${escapeHtml(r.reporterName || r.reporterEmail || "")}
+              </div>
+              ${isCourseRep ? `
+                <div class="deck-status-pill ${isFrozen ? "danger" : "warn"}" style="margin-top:5px">
+                  ${isFrozen ? "🔒 الرصيد المعلّق للكورس مجمّد حالياً لحين الفصل" : "⏳ بلاغ كورس — يمكنك تجميد الرصيد المعلّق للكورس لحين المراجعة"}
+                </div>
+              ` : ""}
             </div>
-            ${r.autoFreezePendingCourseFunds ? `<div class="deck-status-pill warn" style="margin-top:5px">🔒 بلاغ كورس — يُنصح بتجميد الرصيد المعلّق لحين الفصل</div>` : ""}
+            ${getReqStatusBadge(r.status === "resolved" ? "approved" : "pending")}
           </div>
-          ${getReqStatusBadge(r.status === "resolved" ? "approved" : "pending")}
+          <div class="note-box">${escapeHtml(r.details || "-")}</div>
+          ${r.status === "pending" ? `
+            <div class="actions-row" style="flex-wrap:wrap">
+              ${isCourseRep && r.targetId
+                ? `<button class="${isFrozen ? "btn-gold" : "btn-danger-outline"} btn-sm btn-rep-toggle-freeze" data-cid="${r.targetId}" data-frozen="${isFrozen ? "1" : "0"}">${isFrozen ? "🔓 فك تجميد الرصيد" : "🔒 تجميد رصيد الكورس"}</button>` : ""}
+              ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
+                ? `<button class="btn-gold btn-sm btn-rep-strike" data-rid="${r.id}">⚠️ توجيه إنذار رسمي (1–2–3)</button>` : ""}
+              ${["jobs", "agency_posts", "home_posts"].includes(r.targetCollection)
+                ? `<button class="btn-danger-outline btn-sm btn-rep-del-post" data-rid="${r.id}">🗑️ حذف المنشور المخالف</button>` : ""}
+              ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
+                ? `<button class="btn-danger-outline btn-sm btn-rep-suspend" data-rid="${r.id}">⛔ حظر/تجميد فوري</button>` : ""}
+              <button class="btn-success btn-sm btn-rep-resolve" data-rid="${r.id}">✓ تمت المراجعة</button>
+            </div>
+          ` : ""}
         </div>
-        <div class="note-box">${escapeHtml(r.details || "-")}</div>
-        ${r.status === "pending" ? `
-          <div class="actions-row" style="flex-wrap:wrap">
-            ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
-              ? `<button class="btn-gold btn-sm btn-rep-strike" data-rid="${r.id}">⚠️ توجيه إنذار رسمي (1–2–3)</button>` : ""}
-            ${["jobs", "agency_posts", "home_posts"].includes(r.targetCollection)
-              ? `<button class="btn-danger-outline btn-sm btn-rep-del-post" data-rid="${r.id}">🗑️ حذف المنشور المخالف</button>` : ""}
-            ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
-              ? `<button class="btn-danger-outline btn-sm btn-rep-suspend" data-rid="${r.id}">⛔ حظر/تجميد فوري</button>` : ""}
-            <button class="btn-success btn-sm btn-rep-resolve" data-rid="${r.id}">✓ تمت المراجعة</button>
-          </div>
-        ` : ""}
-      </div>
-    `).join("");
+      `;
+    }).join("");
 
-    // توجيه إنذار رسمي متدرج (1 -> 2 -> 3 = حظر تلقائي)
+    sub.querySelectorAll(".btn-rep-toggle-freeze").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const nextFreeze = btn.dataset.frozen !== "1";
+        await toggleCourseFundsFreeze(btn.dataset.cid, nextFreeze, "تجميد بسبب بلاغ مفتوح", getCoursesCtx());
+        await loadAllData();
+      })
+    );
+
     sub.querySelectorAll(".btn-rep-strike").forEach((btn) =>
       btn.addEventListener("click", async () => {
         const r = reps.find((x) => x.id === btn.dataset.rid);
@@ -1520,7 +1563,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 4. مراجعة الكورسات + طلبات التأجيل والإلغاء + زر رفع لوجو وبنر المدربين
+  // 4. مراجعة الكورسات + تسوية الرصيد المعلّق + تجميده + زر رفع اللوجو والبنر
   if (s.adminSubTab === "courses") {
     const commPct = getCourseCommissionPct();
     const changeReqs = s.adminCourseChangeReqs || [];
@@ -1602,18 +1645,30 @@ function renderAdminPanelSection(body, ctx) {
           }).join("")}
 
       ${activeCourses.length ? `
-        <div class="section-title" style="margin:14px 0 8px">📋 الكورسات المنشورة الحالية (البريزنتيشن 48 ساعة + الحضور والشهادات)</div>
-        ${activeCourses.map((c) => `
-          <div class="admin-audit-card">
-            <div class="applicant-head">
-              <div>
-                <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
-                <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")}</div>
+        <div class="section-title" style="margin:14px 0 8px">📋 الكورسات المنشورة (البريزنتيشن 48 ساعة + الحضور + فك الرصيد المعلّق)</div>
+        ${activeCourses.map((c) => {
+          const isFrozen = Boolean(c.fundsFrozen);
+          const isPaidOut = Boolean(c.payoutCompleted);
+          return `
+            <div class="admin-audit-card" style="${isFrozen ? "border-color:#dc2626;background:#fff8f8" : ""}">
+              <div class="applicant-head">
+                <div>
+                  <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
+                  <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")}</div>
+                  <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
+                    ${isFrozen ? `<span class="status-badge status-rejected">🔒 الرصيد مجمّد لبلاغ</span>` : ""}
+                    ${isPaidOut ? `<span class="status-badge status-approved">✓ تم تحويل المعلّق (${c.payoutReleasedTotalEGP || 0} ج.م)</span>` : ""}
+                  </div>
+                </div>
               </div>
-              <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 البريزنتيشن والحضور</button>
+              <div class="actions-row" style="margin-top:8px;flex-wrap:wrap">
+                <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 البريزنتيشن والحضور</button>
+                ${c.trainerId && !isFrozen && !isPaidOut ? `<button class="btn-success btn-sm btn-adm-release-crs" data-cid="${c.id}">💸 فك وتحويل المعلّق</button>` : ""}
+                ${c.trainerId && !isPaidOut ? `<button class="${isFrozen ? "btn-gold" : "btn-danger-outline"} btn-sm btn-adm-freeze-crs" data-cid="${c.id}" data-frozen="${isFrozen ? "1" : "0"}">${isFrozen ? "🔓 فك التجميد" : "🔒 تجميد الرصيد"}</button>` : ""}
+              </div>
             </div>
-          </div>
-        `).join("")}
+          `;
+        }).join("")}
       ` : ""}
     `;
 
@@ -1680,6 +1735,19 @@ function renderAdminPanelSection(body, ctx) {
       btn.addEventListener("click", () => {
         const c = activeCourses.find((x) => x.id === btn.dataset.cid);
         if (c && openTrainerAttendanceDashboard) openTrainerAttendanceDashboard(c, getCoursesCtx());
+      })
+    );
+    sub.querySelectorAll(".btn-adm-release-crs").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const c = activeCourses.find((x) => x.id === btn.dataset.cid);
+        if (c) await releaseCoursePendingFunds(c, getCoursesCtx());
+      })
+    );
+    sub.querySelectorAll(".btn-adm-freeze-crs").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const nextFreeze = btn.dataset.frozen !== "1";
+        await toggleCourseFundsFreeze(btn.dataset.cid, nextFreeze, "تجميد إداري للمراجعة", getCoursesCtx());
+        await loadAllData();
       })
     );
     return;
