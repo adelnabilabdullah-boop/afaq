@@ -1,6 +1,18 @@
-// ===== وحدة الرئيسية، أيقونة تقييم المدربين، البورتفوليو الاحترافي، ونظام الكورسات أوفلاين/أونلاين (v14) =====
+// ===== وحدة الرئيسية، أيقونة تقييم المدربين، البورتفوليو الملون بـ QR وShare، ونظام الكورسات أوفلاين/أونلاين =====
 
 const ADVICE_COLORS = ["adv-c0", "adv-c1", "adv-c2", "adv-c3", "adv-c4", "adv-c5"];
+
+// ألوان وهوية بصرية مستقلة لكل فئة بورتفوليو
+const ENTITY_HERO_GRADIENTS = {
+  company: "linear-gradient(135deg, #1e293b 0%, #3b5998 100%)",
+  agency: "linear-gradient(135deg, #0B1F3A 0%, #b88625 100%)",
+  tourism: "linear-gradient(135deg, #0b6e75 0%, #d97706 100%)",
+  service: "linear-gradient(135deg, #312e81 0%, #6366f1 100%)",
+  trainer: "linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)",
+  center: "linear-gradient(135deg, #065f46 0%, #b88625 100%)"
+};
+
+let handledEntityDeepLink = false;
 
 // 12 أيقونة سريعة (3 صفوف × 4 أيقونات متساوية)
 const HOME_TILES = [
@@ -148,8 +160,8 @@ function getCourseProviderLine(c, isAr) {
   if (c.providerDisplay) return c.providerDisplay;
   if (c.providerType === "center" && c.providerName) {
     return isAr
-      ? `آفاق للتدريب بالتعاون مع ${c.providerName}`
-      : `Afaq Training in collaboration with ${c.providerName}`;
+      ? `آفاق للتدريب بالشراكة مع ${c.providerName}`
+      : `Afaq Training in partnership with ${c.providerName}`;
   }
   if (c.providerType === "trainer" && c.providerName) {
     const prefix = c.trainerTitle ? `${c.trainerTitle} ` : "";
@@ -170,6 +182,67 @@ function buildLogoHtml(office, nameStr, cls = "top-rated-logo") {
   }
   const initial = (nameStr || "A").trim().charAt(0).toUpperCase();
   return `<div class="${cls}">${initial}</div>`;
+}
+
+function getEntityShareUrl(oTypeKey, officeId) {
+  return `${window.location.origin}${window.location.pathname}?entity=${encodeURIComponent(`${oTypeKey}:${officeId}`)}`;
+}
+
+async function shareEntityPortfolio(office, oTypeKey, nameStr, ctx) {
+  const isAr = ctx.core().state.lang === "ar";
+  const url = getEntityShareUrl(oTypeKey, office.id);
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `${nameStr} — ${isAr ? "منصة آفاق" : "Afaq Platform"}`,
+        text: isAr ? `تصفح بورتفوليو ${nameStr} الموثّق على منصة آفاق:` : `View ${nameStr}'s verified portfolio on Afaq:`,
+        url
+      });
+      return;
+    } catch (_) {}
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    ctx.core().showToast(isAr ? "تم نسخ رابط البورتفوليو للمشاركة ✓" : "Portfolio link copied ✓");
+  } catch (_) {
+    prompt(isAr ? "انسخ رابط البورتفوليو:" : "Copy portfolio link:", url);
+  }
+}
+
+function findUserApprovedBookingForCourse(courseId, s) {
+  return (s.myWalletRequests || []).find(
+    (w) => w.requestType === "course_booking" && w.courseId === courseId && w.status === "approved"
+  ) || null;
+}
+
+function tryHandleEntityDeepLink(ctx) {
+  if (handledEntityDeepLink) return;
+  const raw = new URLSearchParams(window.location.search).get("entity");
+  if (!raw) return;
+
+  const { core, s, getAllOfficesByType } = ctx;
+  const parts = raw.split(":");
+  const typeParam = parts.length > 1 ? parts[0] : "";
+  const targetId = parts.length > 1 ? parts.slice(1).join(":") : parts[0];
+
+  const allOffices = [
+    ...getAllOfficesByType("agency"),
+    ...getAllOfficesByType("tourism"),
+    ...getAllOfficesByType("service"),
+    ...getAllOfficesByType("company"),
+    ...getAllOfficesByType("center"),
+    ...getAllOfficesByType("trainer")
+  ];
+
+  const found = allOffices.find((o) => o.id === targetId);
+  if (found) {
+    handledEntityDeepLink = true;
+    const oType = found.officeType || typeParam || "agency";
+    s.activeDirectoryType = oType === "center" ? "centers" : oType === "trainer" ? "trainers" : oType;
+    s.selectedOfficeId = found.id;
+    core().openTab("agencies");
+    renderTileDirectoryView(ctx);
+  }
 }
 
 // ===== 1. رسم الصفحة الرئيسية الكاملة =====
@@ -456,9 +529,12 @@ export function renderHomeTilesView(ctx) {
       );
     }
   });
+
+  // فتح بورتفوليو جهة مباشرة إذا جاء المستخدم عبر رابط مشاركة أو كود QR (?entity=...)
+  tryHandleEntityDeepLink(ctx);
 }
 
-// ===== 2. شاشة عرض قسم الأيقونة المختارة + البورتفوليو الاحترافي والتقييمات =====
+// ===== 2. شاشة عرض قسم الأيقونة المختارة + البورتفوليو الملون بـ QR وShare والتقييمات =====
 export function renderTileDirectoryView(ctx) {
   const tab = document.getElementById("tab-agencies");
   if (!tab) return;
@@ -503,16 +579,18 @@ export function renderTileDirectoryView(ctx) {
       return;
     }
 
-    const oTypeKey = office.officeType === "center"
+    const rawOfficeType = office.officeType || "agency";
+    const oTypeKey = rawOfficeType === "center"
       ? "centers"
-      : office.officeType === "trainer"
+      : rawOfficeType === "trainer"
         ? "trainers"
-        : (office.officeType || "agency");
+        : rawOfficeType;
     const officeMeta = DIRECTORY_META[oTypeKey] || meta;
-    const isCenter = office.officeType === "center";
-    const isTrainer = office.officeType === "trainer";
-    const isCompany = office.officeType === "company";
-    const isServiceOffice = office.officeType === "service";
+    const heroGradient = ENTITY_HERO_GRADIENTS[rawOfficeType] || ENTITY_HERO_GRADIENTS.agency;
+    const isCenter = rawOfficeType === "center";
+    const isTrainer = rawOfficeType === "trainer";
+    const isCompany = rawOfficeType === "company";
+    const isServiceOffice = rawOfficeType === "service";
     const isOwner = Boolean(state.user && office.ownerId === state.user.uid);
     const activeSub = isSubscribed(office);
     const showBlueCheck = Boolean(office.verified) && activeSub;
@@ -525,6 +603,9 @@ export function renderTileDirectoryView(ctx) {
     const websiteUrl = (office.website || "").trim();
     const servicesList = Array.isArray(office.services) ? office.services : [];
     const trainerCerts = Array.isArray(office.trainerCerts) ? office.trainerCerts : [];
+
+    const shareUrl = getEntityShareUrl(rawOfficeType, office.id);
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(shareUrl)}`;
 
     const stats = getStats(office.id);
     const reviews = getReviews(office.id);
@@ -542,8 +623,9 @@ export function renderTileDirectoryView(ctx) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
         <button id="btnBackDirList" class="btn-outline btn-sm">${t("backToOffices")}</button>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          ${isOwner ? `<button id="btnEditMyEntityPortfolio" class="btn-gold btn-sm">✏️ ${isAr ? "تعديل البورتفوليو والخدمات" : "Edit Portfolio"}</button>` : ""}
-          ${!isOwner ? `<button id="btnReportEntity" class="btn-report-sm">🚩 ${isAr ? "إبلاغ عن الصفحة" : "Report"}</button>` : ""}
+          <button id="btnShareEntity" class="btn-gold btn-sm">🔗 ${isAr ? "مشاركة (Share)" : "Share"}</button>
+          ${isOwner ? `<button id="btnEditMyEntityPortfolio" class="btn-primary btn-sm">✏️ ${isAr ? "تعديل البورتفوليو" : "Edit Portfolio"}</button>` : ""}
+          ${!isOwner ? `<button id="btnReportEntity" class="btn-report-sm">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
         </div>
       </div>
 
@@ -555,33 +637,43 @@ export function renderTileDirectoryView(ctx) {
         </div>
       ` : ""}
 
-      <div class="entity-portfolio-hero">
-        <span class="entity-partner-badge">
-          ${!activeSub
-            ? (isAr ? "⚠️ غير مسجل من آفاق" : "⚠️ Unregistered on Afaq")
-            : isCenter
-              ? (isAr ? "🤝 شريك تدريب وتأهيل معتمد مع منصة آفاق" : "🤝 Official Afaq Training Partner")
-              : isTrainer
-                ? (isAr ? `👨‍🏫 ${escapeHtml(office.trainerTitle || "مدرب معتمد")} على منصة آفاق` : "👨‍🏫 Verified Trainer on Afaq")
-                : `🏛️ ${escapeHtml(getEntityTypeBadge(office.officeType, isAr))}`}
-        </span>
-        <div class="entity-hero-top">
-          ${buildLogoHtml(office, nameStr, "entity-logo-box")}
+      <div class="entity-portfolio-hero" style="background:${heroGradient}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
           <div style="min-width:0;flex:1">
-            <div class="agency-name-row">
-              <h2 style="font-size:18px;color:#fff;line-height:1.35">${escapeHtml(isTrainer && office.trainerTitle ? `${office.trainerTitle} ${nameStr}` : nameStr)}</h2>
-              ${showBlueCheck ? `<span class="blue-check">✓</span>` : ""}
-            </div>
-            <div class="entity-hero-meta">
-              <span class="rating-pill">★ ${stats.count ? stats.avg.toFixed(1) : "—"} (${stats.count} ${isAr ? "تقييم" : "reviews"})</span>
-              ${cityStr ? `<span class="entity-meta-chip">📍 ${escapeHtml(cityStr)}</span>` : ""}
-              ${office.license ? `<span class="entity-meta-chip">📜 ${t("licenseNo")} ${escapeHtml(office.license)}</span>` : ""}
+            <span class="entity-partner-badge">
               ${!activeSub
-                ? `<span class="badge-unregistered">${isAr ? "غير مسجل من آفاق" : "Unregistered"}</span>`
-                : (!office.verified ? `<span class="status-badge status-pending">${t("notActivatedBadge")}</span>` : "")}
+                ? (isAr ? "⚠️ غير مسجل من آفاق" : "⚠️ Unregistered on Afaq")
+                : isCenter
+                  ? (isAr ? "🤝 شريك تدريب وتأهيل معتمد مع منصة آفاق" : "🤝 Official Afaq Training Partner")
+                  : isTrainer
+                    ? (isAr ? `👨‍🏫 ${escapeHtml(office.trainerTitle || "مدرب معتمد")} على منصة آفاق` : "👨‍🏫 Verified Trainer on Afaq")
+                    : `🏛️ ${escapeHtml(getEntityTypeBadge(rawOfficeType, isAr))}`}
+            </span>
+            <div class="entity-hero-top">
+              ${buildLogoHtml(office, nameStr, "entity-logo-box")}
+              <div style="min-width:0;flex:1">
+                <div class="agency-name-row">
+                  <h2 style="font-size:18px;color:#fff;line-height:1.35">${escapeHtml(isTrainer && office.trainerTitle ? `${office.trainerTitle} ${nameStr}` : nameStr)}</h2>
+                  ${showBlueCheck ? `<span class="blue-check">✓</span>` : ""}
+                </div>
+                <div class="entity-hero-meta">
+                  <span class="rating-pill">★ ${stats.count ? stats.avg.toFixed(1) : "—"} (${stats.count} ${isAr ? "تقييم" : "reviews"})</span>
+                  ${cityStr ? `<span class="entity-meta-chip">📍 ${escapeHtml(cityStr)}</span>` : ""}
+                  ${office.license ? `<span class="entity-meta-chip">📜 ${t("licenseNo")} ${escapeHtml(office.license)}</span>` : ""}
+                  ${!activeSub
+                    ? `<span class="badge-unregistered">${isAr ? "غير مسجل من آفاق" : "Unregistered"}</span>`
+                    : (!office.verified ? `<span class="status-badge status-pending">${t("notActivatedBadge")}</span>` : "")}
+                </div>
+              </div>
             </div>
           </div>
+
+          <div id="btnZoomEntityQr" title="${isAr ? "اضغط لتكبير QR البورتفوليو" : "Tap to enlarge QR"}" style="background:#fff;padding:5px;border-radius:10px;text-align:center;flex-shrink:0;cursor:pointer;border:2px solid rgba(255,255,255,0.45)">
+            <img src="${qrSrc}" alt="Portfolio QR" style="width:66px;height:66px;display:block;border-radius:4px" />
+            <div style="font-size:9px;font-weight:800;color:#0B1F3A;margin-top:2px">QR</div>
+          </div>
         </div>
+
         <div class="actions-row" style="margin-top:14px">
           ${office.ownerId && !isOwner ? `<button class="btn-contact btn-gold btn-chat-dir-office" data-uid="${office.ownerId}" data-name="${escapeHtml(nameStr)}">💬 ${t("contactChat")}</button>` : ""}
           ${office.phone ? `<a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(office.phone, `مرحباً ${nameStr} — تواصل عبر منصة آفاق`)}">🟢 ${t("contactWhatsApp")}</a>` : ""}
@@ -660,7 +752,7 @@ export function renderTileDirectoryView(ctx) {
 
       ${(isCenter || isTrainer)
         ? `<div class="entity-portfolio-section">
-             <div class="entity-section-heading">🎓 ${isAr ? (isTrainer ? "كورسات آفاق مع هذا المدرب" : "كورسات آفاق بالتعاون مع المركز") : "Afaq Courses"} (${partnerCourses.length})</div>
+             <div class="entity-section-heading">🎓 ${isAr ? (isTrainer ? "كورسات آفاق مع هذا المدرب" : "كورسات آفاق بالشراكة مع المركز") : "Afaq Courses"} (${partnerCourses.length})</div>
              <div class="company-info-banner" style="margin-bottom:10px">
                ${isAr ? "تُنشر جميع الكورسات بعد المراجعة والاعتماد باسم <b>آفاق للتدريب</b>." : "All courses are reviewed and published under <b>Afaq Training</b>."}
              </div>
@@ -741,12 +833,18 @@ export function renderTileDirectoryView(ctx) {
       s.selectedOfficeId = null;
       renderTileDirectoryView(ctx);
     });
+    document.getElementById("btnShareEntity")?.addEventListener("click", () => {
+      shareEntityPortfolio(office, rawOfficeType, nameStr, ctx);
+    });
+    document.getElementById("btnZoomEntityQr")?.addEventListener("click", () => {
+      ctx.openImageLightbox?.(qrSrc);
+    });
     document.getElementById("btnEditMyEntityPortfolio")?.addEventListener("click", () => {
       ctx.openAccountWithTab("settings");
     });
     document.getElementById("btnReportEntity")?.addEventListener("click", () => {
       ctx.openReportModal?.({
-        targetType: "entity_page",
+        targetType: isTrainer ? "trainer" : isCenter ? "center" : "entity_page",
         targetId: office.id,
         targetTitle: nameStr,
         targetOwnerId: office.ownerId || office.id,
@@ -793,18 +891,53 @@ export function renderTileDirectoryView(ctx) {
       if (!partnerCourses.length) {
         box.innerHTML = `<p class="muted-sm">${isAr ? "لا توجد كورسات منشورة حالياً." : "No published courses yet."}</p>`;
       } else {
-        box.innerHTML = partnerCourses.map((c) => `
-          <div class="course-card">
-            <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
-            <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-bottom:4px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
-            <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""} • 💰 ${c.priceEGP || 0} ${t("egp")}</div>
-            <button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>
-          </div>
-        `).join("");
+        box.innerHTML = partnerCourses.map((c) => {
+          const isHost = Boolean(isSuperAdmin() || (state.user && c.trainerId === state.user.uid));
+          const booking = findUserApprovedBookingForCourse(c.id, s);
+          const canEnterLive = c.deliveryMode !== "offline" && (isHost || Boolean(booking));
+          return `
+            <div class="course-card">
+              <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
+              <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-bottom:4px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
+              <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")}${c.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(c.duration))}` : ""} • 💰 ${c.priceEGP || 0} ${t("egp")}</div>
+              <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
+                <button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>
+                ${canEnterLive ? `<button class="btn-gold btn-sm btn-live-cc" data-cid="${c.id}">🎥 ${isHost ? (isAr ? "القاعة / تجريبي" : "Live / Practice") : (isAr ? "القاعة الأونلاين" : "Live Room")}</button>` : ""}
+                <button class="btn-report-sm btn-report-cc" data-cid="${c.id}" data-title="${escapeHtml(getLocalizedText(c.title))}" data-owner="${c.trainerId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
         box.querySelectorAll(".btn-enroll-cc").forEach((b) =>
           b.addEventListener("click", () => {
+            if (!state.user) {
+              core().showToast(t("loginRequired"));
+              document.getElementById("authModal")?.classList.remove("hidden");
+              return;
+            }
             const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
             if (crs) ctx.openCourseBookingModal(crs);
+          })
+        );
+        box.querySelectorAll(".btn-live-cc").forEach((b) =>
+          b.addEventListener("click", () => {
+            const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
+            if (!crs || !ctx.openLiveClassroomModal) return;
+            const isHost = Boolean(isSuperAdmin() || (state.user && crs.trainerId === state.user.uid));
+            const booking = findUserApprovedBookingForCourse(crs.id, s);
+            ctx.openLiveClassroomModal(crs, { isHost, bookingId: booking?.id || null });
+          })
+        );
+        box.querySelectorAll(".btn-report-cc").forEach((b) =>
+          b.addEventListener("click", () => {
+            ctx.openReportModal?.({
+              targetType: "course",
+              targetId: b.dataset.cid,
+              targetTitle: b.dataset.title,
+              targetOwnerId: b.dataset.owner,
+              targetCollection: "home_posts"
+            });
           })
         );
       }
@@ -843,7 +976,7 @@ export function renderTileDirectoryView(ctx) {
     ${isCentersOnly ? `
       <div class="company-info-banner">
         ${isAr
-          ? "🏫 مراكز التدريب والتأهيل الشريكة لآفاق — مرتّبة <b>حسب الأعلى تقييماً</b>. لكل مركز بورتفوليو تعريفي شامل، وتُنشر كورساته باسم <b>آفاق للتدريب بالتعاون مع المركز</b>."
+          ? "🏫 مراكز التدريب والتأهيل الشريكة لآفاق — مرتّبة <b>حسب الأعلى تقييماً</b>. لكل مركز بورتفوليو تعريفي شامل، وتُنشر كورساته باسم <b>آفاق للتدريب بالشراكة مع المركز</b>."
           : "🏫 Partner Training Centers — sorted by <b>highest rating</b>."}
       </div>
     ` : ""}
@@ -953,9 +1086,12 @@ export function renderTileDirectoryView(ctx) {
             ${svList.map((sv) => `<span class="job-tag">✓ ${escapeHtml(getLocalizedText(sv.title))}</span>`).join("")}
           </div>
         ` : ""}
-        <button class="${expiredFlag ? "btn-outline" : "btn-primary"} btn-sm btn-open-dir-office" data-oid="${ag.id}">
-          ${isAr ? "عرض البورتفوليو والتقييمات ←" : "View Portfolio & Reviews →"}
-        </button>
+        <div class="actions-row" style="margin-top:6px">
+          <button class="${expiredFlag ? "btn-outline" : "btn-primary"} btn-sm btn-open-dir-office" data-oid="${ag.id}">
+            ${isAr ? "عرض البورتفوليو والتقييمات ←" : "View Portfolio & Reviews →"}
+          </button>
+          <button class="btn-outline btn-sm btn-share-dir-office" data-oid="${ag.id}" data-otype="${ag.officeType || dirType}" data-name="${escapeHtml(nameStr)}">🔗 Share</button>
+        </div>
       </div>
     `;
   };
@@ -987,6 +1123,11 @@ export function renderTileDirectoryView(ctx) {
         renderTileDirectoryView(ctx);
       });
     });
+    area.querySelectorAll(".btn-share-dir-office").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        shareEntityPortfolio({ id: btn.dataset.oid }, btn.dataset.otype, btn.dataset.name, ctx);
+      });
+    });
   };
 
   const drawBody = () => {
@@ -1005,6 +1146,9 @@ export function renderTileDirectoryView(ctx) {
       }
       area.innerHTML = list.map((c) => {
         const trStats = c.trainerId ? getStats(c.trainerId) : { avg: 0, count: 0 };
+        const isHost = Boolean(isSuperAdmin() || (state.user && c.trainerId === state.user.uid));
+        const booking = findUserApprovedBookingForCourse(c.id, s);
+        const canEnterLive = c.deliveryMode !== "offline" && (isHost || Boolean(booking));
         return `
           <div class="course-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
@@ -1025,8 +1169,9 @@ export function renderTileDirectoryView(ctx) {
                 ${c.marketPriceEGP ? `<div class="price-old">${t("marketPriceLabel")} ${c.marketPriceEGP} ${t("egp")}</div>` : ""}
                 <div class="price-new">${t("afaqPriceLabel")} ${c.priceEGP || 0} ${t("egp")}</div>
               </div>
-              <div class="actions-row" style="margin-top:0">
+              <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
                 <button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>
+                ${canEnterLive ? `<button class="btn-gold btn-sm btn-dir-live-crs" data-cid="${c.id}">🎥 ${isHost ? (isAr ? "القاعة / تجريبي" : "Live / Practice") : (isAr ? "القاعة الأونلاين" : "Live Room")}</button>` : ""}
                 <button class="btn-report-sm btn-report-crs" data-cid="${c.id}" data-title="${escapeHtml(getLocalizedText(c.title))}" data-owner="${c.trainerId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>
                 ${isSuperAdmin() ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
                 ${isSuperAdmin() ? `<button class="btn-danger-outline btn-dir-cancel-crs" data-cid="${c.id}">${t("cancelCourseAdminBtn")}</button>` : ""}
@@ -1045,6 +1190,15 @@ export function renderTileDirectoryView(ctx) {
           }
           const course = list.find((c) => c.id === b.dataset.cid);
           if (course) ctx.openCourseBookingModal(course);
+        })
+      );
+      area.querySelectorAll(".btn-dir-live-crs").forEach((b) =>
+        b.addEventListener("click", () => {
+          const course = list.find((c) => c.id === b.dataset.cid);
+          if (!course || !ctx.openLiveClassroomModal) return;
+          const isHost = Boolean(isSuperAdmin() || (state.user && course.trainerId === state.user.uid));
+          const booking = findUserApprovedBookingForCourse(course.id, s);
+          ctx.openLiveClassroomModal(course, { isHost, bookingId: booking?.id || null });
         })
       );
       area.querySelectorAll(".btn-report-crs").forEach((b) =>
@@ -1087,7 +1241,7 @@ export function renderTileDirectoryView(ctx) {
 
     if (isTrainersOnly) {
       const trainers = getAllOfficesByType("trainer").filter((o) => {
-        const svText = (o.services || []).map((x) => `${x.title?.ar || x.title || ""}`).join(" ");
+        const svText = (o.services || []).map((x) => `${x.title?.ar || x.title || ""} ${x.desc?.ar || x.desc || ""}`).join(" ");
         return [o.name?.ar, o.name?.en, o.trainerTitle, o.city?.ar, o.about?.ar, o.placesTaught?.ar, o.placesTrained?.ar, svText]
           .filter(Boolean).join(" ").toLowerCase().includes(q);
       });
