@@ -48,6 +48,7 @@ let step3Mod = null;
 let activeQrStream = null;
 let activeQrTimer = null;
 let handledUrlCv = false;
+let autoVerifyRedirectUid = null;
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
 
@@ -215,6 +216,7 @@ const TERMS_CONTENT = {
     trainers: `
       <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
       <ul>
+        <li><strong>التوثيق الإلزامي:</strong> يتطلب الحساب رفع الأوراق المطلوبة وموافقة إدارة آفاق قبل النشر أو تقديم الكورسات.</li>
         <li><strong>اعتماد الكورسات:</strong> لا يُنشر أي كورس (أونلاين أو أوفلاين) إلا بعد مراجعة وموافقة إدارة منصة آفاق.</li>
         <li><strong>تسليم البريزنتيشن (العرض التقديمي):</strong> يُفضّل رفعه قبل المحاضرة بـ <strong>3 إلى 7 أيام</strong>، و<strong>الحد الأقصى الإجباري هو 48 ساعة</strong> قبل البدء (أونلاين وأوفلاين). في حال التأخر يصل إشعار لإدارة المنصة ويحق لها إيقاف أو تأجيل المحاضرة.</li>
         <li><strong>الهوية البصرية (إجباري):</strong> وضع <strong>لوجو منصة آفاق الرسمي</strong> في شرائح البريزنتيشن للأونلاين، ووضع <strong>بنر آفاق الرسمي</strong> داخل قاعة التدريب للأوفلاين (يُحمَّل مباشرة من المنصة).</li>
@@ -224,14 +226,15 @@ const TERMS_CONTENT = {
     companies: `
       <h4>شروط الشركات ومكاتب إلحاق العمالة والسياحة والخدمات</h4>
       <ul>
+        <li><strong>التوثيق الإلزامي:</strong> تُرفع الأوراق الرسمية (السجل التجاري / الترخيص) للمراجعة من الإدارة فقط لتفعيل الحساب والحصول على شارة <strong>«موثّق ✓»</strong> قبل تنفيذ أي إجراء داخل التطبيق.</li>
         <li><strong>النشر والمصداقية:</strong> تتحمل الجهة المسؤولية القانونية الكاملة عن صحة الوظائف وعروض السفر والأسعار والمواعيد، مع حظر طلب أي رسوم غير معلنة أو مخالفة للقانون.</li>
-        <li><strong>التوثيق:</strong> تُرفع الأوراق الرسمية (السجل التجاري / الترخيص) للمراجعة من الإدارة فقط للحصول على شارة <strong>«موثّق ✓»</strong>.</li>
         <li><strong>سرية البيانات والتقييمات:</strong> حماية بيانات الـ CV والهواتف واجب إلزامي، والتقييم مقتصر على من قدّم أو حجز فعلياً عبر المنصة.</li>
         <li><strong>الإعلانات المميزة والاشتراكات:</strong> تثبيت الإعلان المميز لمدة <strong>7 أيام مقابل 100 ج.م</strong> يُخصم من المحفظة ولا يُسترد بعد التفعيل.</li>
       </ul>`,
     users: `
       <h4>شروط الباحثين عن عمل والمتدربين</h4>
       <ul>
+        <li><strong>بدون توثيق أوراق:</strong> حساب الباحث عن عمل لا يتطلب رفع بطاقة أو سجل تجاري، ويُفعّل فوراً لبناء الـ CV والتقديم على الوظائف وحجز الكورسات.</li>
         <li><strong>دقة البيانات:</strong> الالتزام بكتابة الاسم الرباعي بالإنجليزية بدقة لأنه يُطبع تلقائياً على الشهادات المعتمدة.</li>
         <li><strong>استحقاق الشهادة:</strong> في الكورسات الأونلاين يُحتسب الحضور تلقائياً ويُشترط <strong>75% فأكتر</strong> للتأهل لاعتماد الشهادة.</li>
         <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب طباعة الشهادة وختمها بختم آفاق الحقيقي مقابل <strong>300 ج.م</strong> وتُحدَّث حالتها في التحقق (QR).</li>
@@ -239,7 +242,7 @@ const TERMS_CONTENT = {
     refund: `
       <h4>الدفع الإلكتروني (Paymob) وسياسة الاسترداد</h4>
       <ul>
-        <li><strong>الشحن الأوتوماتيك:</strong> شحن المحفظة يتم عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية).</li>
+        <li><strong>الشحن الأوتوماتيك:</strong> شحن المحفظة يتم عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية) أو التحويل المباشر.</li>
         <li><strong>استرداد كامل 100%:</strong> عند إلغاء الكورس من جهة التدريب أو الإدارة، أو طلب المتدرب الإلغاء قبل بدء الكورس بـ <strong>48 ساعة على الأقل</strong>.</li>
         <li><strong>النزاعات والبلاغات:</strong> بعد البدء أو خلال أقل من 48 ساعة، عند تقديم بلاغ رسمي على كورس يتم <strong>تجميد المبلغ المعلّق</strong> لحين فحص الإدارة للسجلات والشات والفصل العادل.</li>
         <li><strong>الخدمات المنفّذة:</strong> رسوم الإعلانات المميزة والاشتراكات والشهادات الورقية غير قابلة للاسترداد بعد بدء التنفيذ.</li>
@@ -256,22 +259,23 @@ const TERMS_CONTENT = {
     trainers: `
       <h4>Trainers, Academies &amp; Training Centers</h4>
       <ul>
-        <li><strong>Course Approval:</strong> Every online or offline course requires Afaq Management approval before publishing.</li>
-        <li><strong>Presentation Deadline:</strong> Recommended 3–7 days prior; mandatory <strong>48-hour deadline</strong> before class (online &amp; offline). Delays alert Admin to pause or reschedule.</li>
+        <li><strong>Mandatory Verification:</strong> Documents must be submitted and approved by Admin before publishing or hosting courses.</li>
+        <li><strong>Presentation Deadline:</strong> Recommended 3–7 days prior; mandatory <strong>48-hour deadline</strong> before class (online &amp; offline).</li>
         <li><strong>Visual Identity (Mandatory):</strong> Display the official <strong>Afaq Logo</strong> in online slides and the <strong>Afaq Banner</strong> in offline training rooms.</li>
         <li><strong>Certificates:</strong> Issued under Afaq Platform; academies/centers appear as <em>"In Partnership with [Name]"</em> while solo trainers are never named on certificates.</li>
-        <li><strong>Commission &amp; Payouts:</strong> 15% commission. Earnings unlock after course completion. Withdrawals (Bank/E-Wallet matching registered name) are exclusive to Trainers &amp; Academies within <strong>1 business day</strong>.</li>
+        <li><strong>Commission &amp; Payouts:</strong> 15% commission. Earnings unlock after course completion. Withdrawals within <strong>1 business day</strong>.</li>
       </ul>`,
     companies: `
       <h4>Companies, Recruitment, Tourism &amp; Travel Offices</h4>
       <ul>
+        <li><strong>Mandatory Verification ✓:</strong> Upload commercial register/official license (private to Admin) to activate your account and receive the Verified badge.</li>
         <li><strong>Accuracy:</strong> Entities bear full legal responsibility for job listings, travel packages, prices, and schedules.</li>
-        <li><strong>Verification ✓:</strong> Upload commercial register/official license (private to Admin) to receive the Verified badge.</li>
         <li><strong>Privacy &amp; Featured Ads:</strong> Applicant CV/phone privacy is mandatory. Featured Ads (<strong>100 EGP / 7 days</strong>) are non-refundable once active.</li>
       </ul>`,
     users: `
       <h4>Job Seekers &amp; Trainees</h4>
       <ul>
+        <li><strong>No Document Verification Needed:</strong> Job seeker accounts are active immediately for CV building, job applications, and course bookings.</li>
         <li><strong>Accurate English Name:</strong> Enter your full English name accurately for accredited certificates.</li>
         <li><strong>Attendance:</strong> Minimum <strong>75% automated online attendance</strong> is required for certificate eligibility.</li>
         <li><strong>Printed Copy:</strong> Hardcopy stamped certificate costs <strong>300 EGP</strong> and updates QR verification status.</li>
@@ -279,7 +283,7 @@ const TERMS_CONTENT = {
     refund: `
       <h4>Paymob Payments &amp; Refund Policy</h4>
       <ul>
-        <li><strong>Instant Deposits:</strong> Wallet top-ups via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets).</li>
+        <li><strong>Instant Deposits:</strong> Wallet top-ups via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets) or direct transfer.</li>
         <li><strong>100% Refund:</strong> If a course is canceled by the provider/Admin, or canceled by the trainee at least <strong>48 hours</strong> before start.</li>
         <li><strong>Disputes:</strong> Course reports freeze pending funds until Admin reviews logs and chat.</li>
         <li><strong>Non-Refundable:</strong> Active Featured Ads, subscriptions, and printed certificates already in production.</li>
@@ -300,14 +304,14 @@ function getRoleRegistrationSummary(role) {
     return isAr
       ? `<strong>📌 شروط مهمة للمدربين والمراكز:</strong>
          <ul>
-           <li>رفع البريزنتيشن قبل المحاضرة بـ <strong>3–7 أيام (وبحد أقصى 48 ساعة)</strong>.</li>
-           <li>الالتزام بوضع <strong>لوجو آفاق</strong> في الأونلاين و<strong>بنر آفاق</strong> في قاعة الأوفلاين.</li>
+           <li><strong>التوثيق إلزامي</strong> برفع البطاقة/المستندات وموافقة الإدارة قبل بدء العمل.</li>
+           <li>رفع البريزنتيشن قبل المحاضرة بـ <strong>3–7 أيام (وبحد أقصى 48 ساعة)</strong> مع لوجو/بنر آفاق.</li>
            <li>عمولة المنصة <strong>15%</strong>، والسحب خلال يوم عمل بعد انتهاء الكورس بنفس اسم الحساب المسجل.</li>
          </ul>`
       : `<strong>📌 Key Rules for Trainers &amp; Academies:</strong>
          <ul>
-           <li>Upload presentation <strong>3–7 days prior (48h mandatory max)</strong>.</li>
-           <li>Display official <strong>Afaq Logo</strong> (online) &amp; <strong>Afaq Banner</strong> (offline).</li>
+           <li><strong>Mandatory verification</strong> required before hosting courses.</li>
+           <li>Upload presentation <strong>3–7 days prior (48h mandatory max)</strong> with Afaq Logo/Banner.</li>
            <li><strong>15%</strong> commission; withdrawals within 1 business day after course completion.</li>
          </ul>`;
   }
@@ -315,28 +319,28 @@ function getRoleRegistrationSummary(role) {
     return isAr
       ? `<strong>📌 شروط مهمة للشركات ومكاتب إلحاق العمالة والسياحة:</strong>
          <ul>
+           <li><strong>التوثيق إلزامي</strong> برفع السجل التجاري/الترخيص (سري للإدارة فقط) قبل تنفيذ أي إجراء داخل التطبيق.</li>
            <li>الالتزام التام بمصداقية الوظائف وعروض السفر وعدم طلب أي رسوم غير معلنة.</li>
-           <li>رفع السجل التجاري أو الترخيص الرسمي (سري للإدارة فقط) للحصول على شارة <strong>موثّق ✓</strong>.</li>
            <li>حماية سرية بيانات الـ CV والالتزام بمواعيد المقابلات المرسلة عبر المنصة.</li>
          </ul>`
       : `<strong>📌 Key Rules for Companies, Agencies &amp; Tourism:</strong>
          <ul>
+           <li><strong>Mandatory verification</strong> required before taking actions inside the app.</li>
            <li>Full accuracy in jobs &amp; travel offers; undisclosed fees are strictly prohibited.</li>
-           <li>Submit commercial register/license (Admin-only) to obtain the <strong>Verified ✓</strong> badge.</li>
            <li>Respect applicant CV privacy and honor scheduled interviews.</li>
          </ul>`;
   }
   return isAr
-    ? `<strong>📌 إرشادات مهمة للمستخدمين والباحثين عن عمل:</strong>
+    ? `<strong>📌 إرشادات للباحثين عن عمل والمتدربين:</strong>
        <ul>
-         <li>كتابة بياناتك واسمك الرباعي بالإنجليزية بدقة لإصدار شهادات آفاق المعتمدة.</li>
-         <li>حضور <strong>75% فأكتر</strong> في الأونلاين شرط لاستحقاق الشهادة، والنسخة الورقية المختومة بـ <strong>300 ج.م</strong>.</li>
+         <li><strong>لا يحتاج توثيق أوراق:</strong> حسابك يُفعّل فوراً لإنشاء الـ CV والتقديم على الوظائف وحجز الكورسات.</li>
+         <li>كتابة اسمك الرباعي بالإنجليزية بدقة لإصدار شهادات آفاق المعتمدة (حضور <strong>75% فأكتر</strong> للأونلاين).</li>
          <li>يتم الدفع للكورسات عبر منصة آفاق فقط لضمان حقك وسياسة الاسترداد.</li>
        </ul>`
-    : `<strong>📌 Key Guidelines for Job Seekers &amp; Trainees:</strong>
+    : `<strong>📌 Guidelines for Job Seekers &amp; Trainees:</strong>
        <ul>
+         <li><strong>No verification documents needed:</strong> Your account is active immediately.</li>
          <li>Enter accurate profile details &amp; full English name for accredited certificates.</li>
-         <li>Minimum <strong>75%</strong> online attendance required; printed stamped copy is <strong>300 EGP</strong>.</li>
          <li>All course payments go strictly through Afaq to protect your refund rights.</li>
        </ul>`;
 }
@@ -378,9 +382,11 @@ function renderLegalEntryPoints() {
         <span class="afaq-footer-dot">•</span>
         <button type="button" class="afaq-footer-link" data-open-terms="companies">${isAr ? "شروط الشركات والمكاتب" : "Companies & Agencies"}</button>
         <span class="afaq-footer-dot">•</span>
-        <button type="button" class="afaq-footer-link" data-open-terms="refund">${isAr ? "الدفع وسياسة الاسترداد" : "Refund Policy"}</button>
+        <button type="button" class="afaq-footer-link" data-open-terms="refund">${isAr ? "الدفع والاسترداد" : "Refund Policy"}</button>
         <span class="afaq-footer-dot">•</span>
-        <button type="button" class="afaq-footer-link" data-open-terms="moderation">${isAr ? "الرقابة والإنذارات" : "Moderation"}</button>
+        <a class="afaq-footer-link" href="./privacy.html" target="_blank" rel="noopener">${isAr ? "سياسة الخصوصية" : "Privacy Policy"}</a>
+        <span class="afaq-footer-dot">•</span>
+        <a class="afaq-footer-link" href="./delete-account.html" target="_blank" rel="noopener">${isAr ? "حذف الحساب" : "Delete Account"}</a>
       </div>
       <div>${isAr ? "© منصة آفاق — جميع الحقوق محفوظة" : "© Afaq Platform — All rights reserved"}</div>
     `;
@@ -399,7 +405,7 @@ function renderLegalEntryPoints() {
         : "users";
 
     legalCard.innerHTML = `
-      <h4 class="account-legal-title">⚖️ ${isAr ? "الشروط والأحكام وسياسة المنصة" : "Terms, Guidelines & Policies"}</h4>
+      <h4 class="account-legal-title">⚖️ ${isAr ? "الشروط والأحكام والخصوصية" : "Terms, Privacy & Policies"}</h4>
       <div class="account-legal-list">
         <button type="button" class="account-legal-row" data-open-terms="${defaultTab}">
           <span>📜 ${isAr ? "الشروط والأحكام ومعايير الاستخدام" : "Terms & Platform Standards"}</span>
@@ -413,6 +419,14 @@ function renderLegalEntryPoints() {
           <span>🛡️ ${isAr ? "الرقابة الإدارية ونظام الإنذارات" : "Admin Oversight & Strike Policy"}</span>
           <span class="account-legal-arrow">${arrow}</span>
         </button>
+        <a class="account-legal-row" href="./privacy.html" target="_blank" rel="noopener" style="text-decoration:none">
+          <span>🔒 ${isAr ? "سياسة الخصوصية وحماية البيانات" : "Privacy Policy"}</span>
+          <span class="account-legal-arrow">${arrow}</span>
+        </a>
+        <a class="account-legal-row" href="./delete-account.html" target="_blank" rel="noopener" style="text-decoration:none">
+          <span>🗑️ ${isAr ? "طلب حذف الحساب والبيانات" : "Request Account Deletion"}</span>
+          <span class="account-legal-arrow">${arrow}</span>
+        </a>
       </div>
     `;
     legalCard.querySelectorAll("[data-open-terms]").forEach((btn) => {
@@ -1188,16 +1202,22 @@ function renderAccountView() {
 
   const isAr = state.lang === "ar";
   const isAdmin = isSuperAdminUser(state.user);
+  const role = state.userData?.role || "seeker";
+  const isSeeker = !isAdmin && role === "seeker";
   const isVerified = isAdmin || Boolean(state.userData.verified);
   const roleLabel = getRoleLabel(state.user, state.userData);
   const blueCheck = isVerified ? `<span class="blue-check">✓</span>` : "";
   const sub = getSubscriptionInfo(state.userData);
-  const isTrainingProvider = ["trainer", "center"].includes(state.userData?.role);
+  const isTrainingProvider = ["trainer", "center"].includes(role);
   const pendingBal = Number(state.userData?.pendingBalanceEGP || 0);
 
   const statusTag = state.isAccountSuspended
     ? `<span style="color:var(--danger);font-weight:700">${t("accountSuspended")}</span>`
-    : isVerified ? `<span class="verified-pill">✓ ${t("accountVerified")}</span>` : `<span class="muted-xs">${t("accountUnverified")}</span>`;
+    : isVerified
+      ? `<span class="verified-pill">✓ ${t("accountVerified")}</span>`
+      : isSeeker
+        ? `<span class="verified-pill" style="background:#ECFDF5;color:#15803D;border-color:#86EFAC">✓ ${isAr ? "حساب باحث عن عمل نشط (بدون توثيق)" : "Active Job Seeker Account"}</span>`
+        : `<span class="status-badge status-pending">🔒 ${isAr ? "مطلوب توثيق الحساب لتفعيل الصلاحيات" : "Verification Required"}</span>`;
 
   let subBadge = "";
   if (sub.needed) {
@@ -1228,7 +1248,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=20");
+      step3Mod = await import("./modules/step3.js?v=21");
     }
     step3Mod.initStep3();
 
@@ -1239,6 +1259,23 @@ async function loadAndInitStep3() {
         handledUrlCv = true;
         window.AfaqStep3.openPublicCVByUid(cvUid);
       }
+    }
+
+    // توجيه تلقائي لشاشة التوثيق عند تسجيل الدخول لحسابات الشركات/المكاتب/المدربين/المراكز غير الموثّقة
+    const hasDeepLink = Boolean(urlCertParam || urlParams.get("cv") || urlParams.get("entity"));
+    if (
+      !hasDeepLink &&
+      state.user &&
+      window.AfaqStep3?.isUnverifiedBusiness?.() &&
+      autoVerifyRedirectUid !== state.user.uid
+    ) {
+      autoVerifyRedirectUid = state.user.uid;
+      window.AfaqStep3.openAccountWithTab?.("verify");
+      showToast(
+        state.lang === "ar"
+          ? "🔒 مرحباً بك! يرجى رفع أوراق التوثيق أولاً لتفعيل حسابك على آفاق."
+          : "🔒 Welcome! Please upload your verification documents to activate your account."
+      );
     }
   } catch (err) {
     console.error("Step3 error:", err);
@@ -1263,6 +1300,7 @@ onAuthStateChanged(auth, async (user) => {
   } else {
     state.userData = null;
     state.isAccountSuspended = false;
+    autoVerifyRedirectUid = null;
     checkCommercialRegisterExpiry(null, null);
     stopNotificationsListener();
   }
