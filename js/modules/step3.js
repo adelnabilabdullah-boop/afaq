@@ -27,8 +27,8 @@ import {
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
 } from "../data/catalog.js?v=15";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=20";
-import { renderAccountExtrasView } from "./account-admin.js?v=20";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=21";
+import { renderAccountExtrasView } from "./account-admin.js?v=21";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -158,6 +158,8 @@ const s = {
   activeCvPreviewData: null,
   transferSettings: {
     ...DEFAULT_TRANSFER_SETTINGS,
+    paymobEnabled: false,
+    paymobWorkerUrl: "",
     facebookUrl: "",
     freeTrialEnabled: true,
     freeTrialDays: 15,
@@ -180,6 +182,7 @@ const s = {
   myWalletRequests: [],
   myAgencyRequests: [],
   myCertificates: [],
+  adminUsers: [],
   adminVerifyReqs: [],
   adminWalletReqs: [],
   adminManpowerReqs: [],
@@ -242,6 +245,35 @@ const isSuperAdmin = () => (core()?.state?.user?.email?.toLowerCase() || "") ===
 const isPageOwnerAccount = () => core()?.isPageOwnerRole(core()?.state?.userData?.role);
 const isTrainerOrCenter = () => ["trainer", "center"].includes(core()?.state?.userData?.role);
 
+// ===== بوابة التوثيق الإلزامي (تستثني الباحث عن عمل والإدارة فقط) =====
+function isUnverifiedBusiness() {
+  const st = core()?.state;
+  if (!st?.user || !st?.userData) return false;
+  if (isSuperAdmin()) return false;
+  const role = st.userData.role || "seeker";
+  if (role === "seeker") return false;
+  return !Boolean(st.userData.verified);
+}
+
+function requireVerifiedAccount() {
+  const st = core()?.state;
+  if (!st?.user) return true;
+  if (st.isAccountSuspended) {
+    core().showToast(core().state.lang === "ar" ? "⛔ حسابك موقوف حالياً؛ يرجى مراجعة الإدارة أو تجديد المستندات." : "⛔ Your account is suspended.");
+    openAccountWithTab("verify");
+    return false;
+  }
+  if (!isUnverifiedBusiness()) return true;
+  const isAr = st.lang === "ar";
+  core().showToast(
+    isAr
+      ? "🔒 يجب توثيق حسابك برفع الأوراق وموافقة الإدارة أولاً قبل تنفيذ أي إجراء داخل التطبيق."
+      : "🔒 Please verify your account by uploading required documents before taking actions."
+  );
+  openAccountWithTab("verify");
+  return false;
+}
+
 function getTrialDays() {
   if (s.transferSettings.freeTrialEnabled === false) return 0;
   return Math.max(0, Number(s.transferSettings.freeTrialDays ?? 15));
@@ -276,7 +308,7 @@ function formatCourseProviderLine(c) {
   if (c.providerDisplay) return c.providerDisplay;
   if (c.providerType === "center" && c.providerName) {
     return isAr
-      ? `آفاق للتدريب بالتعاون مع ${c.providerName}`
+      ? `آفاق للتدريب بالشراكة مع ${c.providerName}`
       : `Afaq Training in partnership with ${c.providerName}`;
   }
   if (c.providerType === "trainer" && c.providerName) {
@@ -300,6 +332,7 @@ function formatCourseModeLine(c) {
 function canPostOfficeAd(targetType = "") {
   if (isSuperAdmin()) return true;
   if (!core()?.state?.userData || core()?.state?.isAccountSuspended) return false;
+  if (isUnverifiedBusiness()) return false;
   const role = core().state.userData.role;
   if (!["agency", "tourism"].includes(role)) return false;
   if (targetType && role !== targetType) return false;
@@ -363,8 +396,9 @@ function sortOfficesByRating(list) {
 
 function getTopRatedEntities(limit = 10) {
   const seen = new Set();
+  const verifiedPages = s.agencyPages.filter((p) => Boolean(p.verified));
   const combined = [
-    ...s.agencyPages,
+    ...verifiedPages,
     ...SEED_AGENCIES,
     ...SEED_TOURISM_OFFICES,
     ...SEED_SERVICE_OFFICES
@@ -407,6 +441,7 @@ async function submitOfficeReview(office, rating, comment) {
     document.getElementById("authModal")?.classList.remove("hidden");
     return;
   }
+  if (!requireVerifiedAccount()) return;
   if (office.id === state.user.uid || office.ownerId === state.user.uid) {
     showToast(isAr ? "لا يمكن لصاحب الصفحة تقييم صفحته بنفسه." : "You cannot rate your own page.");
     return;
@@ -710,7 +745,6 @@ async function handleReportSubmit(e) {
       createdAtMs: Date.now()
     });
 
-    // تجميد الرصيد المعلّق للكورس تلقائياً في Firestore لحين فصل الإدارة
     if (isCourseReport && s.reportTarget.targetCollection === "home_posts" && s.reportTarget.targetId) {
       await toggleCourseFundsFreeze(s.reportTarget.targetId, true, `بلاغ متدرب: ${reason}`);
     }
@@ -746,6 +780,7 @@ function openFeaturePlanModal(colName, docId, titleText) {
     document.getElementById("authModal")?.classList.remove("hidden");
     return;
   }
+  if (!requireVerifiedAccount()) return;
   s.featureTarget = { colName, docId, titleText };
   s.selectedFeatureDays = 7;
   const p7 = getFeaturedPlanPrice(7);
@@ -868,6 +903,7 @@ async function openLiveClassroomModal(course, options = {}) {
     showToast(core().t("loginRequired"));
     return;
   }
+  if (!requireVerifiedAccount()) return;
   stopLiveClassroomMedia();
 
   const adminFlag = isSuperAdmin();
@@ -1800,8 +1836,15 @@ function getFeaturedItems() {
   return [...userFeaturedPosts, ...adminFeatured];
 }
 
+// إخفاء الصفحات غير الموثّقة عن الجمهور (تظهر لصاحبها والإدارة فقط)
 function getAllOfficesByType(type) {
-  const fromDb = s.agencyPages.filter((p) => (p.officeType || "agency") === type);
+  const currentUid = core()?.state?.user?.uid || "";
+  const adminFlag = isSuperAdmin();
+  const fromDb = s.agencyPages.filter((p) => {
+    if ((p.officeType || "agency") !== type) return false;
+    if (p.verified) return true;
+    return adminFlag || (currentUid && (p.ownerId === currentUid || p.id === currentUid));
+  });
   if (type === "agency") return [...fromDb, ...SEED_AGENCIES];
   if (type === "tourism") return [...fromDb, ...SEED_TOURISM_OFFICES];
   if (type === "service") return [...fromDb, ...SEED_SERVICE_OFFICES];
@@ -1897,13 +1940,17 @@ function getCoursesCtx() {
 function getHomeCtx() {
   return {
     core, s, isSuperAdmin, isTrainerOrCenter, canPostOfficeAd,
+    isUnverifiedBusiness, requireVerifiedAccount,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType,
     getOfficeRatingStats, getOfficeReviews, sortOfficesByRating, getTopRatedEntities,
     isEntitySubscribed, canUserRateTrainer, submitOfficeReview, deleteOfficeReview,
     formatCourseModeLine, openReportModal, openImageLightbox, openLiveClassroomModal,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab,
     openManpowerModal, openHomePostModal, openTrainerCourseModal,
-    openCourseBookingModal: (course) => openCourseBookingModalV2(course, getCoursesCtx()),
+    openCourseBookingModal: (course) => {
+      if (!requireVerifiedAccount()) return;
+      openCourseBookingModalV2(course, getCoursesCtx());
+    },
     openAdminEditCourseModal, handleAdminCancelCourse,
     deleteHomePost, startDirectChat, renderOfficePostsList, openPostJobModal
   };
@@ -1912,6 +1959,7 @@ function getHomeCtx() {
 function getAccountAdminCtx() {
   return {
     core, s, isSuperAdmin, isPageOwnerAccount,
+    isUnverifiedBusiness, requireVerifiedAccount,
     compressImageFile, loadTesseract, extractMainNumber,
     openImageLightbox, openSingleCVPreview, formatDateShort,
     getSubscriptionPrice, getTrialDays, getCourseCommissionPct, getHardcopyCertPrice,
@@ -1929,6 +1977,7 @@ function renderAgenciesTab() { renderTileDirectoryView(getHomeCtx()); }
 function renderAccountExtras() { renderAccountExtrasView(getAccountAdminCtx()); }
 
 function openManpowerModal() {
+  if (!requireVerifiedAccount()) return;
   const { state, t } = core();
   document.getElementById("manpowerModalTitle").textContent = t("requestManpowerTitle");
   document.getElementById("manpowerModalDesc").textContent = t("requestManpowerDesc");
@@ -1946,6 +1995,7 @@ function openManpowerModal() {
 
 async function handleManpowerSubmit(e) {
   e.preventDefault();
+  if (!requireVerifiedAccount()) return;
   const { state, t, showToast, sendNotification } = core();
   const btn = document.getElementById("btnSubmitManpower");
   btn.disabled = true;
@@ -2145,6 +2195,7 @@ async function handleHomePostSubmit(e) {
 }
 
 function openTrainerCourseModal() {
+  if (!requireVerifiedAccount()) return;
   const { state, t } = core();
   document.getElementById("trainerCourseModalTitle").textContent = t("trainerCourseModalTitle");
   document.getElementById("lblTrTitle").textContent = t("courseTitleLabel");
@@ -2167,6 +2218,7 @@ function openTrainerCourseModal() {
 
 async function handleTrainerCourseSubmit(e) {
   e.preventDefault();
+  if (!requireVerifiedAccount()) return;
   const { state, t, createBilingualText, showToast, sendNotification } = core();
   const providerType = document.getElementById("inpTrType").value || "trainer";
   const deliveryMode = document.getElementById("inpTrDeliveryMode").value || "offline";
@@ -2414,6 +2466,7 @@ function renderJobsTab() {
       document.getElementById("authModal")?.classList.remove("hidden");
       return;
     }
+    if (!requireVerifiedAccount()) return;
     openPostJobModal("seeker");
   });
 
@@ -2629,6 +2682,7 @@ function renderJobsListContent(searchQ = "") {
 }
 
 function openPostJobModal(mode, defaultOfficeType = "") {
+  if (!requireVerifiedAccount()) return;
   const { t, state } = core();
   s.postModalMode = mode;
   const titleKey = mode === "afaq" ? "postAfaqJobBtn" : mode === "office" ? "postOfficeAdBtn" : "postSeekerBtn";
@@ -2677,6 +2731,7 @@ function openPostJobModal(mode, defaultOfficeType = "") {
 
 async function handlePostJobSubmit(e) {
   e.preventDefault();
+  if (!requireVerifiedAccount()) return;
   const { state, t, createBilingualText, showToast, sendNotification } = core();
   const featDays = Number(document.getElementById("selFeaturePlanOnPost")?.value || 0);
   const wantFeature = featDays > 0;
@@ -2785,6 +2840,7 @@ async function handleApply(itemId, source, btnEl) {
     document.getElementById("authModal")?.classList.remove("hidden");
     return;
   }
+  if (!requireVerifiedAccount()) return;
   const pf = state.userData.portfolio;
   if (!pf || !pf.jobTitle || !pf.phone) {
     showToast(t("completePortfolioFirst"));
@@ -2827,7 +2883,7 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${t(key)}</span>`;
 }
 
-// ===== تبويب طلباتي (مع القاعة الأونلاين + الحضور + الشهادات + تسوية المعلّق عند الإلغاء) =====
+// ===== تبويب طلباتي (مع القاعة الأونلاين + الحضور + الشهادات + ملاحظات الإدارة) =====
 function renderRequestsTab() {
   const tab = document.getElementById("tab-requests");
   if (!tab) return;
@@ -3007,6 +3063,7 @@ function renderRequestsTab() {
               <div><div style="font-weight:800;color:var(--navy)">${escapeHtml(m.neededSpec)} (×${m.count || 1})</div><div class="muted-xs">${escapeHtml(m.companyName)}</div></div>
               ${getReqStatusBadge(m.status)}
             </div>
+            ${m.adminNote ? `<div class="note-box"><strong>ملاحظة إدارة آفاق:</strong> ${escapeHtml(m.adminNote)}</div>` : ""}
           </div>
         `).join("")}
       </div>
@@ -3236,6 +3293,8 @@ async function startDirectChat(targetUid, targetName) {
   const { state, t, showToast } = core();
   if (!state.user) { showToast(t("loginRequired")); document.getElementById("authModal")?.classList.remove("hidden"); return; }
   const peerId = targetUid || "ADMIN";
+  // السماح لغير الموثّقين بمراسلة إدارة آفاق فقط، ومنع مراسلة باقي المستخدمين قبل التوثيق
+  if (peerId !== "ADMIN" && !requireVerifiedAccount()) return;
   if (peerId === state.user.uid) { core().openTab("chat"); return; }
   const ids = [state.user.uid, peerId].sort();
   const chatId = `${ids[0]}__${ids[1]}`;
@@ -3434,6 +3493,7 @@ function renderChatTab() {
 
 // ===== نظام متابعة المتقدمين (ATS) + الرسائل الجماعية ومواعيد المقابلات =====
 async function openAtsModal(job) {
+  if (!requireVerifiedAccount()) return;
   const { t, getLocalizedText } = core();
   s.currentAtsJob = job;
   s.selectedAtsIds = new Set();
@@ -3677,6 +3737,7 @@ async function loadAllData() {
   s.myWalletRequests = [];
   s.myAgencyRequests = [];
   s.myCertificates = [];
+  s.adminUsers = [];
   s.adminVerifyReqs = [];
   s.adminWalletReqs = [];
   s.adminManpowerReqs = [];
@@ -3694,64 +3755,4 @@ async function loadAllData() {
         getDocs(query(collection(db, "certificates"), where("studentEmail", "==", user.email.toLowerCase())))
       ]);
       s.myApplications = appSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      s.myApplications.forEach((a) => s.appliedJobIds.add(a.jobId));
-      s.myWalletRequests = walSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      s.myAgencyRequests = agReqSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      s.myCertificates = certSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-    } catch (_) {}
-
-    if (isSuperAdmin()) {
-      s.adminPendingCourses = s.homePosts.filter((c) => c.type === "course" && c.approvalStatus === "pending");
-      try {
-        const [allAgReqs, allWalReqs, allReports] = await Promise.all([
-          getDocs(collection(db, "agency_requests")),
-          getDocs(collection(db, "wallet_requests")),
-          getDocs(collection(db, "reports"))
-        ]);
-        const agList = allAgReqs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        s.adminVerifyReqs = agList.filter((x) => x.requestType === "office_verify");
-        s.adminManpowerReqs = agList.filter((x) => x.requestType === "manpower");
-        s.adminCourseChangeReqs = agList.filter((x) => ["course_postpone_req", "course_cancel_req"].includes(x.requestType));
-        const walList = allWalReqs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        s.adminWalletReqs = walList;
-        s.adminHardcopyReqs = walList.filter((x) => x.requestType === "cert_hardcopy");
-        s.adminReports = allReports.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      } catch (_) {}
-    }
-  }
-
-  renderHomeTab();
-  renderAgenciesTab();
-  renderRequestsTab();
-  renderJobsTab();
-  renderChatTab();
-  renderAccountExtras();
-}
-
-export function initStep3() {
-  if (!s.initialized) {
-    injectElements();
-    s.initialized = true;
-  }
-  if (core()?.state?.user) startChatsListener();
-  else stopChatListeners();
-  loadAllData();
-}
-
-export function refreshStep3Language() {
-  renderHomeTab();
-  renderAgenciesTab();
-  renderRequestsTab();
-  renderJobsTab();
-  renderChatTab();
-  renderAccountExtras();
-}
-
-window.AfaqStep3 = {
-  init: initStep3,
-  refreshLanguage: refreshStep3Language,
-  reload: loadAllData,
-  navigateFromNotification,
-  openPublicCVByUid,
-  openLiveClassroomModal
-};
+      s.myApplications.forEach((a) => s.appliedJobIds.
