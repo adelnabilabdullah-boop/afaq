@@ -1,5 +1,5 @@
 {
-  "id": "./",
+  "id": "https://adelnabilabdullah-boop.github.io/afaq/",
   "name": "آفاق | Afaq",
   "short_name": "آفاق",
   "description": "منصة آفاق الموثّقة للتوظيف، مكاتب إلحاق العمالة، السياحة، والكورسات المعتمدة.",
@@ -14,16 +14,22 @@
   "categories": ["business", "education", "productivity"],
   "icons": [
     {
-      "src": "./logo.jpg",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./logo.jpg",
+      "src": "./icon-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
