@@ -1,6 +1,39 @@
 /* =========================================================
-   منصة آفاق | تنسيقات اللوجو + كاميرا QR + الشروط والأحكام + الشهادات
+   منصة آفاق | تنسيق الهيدر + كاميرا QR + الشروط في الفوتر وحسابي
    ========================================================= */
+
+/* ====== تنسيق الشريط العلوي بشكل رايق وموحد ====== */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.top-bar .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+.brand-text .brand-name {
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.brand-text .brand-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  max-width: 155px;
+}
 
 .brand-logo-photo {
   background: #ffffff !important;
@@ -10,6 +43,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .brand-logo-img {
@@ -17,6 +51,127 @@
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.top-actions .icon-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.top-actions .notif-btn {
+  width: 34px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.top-actions .qr-pill-btn {
+  letter-spacing: 0.4px;
+  font-weight: 800;
+}
+
+.top-actions .lang-pill-btn {
+  min-width: 40px;
+}
+
+/* ====== التذييل الرسمي في أسفل الرئيسية (Footer) ====== */
+.afaq-footer {
+  margin-top: 24px;
+  padding: 16px 12px 20px;
+  border-top: 1px solid #dde4ee;
+  text-align: center;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.afaq-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.afaq-footer-link {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  color: #0B1F3A;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.afaq-footer-link:hover {
+  text-decoration: underline;
+  color: #b48322;
+}
+
+.afaq-footer-dot {
+  color: #cbd5e1;
+}
+
+/* ====== كارت الشروط والسياسات داخل تبويب "حسابي" ====== */
+.account-legal-card {
+  margin-top: 14px;
+  padding: 14px !important;
+}
+
+.account-legal-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0B1F3A;
+}
+
+.account-legal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-legal-row {
+  width: 100%;
+  background: #f8fafd;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  cursor: pointer;
+  text-align: start;
+}
+
+.account-legal-row:hover {
+  border-color: #c89d3c;
+  background: #fffdf8;
+}
+
+.account-legal-arrow {
+  color: #64748b;
+  font-size: 12px;
 }
 
 /* ====== كاميرا مسح QR ====== */
