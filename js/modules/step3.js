@@ -27,8 +27,8 @@ import {
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
 } from "../data/catalog.js?v=15";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=15";
-import { renderAccountExtrasView } from "./account-admin.js?v=18";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=20";
+import { renderAccountExtrasView } from "./account-admin.js?v=20";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -42,8 +42,10 @@ import {
   openCertificateA4Modal,
   openHardcopyCertModal,
   payPendingHardcopyRequest,
-  openBrandAssetsDownloadModal
-} from "./courses-system.js?v=18";
+  openBrandAssetsDownloadModal,
+  deductTrainerPendingBalance,
+  toggleCourseFundsFreeze
+} from "./courses-system.js?v=20";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -595,7 +597,7 @@ function updateTrainerCreditPreview() {
     const dep = getTrainerDepositEGP();
     const comm = getCourseCommissionPct();
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
-      • يُخصم مبلغ جدية <b>${dep} ج.م</b> من المحفظة عند الإرسال + عمولة آفاق <b>${comm}%</b>.<br/>
+      • يُخصم مبلغ جدية <b>${dep} ج.م</b> من المحفظة عند الإرسال + عمولة آفاق <b>${comm}%</b> (وصافي المستحقات ينزل في الرصيد المعلّق ويُتاح للسحب بعد انتهاء الكورس).<br/>
       • <b>تسليم البريزنتيشن:</b> يُفضّل قبل المحاضرة بـ <b>3–7 أيام</b> والحد الأقصى الإجباري <b>48 ساعة</b> قبل البدء.<br/>
       • يُرد مبلغ الجدية (100%) تلقائياً إذا رفضت أو ألغت آفاق الكورس، ولا يُرد إذا ألغاه ${entityWord}.`;
   }
@@ -631,7 +633,7 @@ function updateAdminCourseProviderFields() {
   if (lblProv) lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر بالشراكة في الشهادة)" : "اسم المدرب";
 }
 
-// ===== نافذة البلاغات المصنّفة لـ 3 فئات منفصلة =====
+// ===== نافذة البلاغات المصنّفة لـ 3 فئات منفصلة + التجميد التلقائي للرصيد المعلّق =====
 function openReportModal({ targetType, targetId, targetTitle, targetOwnerId = "", targetCollection = "" }) {
   const { state, t, showToast, escapeHtml } = core();
   if (!state.user) {
@@ -661,8 +663,8 @@ function openReportModal({ targetType, targetId, targetTitle, targetOwnerId = ""
   if (freezeEl) {
     if (category === "course") {
       freezeEl.innerHTML = isAr
-        ? "⚠️ الدفع للكورسات يتم عبر <b>منصة آفاق فقط</b>. عند إرسال بلاغ على كورس يُسجَّل تنبيه فوري للإدارة لتجميد الرصيد المعلّق للكورس لحين الفحص والفصل في الشكوى."
-        : "⚠️ Course payments go strictly through <b>Afaq Platform</b>. Course reports flag pending funds for Admin freeze during investigation.";
+        ? "⚠️ الدفع للكورسات يتم عبر <b>منصة آفاق فقط</b>. عند إرسال بلاغ على كورس يتم <b>تجميد الرصيد المعلّق للكورس تلقائياً</b> لحين مراجعة الإدارة للسجلات والفصل في الشكوى."
+        : "⚠️ Course payments go strictly through <b>Afaq Platform</b>. Course reports <b>automatically freeze pending course funds</b> during Admin review.";
       freezeEl.classList.remove("hidden");
     } else {
       freezeEl.classList.add("hidden");
@@ -707,10 +709,16 @@ async function handleReportSubmit(e) {
       createdAt: serverTimestamp(),
       createdAtMs: Date.now()
     });
+
+    // تجميد الرصيد المعلّق للكورس تلقائياً في Firestore لحين فصل الإدارة
+    if (isCourseReport && s.reportTarget.targetCollection === "home_posts" && s.reportTarget.targetId) {
+      await toggleCourseFundsFreeze(s.reportTarget.targetId, true, `بلاغ متدرب: ${reason}`);
+    }
+
     sendNotification({
       userId: "ADMIN",
       type: "new_report",
-      titleAr: `${isCourseReport ? "🔒 بلاغ كورس (تجميد رصيد):" : "🚩 بلاغ جديد:"} ${reason}`,
+      titleAr: `${isCourseReport ? "🔒 بلاغ كورس (تم تجميد الرصيد المعلّق):" : "🚩 بلاغ جديد:"} ${reason}`,
       titleEn: `🚩 New Report: ${reason}`,
       bodyAr: `بلاغ بخصوص (${s.reportTarget.targetTitle}) من ${state.userData?.name || state.user.email}: ${details.slice(0, 90)}`,
       bodyEn: `Report regarding (${s.reportTarget.targetTitle}).`,
@@ -718,7 +726,11 @@ async function handleReportSubmit(e) {
     });
     document.getElementById("reportModal").classList.add("hidden");
     s.reportTarget = null;
-    showToast("تم إرسال البلاغ لإدارة منصة آفاق بنجاح وسيتم مراجعته فوراً 🚩");
+    showToast(
+      isCourseReport
+        ? "تم إرسال البلاغ وتجميد الرصيد المعلّق للكورس تلقائياً لحين مراجعة الإدارة 🔒🚩"
+        : "تم إرسال البلاغ لإدارة منصة آفاق بنجاح وسيتم مراجعته فوراً 🚩"
+    );
     await loadAllData();
   } catch (err) {
     showToast(err.message);
@@ -880,7 +892,7 @@ async function openLiveClassroomModal(course, options = {}) {
   document.getElementById("liveClassroomModal").classList.remove("hidden");
 
   const renderRoomUI = (liveData) => {
-    const status = liveData?.liveStatus || "idle"; // idle | live | ended
+    const status = liveData?.liveStatus || "idle";
     const hardMute = Boolean(liveData?.hardMuteLocked);
     const deckUrl = liveData?.presentationUrl || course.presentationUrl || "";
     const inPractice = s.liveRoom.practiceMode && status !== "live";
@@ -959,14 +971,12 @@ async function openLiveClassroomModal(course, options = {}) {
       </div>
     `;
 
-    // إعادة ربط الفيديو لو البث المحلي شغّال بالفعل
     const vidEl = document.getElementById("liveRoomVideo");
     if (vidEl && s.liveRoom.stream) {
       vidEl.srcObject = s.liveRoom.stream;
       vidEl.play().catch(() => {});
     }
 
-    // إدارة عدّاد حضور المتدرب التلقائي
     if (!isHost && status === "live") {
       if (!s.liveRoom.attendTimer) {
         s.liveRoom.attendTimer = setInterval(() => {
@@ -985,7 +995,6 @@ async function openLiveClassroomModal(course, options = {}) {
       s.liveRoom.attendTimer = null;
     }
 
-    // أحداث أزرار المدرب / الإدارة
     document.getElementById("btnLivePractice")?.addEventListener("click", () => {
       s.liveRoom.practiceMode = !s.liveRoom.practiceMode;
       renderRoomUI(liveData);
@@ -1000,7 +1009,6 @@ async function openLiveClassroomModal(course, options = {}) {
         });
         s.liveRoom.practiceMode = false;
         showToast("بدأت المحاضرة المباشرة الآن وتم إشعار المتدربين 🔴");
-        // إشعار المتدربين المؤكدين بدخول المحاضرة
         const snap = await getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", course.id)));
         snap.docs.forEach((d) => {
           const b = d.data();
@@ -1101,7 +1109,6 @@ async function openLiveClassroomModal(course, options = {}) {
     });
   };
 
-  // متابعة لحظية لحالة القاعة في Firestore
   s.liveRoom.unsub = onSnapshot(doc(db, "home_posts", course.id), (snap) => {
     const liveData = snap.exists() ? { id: snap.id, ...snap.data() } : course;
     renderRoomUI(liveData);
@@ -1880,6 +1887,7 @@ async function deleteHomePost(id) {
 function getCoursesCtx() {
   return {
     core, s, isSuperAdmin,
+    getCourseCommissionPct,
     formatCourseProviderLine, formatCourseModeLine,
     getEffectiveCourses, openChatThread,
     openAccountWithTab, openLiveClassroomModal, loadAllData
@@ -1992,6 +2000,7 @@ function openAdminEditCourseModal(course, approveOnSave = false) {
 
 async function handleAdminCancelCourse(course) {
   const { t, getLocalizedText, showToast, sendNotification } = core();
+  const commPct = getCourseCommissionPct();
   try {
     if (course.isSeed) {
       await setDoc(doc(db, "home_posts", course.id), {
@@ -2009,17 +2018,31 @@ async function handleAdminCancelCourse(course) {
     const snap = await getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", course.id)));
     const titleAr = course.title?.ar || getLocalizedText(course.title, "ar");
     const titleEn = course.title?.en || getLocalizedText(course.title, "en");
+    let totalPendingDeduct = 0;
+    let trainerIdForDeduct = course.trainerId || "";
 
     for (const d of snap.docs) {
       const b = d.data();
       if (b.requestType !== "course_booking" || b.status === "cancelled" || b.status === "rejected") continue;
       const amt = Number(b.amountEGP || 0);
+      if (b.trainerId) trainerIdForDeduct = b.trainerId;
+
       if (b.paidFromWallet && b.status === "approved" && amt > 0) {
         const uSnap = await getDoc(doc(db, "users", b.userId));
         if (uSnap.exists()) {
           await updateDoc(doc(db, "users", b.userId), { balanceEGP: Number(uSnap.data().balanceEGP || 0) + amt });
         }
-        await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", cancelledByAdmin: true, refundedEGP: amt });
+        if (b.payoutStatus === "pending") {
+          const pct = Number(b.commissionPct ?? commPct);
+          const net = b.trainerNetEGP !== undefined ? Number(b.trainerNetEGP) : Math.max(0, amt - Math.round((amt * pct) / 100));
+          totalPendingDeduct += net;
+        }
+        await updateDoc(doc(db, "wallet_requests", d.id), {
+          status: "cancelled",
+          payoutStatus: "refunded",
+          cancelledByAdmin: true,
+          refundedEGP: amt
+        });
         sendNotification({
           userId: b.userId, type: "course_cancelled_admin",
           titleAr: "إلغاء كورس ورد المبلغ كاملاً لمحفظتك", titleEn: "Course Cancelled — Full Refund Issued",
@@ -2028,7 +2051,7 @@ async function handleAdminCancelCourse(course) {
           route: { tab: "account", subTab: "wallet" }
         });
       } else {
-        await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", cancelledByAdmin: true });
+        await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", payoutStatus: "refunded", cancelledByAdmin: true });
         sendNotification({
           userId: b.userId, type: "course_cancelled_admin",
           titleAr: "إشعار بإلغاء كورس", titleEn: "Course Cancellation Notice",
@@ -2036,6 +2059,10 @@ async function handleAdminCancelCourse(course) {
           bodyEn: `Course (${titleEn}) that you reserved has been cancelled.`
         });
       }
+    }
+
+    if (trainerIdForDeduct && totalPendingDeduct > 0) {
+      await deductTrainerPendingBalance(trainerIdForDeduct, totalPendingDeduct);
     }
 
     showToast(t("courseCancelledRefunded"));
@@ -2221,6 +2248,8 @@ async function handleTrainerCourseSubmit(e) {
       depositPaidEGP: depositNeeded,
       depositRefunded: false,
       commissionPct: getCourseCommissionPct(),
+      fundsFrozen: false,
+      payoutCompleted: false,
       title: titleBi,
       startDate: document.getElementById("inpTrStart").value || "2027-01-25",
       priceEGP: Number(document.getElementById("inpTrPrice").value || 0),
@@ -2798,7 +2827,7 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${t(key)}</span>`;
 }
 
-// ===== تبويب طلباتي (مع القاعة الأونلاين + الحضور + الشهادات) =====
+// ===== تبويب طلباتي (مع القاعة الأونلاين + الحضور + الشهادات + تسوية المعلّق عند الإلغاء) =====
 function renderRequestsTab() {
   const tab = document.getElementById("tab-requests");
   if (!tab) return;
@@ -2841,6 +2870,7 @@ function renderRequestsTab() {
                 <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))}</div>
                 <div class="muted-xs">${escapeHtml(formatCourseModeLine(c))}</div>
                 <div class="muted-xs">${c.priceEGP} ${t("egp")} • 📅 ${escapeHtml(c.startDate || "")}${c.depositPaidEGP ? ` • جدية: ${c.depositPaidEGP} ج.م` : ""}</div>
+                ${c.fundsFrozen ? `<div class="muted-xs" style="color:#dc2626;font-weight:800">🔒 الرصيد المعلّق للكورس مجمّد مؤقتاً لمراجعة الإدارة</div>` : ""}
               </div>
               ${c.cancelled ? `<span class="status-badge status-cancelled">ملغي</span>` : getReqStatusBadge(c.approvalStatus || "pending")}
             </div>
@@ -3113,10 +3143,24 @@ function renderRequestsTab() {
           const newBal = Number(state.userData?.balanceEGP || 0) + refund;
           await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
           state.userData.balanceEGP = newBal;
-          await updateDoc(doc(db, "wallet_requests", w.id), { status: "cancelled", cancelledFeeEGP: fee, refundedEGP: refund });
+
+          if (w.payoutStatus === "pending" && w.trainerId) {
+            const pct = Number(w.commissionPct ?? getCourseCommissionPct());
+            const netToDeduct = w.trainerNetEGP !== undefined
+              ? Number(w.trainerNetEGP)
+              : Math.max(0, amt - Math.round((amt * pct) / 100));
+            await deductTrainerPendingBalance(w.trainerId, netToDeduct);
+          }
+
+          await updateDoc(doc(db, "wallet_requests", w.id), {
+            status: "cancelled",
+            payoutStatus: "refunded",
+            cancelledFeeEGP: fee,
+            refundedEGP: refund
+          });
           showToast(t("bookingCancelledFee"));
         } else {
-          await updateDoc(doc(db, "wallet_requests", w.id), { status: "cancelled" });
+          await updateDoc(doc(db, "wallet_requests", w.id), { status: "cancelled", payoutStatus: "refunded" });
           showToast(t("bookingCancelledFree"));
         }
         sendNotification({
