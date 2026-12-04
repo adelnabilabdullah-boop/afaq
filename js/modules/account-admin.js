@@ -1,4 +1,4 @@
-// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، الشهادات A4، ولوحة الإدارة الشاملة (v15) =====
+// ===== وحدة حسابي، التوثيق الديناميكي بـ OCR، الشهادات A4، ولوحة الإدارة الشاملة =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -14,6 +14,11 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { SPECIALTY_KEYS } from "../data/catalog.js?v=15";
+import {
+  openAdminBrandAssetsUploadModal,
+  openBrandAssetsDownloadModal,
+  openCertificateA4Modal as openCertA4Direct
+} from "./courses-system.js?v=18";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -208,7 +213,10 @@ function renderPortfolioSection(body, ctx) {
   body.querySelectorAll(".btn-pf-view-cert").forEach((b) =>
     b.addEventListener("click", () => {
       const cert = afaqCerts[Number(b.dataset.cidx)];
-      if (cert && openCertificateA4Modal) openCertificateA4Modal(cert, getCoursesCtx());
+      if (cert) {
+        const fn = openCertA4Direct || openCertificateA4Modal;
+        if (fn) fn(cert, getCoursesCtx());
+      }
     })
   );
   body.querySelectorAll(".btn-pf-hardcopy-cert").forEach((b) =>
@@ -281,10 +289,12 @@ function renderPortfolioSection(body, ctx) {
   );
 }
 
-// ===== 2. المحفظة (شحن + سحب) =====
+// ===== 2. المحفظة (شحن + سحب مع شرط تطابق الاسم) =====
 function renderWalletSection(body, ctx) {
   const { core, s, compressImageFile, loadAllData } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
+  const role = state.userData?.role || "seeker";
+  const canWithdraw = ["trainer", "center"].includes(role) || ctx.isSuperAdmin?.();
   s.tempWalletProofBase64 = "";
 
   body.innerHTML = `
@@ -315,14 +325,24 @@ function renderWalletSection(body, ctx) {
 
     <div class="section-card">
       <div class="section-title">⬇️ ${t("withdrawTitle")}</div>
-      <form id="withdrawForm" style="margin-top:8px">
-        <div class="form-row">
-          <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")}</label><input type="number" id="inpWithdrawAmount" class="input" min="50" required placeholder="200" /></div>
-          <div class="form-group"><label class="form-label">${t("withdrawMethodLabel")}</label><select id="inpWithdrawMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
-        </div>
-        <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="01xxxxxxxxx / name@instapay / IBAN" /></div>
-        <button type="submit" id="btnSendWithdraw" class="btn-outline full-width">${t("sendWithdrawBtn")}</button>
-      </form>
+      <div class="note-box" style="margin-top:8px;margin-bottom:10px">
+        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> (أو استرداد الرصيد في حالة إلغاء كورس).<br/>
+        • يُشترط <b>تطابق اسم صاحب الحساب البنكي أو المحفظة</b> مع الاسم المسجّل على آفاق (<b>${escapeHtml(state.userData?.name || "")}</b>)، ويتم التحويل خلال <b>يوم عمل واحد</b>.
+      </div>
+      ${canWithdraw || Number(state.userData?.balanceEGP || 0) > 0 ? `
+        <form id="withdrawForm" style="margin-top:8px">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")}</label><input type="number" id="inpWithdrawAmount" class="input" min="50" required placeholder="200" /></div>
+            <div class="form-group"><label class="form-label">${t("withdrawMethodLabel")}</label><select id="inpWithdrawMethod" class="select-input"><option value="bank">${t("methodBank")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="instapay">${t("methodInstaPay")}</option></select></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">اسم صاحب الحساب البنكي / المحفظة (مطابق للاسم المسجّل) *</label>
+            <input type="text" id="inpWithdrawHolderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" />
+          </div>
+          <div class="form-group"><label class="form-label">${t("withdrawDestLabel")} (اسم البنك + رقم الحساب / رقم المحفظة)</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="مثال: البنك الأهلي - 123456789 / 01xxxxxxxxx" /></div>
+          <button type="submit" id="btnSendWithdraw" class="btn-outline full-width">${t("sendWithdrawBtn")}</button>
+        </form>
+      ` : `<p class="muted-sm">لا يوجد رصيد قابل للسحب حالياً.</p>`}
     </div>
   `;
 
@@ -380,23 +400,26 @@ function renderWalletSection(body, ctx) {
     } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
   });
 
-  document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
+  document.getElementById("withdrawForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const amount = Number(document.getElementById("inpWithdrawAmount").value || 0);
     if (amount > Number(state.userData?.balanceEGP || 0)) return showToast(t("withdrawInsufficient"));
     const btn = document.getElementById("btnSendWithdraw");
     btn.disabled = true;
     const method = document.getElementById("inpWithdrawMethod").value;
+    const holderName = document.getElementById("inpWithdrawHolderName").value.trim();
     const dest = document.getElementById("inpWithdrawDest").value.trim();
     try {
       await addDoc(collection(db, "wallet_requests"), {
         requestType: "withdrawal", userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
-        amountEGP: amount, method, destination: dest, reference: dest, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+        accountHolderName: holderName,
+        amountEGP: amount, method, destination: dest, reference: `${holderName} — ${dest}`,
+        status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
       sendNotification({
         userId: "ADMIN", type: "wallet_withdrawal",
-        titleAr: "طلب سحب رصيد جديد", titleEn: "New Withdrawal Request",
-        bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ج.م إلى (${dest})`,
+        titleAr: "طلب سحب رصيد جديد (خلال يوم عمل)", titleEn: "New Withdrawal Request",
+        bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ج.م — صاحب الحساب: (${holderName}) إلى (${dest})`,
         bodyEn: `${state.userData?.name || state.user.email} requested ${amount} EGP payout to (${dest})`
       });
       showToast(t("withdrawSent"));
@@ -494,7 +517,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     ${subCardHtml}
     <div class="section-card" style="margin-top:0">
       <div class="section-title">📷 ${isRenewal ? "تجديد / تحديث المستندات والاعتماد" : t("verifyTitle")}</div>
-      <p class="muted-sm">يمكنك التصوير بالكاميرا مباشرة أو رفع ملف من جهازك. سيقوم النظام بمسح الأرقام تلقائياً، ويمكنك تعديلها يدوياً إذا أخطأ المسح (ويظهر ذلك للإدارة للمراجعة).</p>
+      <p class="muted-sm">🔒 المستندات تُرفع <b>بسرية تامة لإدارة آفاق فقط</b> ولا تظهر للجمهور. سيقوم النظام بمسح الأرقام تلقائياً ويمكنك تعديلها يدوياً.</p>
 
       ${role === "seeker" ? `
         <div class="company-info-banner" style="margin-top:8px">
@@ -765,7 +788,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
 // ===== 4. الإعدادات وبورتفوليو الجهة أو المدرب =====
 function renderAccountSettingsSection(body, ctx) {
   const {
-    core, s, compressImageFile, isPageOwnerAccount,
+    core, s, compressImageFile, isPageOwnerAccount, getCoursesCtx,
     loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   } = ctx;
   const { state, t, escapeHtml, getLocalizedText, showToast } = core();
@@ -774,6 +797,7 @@ function renderAccountSettingsSection(body, ctx) {
   const isAr = state.lang === "ar";
   const myPage = s.agencyPages.find((p) => p.id === state.user.uid) || {};
   const isTrainer = curRole === "trainer";
+  const isTrainingProvider = curRole === "trainer" || curRole === "center";
 
   s.tempEntityLogoBase64 = myPage.logoBase64 || "";
   s.draftEntityServices = Array.isArray(myPage.services)
@@ -862,7 +886,17 @@ function renderAccountSettingsSection(body, ctx) {
   };
 
   body.innerHTML = `
-    <div class="section-card" style="margin-top:0">
+    ${isTrainingProvider ? `
+      <div class="section-card" style="margin-top:0;border-inline-start:4px solid #c89d3c">
+        <div class="section-title">🎨 ملفات الهوية البصرية للمدربين والمراكز</div>
+        <p class="muted-sm" style="margin-bottom:10px">
+          التزام إجباري: رفع البريزنتيشن قبل المحاضرة بـ <b>3–7 أيام (وبحد أقصى 48 ساعة)</b> مع وضع <b>لوجو آفاق</b> في الأونلاين و<b>بنر آفاق</b> في قاعة الأوفلاين.
+        </p>
+        <button type="button" id="btnTrainerDownloadKitSettings" class="btn-gold full-width">📥 تحميل لوجو آفاق الرسمي وبنر القاعات</button>
+      </div>
+    ` : ""}
+
+    <div class="section-card" style="${isTrainingProvider ? "" : "margin-top:0"}">
       <div class="section-title">⚙️ ${t("changeRoleTitle")}</div>
       <p class="muted-sm">${t("roleOfficeNote")}</p>
       <div class="form-group" style="margin-top:8px">
@@ -948,6 +982,10 @@ function renderAccountSettingsSection(body, ctx) {
       </div>
     ` : ""}
   `;
+
+  document.getElementById("btnTrainerDownloadKitSettings")?.addEventListener("click", () => {
+    openBrandAssetsDownloadModal(getCoursesCtx ? getCoursesCtx() : ctx);
+  });
 
   if (isPageOwnerAccount()) {
     drawEntityServices();
@@ -1207,7 +1245,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 2. تبويب البلاغات (🚩 Reports)
+  // 2. تبويب البلاغات (🚩 Reports + نظام الإنذارات 1 - 2 - 3)
   if (s.adminSubTab === "reports") {
     const reps = s.adminReports || [];
     if (!reps.length) { sub.innerHTML = `<div class="card empty-state"><p>لا توجد بلاغات واردة حالياً.</p></div>`; return; }
@@ -1217,22 +1255,89 @@ function renderAdminPanelSection(body, ctx) {
           <div>
             <span class="report-reason-badge">🚩 ${escapeHtml(r.reason || "بلاغ مخالفة")}</span>
             <div style="font-weight:800;color:var(--navy)">${escapeHtml(r.targetTitle || "-")}</div>
-            <div class="muted-xs">النوع: ${escapeHtml(r.targetType || "")} • المُبلّغ: ${escapeHtml(r.reporterName || r.reporterEmail || "")}</div>
+            <div class="muted-xs">
+              الفئة: <b>${escapeHtml(r.targetType || "")}</b> • المُبلّغ: ${escapeHtml(r.reporterName || r.reporterEmail || "")}
+            </div>
+            ${r.autoFreezePendingCourseFunds ? `<div class="deck-status-pill warn" style="margin-top:5px">🔒 بلاغ كورس — يُنصح بتجميد الرصيد المعلّق لحين الفصل</div>` : ""}
           </div>
           ${getReqStatusBadge(r.status === "resolved" ? "approved" : "pending")}
         </div>
         <div class="note-box">${escapeHtml(r.details || "-")}</div>
         ${r.status === "pending" ? `
-          <div class="actions-row">
-            ${["jobs", "agency_posts", "home_posts"].includes(r.targetCollection)
-              ? `<button class="btn-danger-outline btn-rep-del-post" data-rid="${r.id}">🗑️ حذف المنشور المخالف</button>` : ""}
+          <div class="actions-row" style="flex-wrap:wrap">
             ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
-              ? `<button class="btn-danger-outline btn-rep-suspend" data-rid="${r.id}">⛔ تجميد الحساب</button>` : ""}
-            <button class="btn-success btn-rep-resolve" data-rid="${r.id}">✓ تمت المراجعة</button>
+              ? `<button class="btn-gold btn-sm btn-rep-strike" data-rid="${r.id}">⚠️ توجيه إنذار رسمي (1–2–3)</button>` : ""}
+            ${["jobs", "agency_posts", "home_posts"].includes(r.targetCollection)
+              ? `<button class="btn-danger-outline btn-sm btn-rep-del-post" data-rid="${r.id}">🗑️ حذف المنشور المخالف</button>` : ""}
+            ${r.targetOwnerId && r.targetOwnerId !== "ADMIN"
+              ? `<button class="btn-danger-outline btn-sm btn-rep-suspend" data-rid="${r.id}">⛔ حظر/تجميد فوري</button>` : ""}
+            <button class="btn-success btn-sm btn-rep-resolve" data-rid="${r.id}">✓ تمت المراجعة</button>
           </div>
         ` : ""}
       </div>
     `).join("");
+
+    // توجيه إنذار رسمي متدرج (1 -> 2 -> 3 = حظر تلقائي)
+    sub.querySelectorAll(".btn-rep-strike").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const r = reps.find((x) => x.id === btn.dataset.rid);
+        if (!r || !r.targetOwnerId) return;
+        const ok = await core().showConfirm({
+          title: "⚠️ توجيه إنذار رسمي (نظام 1 – 2 – 3)",
+          bodyHtml: `سيتم تسجيل إنذار رسمي في ملف صاحب (<b>${escapeHtml(r.targetTitle)}</b>) بسبب: <b>${escapeHtml(r.reason)}</b>.<br/>• عند الوصول للإنذار <b>رقم 3</b> يتم حظر الحساب تلقائياً.`
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          const uRef = doc(db, "users", r.targetOwnerId);
+          const uSnap = await getDoc(uRef);
+          const curCount = Number(uSnap.data()?.warningsCount || 0);
+          const nextCount = curCount + 1;
+          const prevLog = Array.isArray(uSnap.data()?.warningsLog) ? uSnap.data().warningsLog : [];
+          prevLog.unshift({
+            strike: nextCount,
+            reason: r.reason || "مخالفة معايير آفاق",
+            reportId: r.id,
+            atMs: Date.now()
+          });
+
+          const updates = { warningsCount: nextCount, warningsLog: prevLog };
+          if (nextCount >= 3) {
+            updates.status = "suspended";
+            updates.verified = false;
+            try { await updateDoc(doc(db, "agency_pages", r.targetOwnerId), { verified: false, activated: false }); } catch (_) {}
+          }
+          await setDoc(uRef, updates, { merge: true });
+          await updateDoc(doc(db, "reports", r.id), { status: "resolved", actionTaken: `strike_${nextCount}` });
+
+          sendNotification({
+            userId: r.targetOwnerId,
+            type: "office_rejected",
+            titleAr: nextCount >= 3 ? "⛔ تم حظر حسابك بعد الإنذار الثالث (3/3)" : `⚠️ إنذار رسمي من إدارة آفاق (${nextCount}/3)`,
+            titleEn: nextCount >= 3 ? "Account Blocked (Strike 3/3)" : `Official Warning (${nextCount}/3)`,
+            bodyAr: nextCount >= 3
+              ? `تم حظر حسابك تلقائياً بعد تسجيل الإنذار الثالث بسبب: (${r.reason}).`
+              : `تم تسجيل الإنذار رقم (${nextCount} من 3) على حسابك بسبب: (${r.reason}). يرجى الالتزام بمعايير آفاق لتجنب الحظر.`,
+            bodyEn: `Warning ${nextCount}/3 logged for: ${r.reason}.`
+          });
+
+          sendNotification({
+            userId: r.reporterId,
+            type: "report_resolved",
+            titleAr: "تمت مراجعة بلاغك واتخاذ إجراء رسمي ✓",
+            titleEn: "Report Reviewed ✓",
+            bodyAr: `شكراً لتعاونك؛ تم تسجيل إجراء إداري (إنذار ${nextCount}/3) بخصوص بلاغك على (${r.targetTitle}).`,
+            bodyEn: "Action has been taken on your report."
+          });
+
+          showToast(nextCount >= 3 ? "تم تسجيل الإنذار الثالث وحظر الحساب تلقائياً ⛔" : `تم تسجيل الإنذار رقم (${nextCount}/3) وإشعار الحساب ⚠️`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      })
+    );
 
     sub.querySelectorAll(".btn-rep-del-post").forEach((btn) =>
       btn.addEventListener("click", async () => {
@@ -1254,14 +1359,14 @@ function renderAdminPanelSection(body, ctx) {
       btn.addEventListener("click", async () => {
         const r = reps.find((x) => x.id === btn.dataset.rid);
         if (!r || !r.targetOwnerId) return;
-        const ok = await core().showConfirm({ title: "تجميد الحساب المخالف", bodyHtml: `هل تريد تجميد حساب صاحب (<b>${escapeHtml(r.targetTitle)}</b>) وإزالة توثيقه؟` });
+        const ok = await core().showConfirm({ title: "تجميد/حظر فوري للحساب المخالف", bodyHtml: `هل تريد حظر حساب صاحب (<b>${escapeHtml(r.targetTitle)}</b>) فوراً وإزالة توثيقه؟` });
         if (!ok) return;
         try {
           await setDoc(doc(db, "users", r.targetOwnerId), { status: "suspended", verified: false }, { merge: true });
           try { await updateDoc(doc(db, "agency_pages", r.targetOwnerId), { verified: false, activated: false }); } catch (_) {}
           await updateDoc(doc(db, "reports", r.id), { status: "resolved", actionTaken: "suspended_user" });
           sendNotification({ userId: r.reporterId, type: "report_resolved", titleAr: "تمت مراجعة بلاغك وتجميد الحساب المخالف ✓", titleEn: "Report Action Taken ✓", bodyAr: `شكراً لك؛ تم اتخاذ الإجراء القانوني وتجميد الحساب المُبلّغ عنه.`, bodyEn: "Action taken on your report." });
-          showToast("تم تجميد الحساب وإغلاق البلاغ ✓");
+          showToast("تم حظر الحساب وإغلاق البلاغ ✓");
           await loadAllData();
         } catch (err) { showToast(err.message); }
       })
@@ -1279,7 +1384,7 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 3. المحفظة + طلبات الشهادات الورقية (300 ج.م)
+  // 3. المحفظة + طلبات الشهادات الورقية (300 ج.م مع زر الطباعة بدون ختم)
   if (s.adminSubTab === "wallet") {
     const hardcopies = s.adminHardcopyReqs || [];
     const ops = s.adminWalletReqs.filter((w) => !["course_booking", "cert_hardcopy"].includes(w.requestType));
@@ -1307,7 +1412,8 @@ function renderAdminPanelSection(body, ctx) {
                   ? `<span class="status-badge status-interview">مدفوع — جاري التجهيز</span>`
                   : `<span class="status-badge status-pending">انتظار الدفع</span>`}
             </div>
-            <div class="contact-actions-bar">
+            <div class="contact-actions-bar" style="flex-wrap:wrap">
+              <button class="btn-gold btn-sm btn-print-hc-cert" data-code="${escapeHtml(h.certCode)}">🖨️ معاينة وطباعة للختم اليدوي</button>
               <button class="btn-contact btn-chat btn-chat-hc" data-uid="${h.userId}" data-name="${escapeHtml(h.userName)}">💬 شات</button>
               <a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(h.phone, `مرحباً ${h.userName} — بخصوص طلب الشهادة الورقية (${h.certCode}) من منصة آفاق`)}">🟢 واتساب</a>
               <a class="btn-contact btn-call" href="tel:${escapeHtml(h.phone)}">📞 اتصال</a>
@@ -1327,6 +1433,7 @@ function renderAdminPanelSection(body, ctx) {
                   ${w.requestType === "withdrawal" ? "⬇️ طلب سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس (مدرب / مركز)" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ طلب شحن"}: ${w.amountEGP} ${t("egp")}
                 </div>
                 <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
+                ${w.accountHolderName ? `<div class="muted-xs" style="color:#0B1F3A;font-weight:700">🪪 اسم صاحب الحساب البنكي/المحفظة: ${escapeHtml(w.accountHolderName)}</div>` : ""}
               </div>
               ${getReqStatusBadge(w.status)}
             </div>
@@ -1337,6 +1444,19 @@ function renderAdminPanelSection(body, ctx) {
       ` : ""}
     `;
 
+    sub.querySelectorAll(".btn-print-hc-cert").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const code = btn.dataset.code;
+        if (!code) return;
+        const cSnap = await getDoc(doc(db, "certificates", code));
+        if (cSnap.exists()) {
+          openCertA4Direct(cSnap.data(), getCoursesCtx());
+        } else {
+          showToast("تعذّر العثور على الشهادة في قاعدة البيانات.");
+        }
+      })
+    );
+
     sub.querySelectorAll(".btn-chat-hc").forEach((b) =>
       b.addEventListener("click", () => startDirectChat(b.dataset.uid, b.dataset.name))
     );
@@ -1346,16 +1466,19 @@ function renderAdminPanelSection(body, ctx) {
         if (!h) return;
         btn.disabled = true;
         await updateDoc(doc(db, "wallet_requests", h.id), { shippingStatus: "shipped", shippedAtMs: Date.now() });
+        if (h.certCode) {
+          try { await updateDoc(doc(db, "certificates", h.certCode), { isPrintedPaper: true }); } catch (_) {}
+        }
         sendNotification({
           userId: h.userId,
           type: "cert_issued",
           titleAr: "🚚 تم شحن شهادتك الورقية المعتمدة من آفاق ✓",
           titleEn: "Your Hardcopy Certificate Has Been Shipped ✓",
-          bodyAr: `تم تجهيز وشحن شهادتك الورقية (${h.certCode}) إلى عنوانك (${h.city} — ${h.address}).`,
+          bodyAr: `تم تجهيز وشحن شهادتك الورقية (${h.certCode}) إلى عنوانك (${h.city} — ${h.address}) وتحديث حالتها في التحقق QR.`,
           bodyEn: `Your hardcopy certificate (${h.certCode}) has been shipped.`,
           route: { tab: "requests" }
         });
-        showToast("تم تأكيد الشحن وإرسال إشعار للمتدرب ✓");
+        showToast("تم تأكيد الشحن وتحديث حالة الـ QR وإرسال إشعار للمتدرب ✓");
         await loadAllData();
       })
     );
@@ -1397,13 +1520,23 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 4. مراجعة الكورسات + طلبات التأجيل والإلغاء + داشبورد الحضور للكورسات الجارية
+  // 4. مراجعة الكورسات + طلبات التأجيل والإلغاء + زر رفع لوجو وبنر المدربين
   if (s.adminSubTab === "courses") {
     const commPct = getCourseCommissionPct();
     const changeReqs = s.adminCourseChangeReqs || [];
     const activeCourses = getEffectiveCourses ? getEffectiveCourses().filter((c) => !c.isSeed) : [];
 
     sub.innerHTML = `
+      <div class="section-card" style="margin-top:0;margin-bottom:12px;border-inline-start:4px solid #c89d3c">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <div>
+            <strong style="color:var(--navy)">🎨 لوجو الأونلاين وبنر قاعات الأوفلاين للمدربين والمراكز</strong>
+            <div class="muted-xs">ارفع اللوجو أو البنر (بالـ QR ولينك Google Play) ليظهر فوراً للتحميل عند جميع المدربين والمراكز.</div>
+          </div>
+          <button type="button" id="btnAdmBrandAssetsCourses" class="btn-gold btn-sm">⚙️ رفع / تحديث اللوجو والبنر</button>
+        </div>
+      </div>
+
       ${changeReqs.length ? `
         <div class="section-title" style="margin-bottom:8px">⚠️ طلبات تأجيل وإلغاء الكورسات (${pendingCourseChanges.length} قيد المراجعة)</div>
         ${changeReqs.map((r) => {
@@ -1469,7 +1602,7 @@ function renderAdminPanelSection(body, ctx) {
           }).join("")}
 
       ${activeCourses.length ? `
-        <div class="section-title" style="margin:14px 0 8px">📋 الكورسات المنشورة الحالية (مراقبة الحضور والشهادات)</div>
+        <div class="section-title" style="margin:14px 0 8px">📋 الكورسات المنشورة الحالية (البريزنتيشن 48 ساعة + الحضور والشهادات)</div>
         ${activeCourses.map((c) => `
           <div class="admin-audit-card">
             <div class="applicant-head">
@@ -1477,12 +1610,16 @@ function renderAdminPanelSection(body, ctx) {
                 <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
                 <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")}</div>
               </div>
-              <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 الحضور والجروب</button>
+              <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 البريزنتيشن والحضور</button>
             </div>
           </div>
         `).join("")}
       ` : ""}
     `;
+
+    document.getElementById("btnAdmBrandAssetsCourses")?.addEventListener("click", () => {
+      openAdminBrandAssetsUploadModal(getCoursesCtx ? getCoursesCtx() : ctx);
+    });
 
     sub.querySelectorAll(".btn-adm-approve-crs-chg").forEach((btn) =>
       btn.addEventListener("click", async () => {
@@ -1569,19 +1706,39 @@ function renderAdminPanelSection(body, ctx) {
     return;
   }
 
-  // 6. إصدار شهادة QR يدوياً من الإدارة
+  // 6. إصدار شهادة QR يدوياً + زر رفع لوجو وبنر الأوفلاين من الإدارة
   if (s.adminSubTab === "certs") {
     sub.innerHTML = `
+      <div class="section-card" style="margin-top:0;margin-bottom:12px;border-inline-start:4px solid #c89d3c">
+        <div class="section-title">🎨 إضافة لوجو الأونلاين وبنر القاعات الأوفلاين (للمدربين والمراكز)</div>
+        <p class="muted-sm" style="margin-bottom:10px">ارفع هنا بنر القاعات الأوفلاين (بعد إضافة كود QR ولينك Google Play) أو حدّث اللوجو، وسيظهر فوراً للمدربين والأكاديميات للتحميل.</p>
+        <button type="button" id="btnAdmBrandAssetsCerts" class="btn-gold full-width">📤 إضافة / تحديث اللوجو وبنر الأوفلاين</button>
+      </div>
+
       <div class="section-card" style="margin-top:0">
         <div class="section-title">🏅 ${t("issueCertTitle")}</div>
         <form id="issueCertForm" style="margin-top:10px">
           <div class="form-group"><label class="form-label">${t("issueCertEmail")}</label><input type="email" id="inpCertEmail" class="input" required placeholder="user@gmail.com" /></div>
           <div class="form-group"><label class="form-label">الاسم الرباعي بالإنجليزية (للشهادة) *</label><input type="text" id="inpCertStudent" class="input" dir="ltr" required placeholder="Adel Nabil Abdalla Mohamed" /></div>
           <div class="form-group"><label class="form-label">اسم الكورس بالإنجليزية (للشهادة) *</label><input type="text" id="inpCertCourse" class="input" dir="ltr" required placeholder="Construction Site Management" /></div>
+          <div class="form-group">
+            <label class="form-label">اسم الأكاديمية / مركز التدريب الشريك (اختياري — اتركه فارغاً للمدرب الفردي)</label>
+            <input type="text" id="inpCertPartner" class="input" dir="ltr" placeholder="e.g., Nile Engineering Academy" />
+          </div>
+          <label class="checkbox-row" style="margin-bottom:10px">
+            <input type="checkbox" id="chkCertIsPaper" />
+            <span>تسجيلها في QR كـ (نسخة رقمية + مطبوعة ورقياً ومختومة)</span>
+          </label>
           <button type="submit" id="btnIssueCert" class="btn-primary full-width">${t("issueCertBtn")}</button>
         </form>
+        <div id="lastIssuedCertPreviewBox" style="margin-top:12px"></div>
       </div>
     `;
+
+    document.getElementById("btnAdmBrandAssetsCerts")?.addEventListener("click", () => {
+      openAdminBrandAssetsUploadModal(getCoursesCtx ? getCoursesCtx() : ctx);
+    });
+
     document.getElementById("issueCertForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("btnIssueCert");
@@ -1589,18 +1746,41 @@ function renderAdminPanelSection(body, ctx) {
       const email = document.getElementById("inpCertEmail").value.trim().toLowerCase();
       const studentName = document.getElementById("inpCertStudent").value.trim();
       const courseTitle = document.getElementById("inpCertCourse").value.trim();
+      const partnerName = (document.getElementById("inpCertPartner")?.value || "").trim();
+      const isPrintedPaper = Boolean(document.getElementById("chkCertIsPaper")?.checked);
       const code = `AFAQ-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
       const issueDate = new Date().toISOString().slice(0, 10);
+
+      const certData = {
+        code,
+        studentEmail: email,
+        studentNameEn: studentName,
+        courseTitleEn: courseTitle,
+        providerType: partnerName ? "academy" : "afaq",
+        partnerName,
+        providerLineEn: partnerName ? `In Partnership with ${partnerName}` : "",
+        isPrintedPaper,
+        issueDate,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
+      };
+
       try {
-        await setDoc(doc(db, "certificates", code), {
-          code, studentEmail: email, studentNameEn: studentName, courseTitleEn: courseTitle,
-          providerLineEn: "Afaq Training Platform", issueDate, createdAt: serverTimestamp(), createdAtMs: Date.now()
-        });
+        await setDoc(doc(db, "certificates", code), certData);
         const uSnap = await getDocs(query(collection(db, "users"), where("email", "==", email)));
         if (!uSnap.empty) {
           const uDoc = uSnap.docs[0];
           const existingCerts = Array.isArray(uDoc.data().afaqCertificates) ? uDoc.data().afaqCertificates : [];
-          existingCerts.unshift({ code, studentNameEn: studentName, courseTitleEn: courseTitle, courseTitle, issueDate });
+          existingCerts.unshift({
+            code,
+            studentNameEn: studentName,
+            courseTitleEn: courseTitle,
+            courseTitle,
+            partnerName,
+            providerType: certData.providerType,
+            isPrintedPaper,
+            issueDate
+          });
           await updateDoc(doc(db, "users", uDoc.id), { afaqCertificates: existingCerts });
           sendNotification({
             userId: uDoc.id, type: "cert_issued",
@@ -1611,6 +1791,18 @@ function renderAdminPanelSection(body, ctx) {
         }
         showToast(`${t("certIssuedSuccess")} (${code})`);
         document.getElementById("issueCertForm").reset();
+        const box = document.getElementById("lastIssuedCertPreviewBox");
+        if (box) {
+          box.innerHTML = `
+            <div class="note-box" style="margin:0">
+              ✅ صدرت الشهادة بكود <b>${escapeHtml(code)}</b> —
+              <button type="button" id="btnOpenLastIssuedCert" class="btn-gold btn-sm" style="margin-top:6px">👁️ معاينة / طباعة A4 (إلكترونية أو ورقية بدون ختم)</button>
+            </div>
+          `;
+          document.getElementById("btnOpenLastIssuedCert")?.addEventListener("click", () => {
+            openCertA4Direct(certData, getCoursesCtx());
+          });
+        }
       } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
     });
     return;
@@ -1622,6 +1814,9 @@ function renderAdminPanelSection(body, ctx) {
     <div class="section-card" style="margin-top:0">
       <div class="section-title">💰 لوحة التحكم في الأسعار، الاشتراكات، المجاني، والعمولات</div>
       <p class="muted-sm">غيّر أي سعر أو صفّره (0) لإلغائه في أي لحظة دون تعديل كود.</p>
+      <div style="margin:10px 0">
+        <button type="button" id="btnAdmBrandAssetsSettings" class="btn-gold full-width">🎨 إدارة لوجو الأونلاين وبنر قاعات الأوفلاين (للمدربين والمراكز)</button>
+      </div>
       <form id="transferSettingsForm" style="margin-top:10px">
         <div class="doc-capture-box">
           <div class="form-label">🎁 الفترة التجريبية المجانية للمكاتب</div>
@@ -1647,8 +1842,8 @@ function renderAdminPanelSection(body, ctx) {
         <div class="doc-capture-box">
           <div class="form-label">⭐ باقات تمييز الإعلانات (للباحثين عن عمل والمكاتب)</div>
           <div class="form-row">
-            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 7 أيام (ج.م)</label><input type="number" id="inpSetFeat7" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice7d ?? 50)}" /></div>
-            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 30 يوم / شهر (ج.م)</label><input type="number" id="inpSetFeat30" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice30d ?? 100)}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 7 أيام (ج.م)</label><input type="number" id="inpSetFeat7" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice7d ?? 100)}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">سعر 30 يوم / شهر (ج.م)</label><input type="number" id="inpSetFeat30" class="input" style="margin-bottom:0" min="0" value="${Number(ts.featuredPrice30d ?? 250)}" /></div>
           </div>
         </div>
 
@@ -1697,6 +1892,10 @@ function renderAdminPanelSection(body, ctx) {
       </form>
     </div>
   `;
+
+  document.getElementById("btnAdmBrandAssetsSettings")?.addEventListener("click", () => {
+    openAdminBrandAssetsUploadModal(getCoursesCtx ? getCoursesCtx() : ctx);
+  });
 
   document.getElementById("transferSettingsForm").addEventListener("submit", async (e) => {
     e.preventDefault();
