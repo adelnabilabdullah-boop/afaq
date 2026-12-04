@@ -1210,7 +1210,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=15");
+      step3Mod = await import("./modules/step3.js?v=19");
     }
     step3Mod.initStep3();
   } catch (err) {
