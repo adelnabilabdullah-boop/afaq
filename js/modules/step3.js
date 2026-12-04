@@ -28,7 +28,7 @@ import {
   SEED_SEEKERS
 } from "../data/catalog.js?v=15";
 import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=15";
-import { renderAccountExtrasView } from "./account-admin.js?v=15";
+import { renderAccountExtrasView } from "./account-admin.js?v=18";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -41,8 +41,9 @@ import {
   handleAdminApproveCoursePostpone,
   openCertificateA4Modal,
   openHardcopyCertModal,
-  payPendingHardcopyRequest
-} from "./courses-system.js?v=15";
+  payPendingHardcopyRequest,
+  openBrandAssetsDownloadModal
+} from "./courses-system.js?v=18";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -61,6 +62,80 @@ const TRAINER_TITLE_OPTIONS = [
 
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
 
+// قوائم البلاغات المصنّفة لـ 3 فئات (كورس/مدرب/أكاديمية — شركة/مكتب/سياحة — مستخدم)
+const REPORT_REASONS_BY_CATEGORY = {
+  course: {
+    titleAr: "🚩 بلاغ على كورس / مدرب / أكاديمية",
+    titleEn: "🚩 Report Course / Trainer / Academy",
+    ar: [
+      "طلب دفع أموال خارج منصة آفاق / تحايل على الدفع",
+      "إلغاء أو تأجيل محاضرة بدون إخطار مسبق",
+      "المحتوى العلمي مخالف لوصف الكورس المعلن",
+      "عدم الالتزام بوضع لوجو آفاق في الأونلاين أو البنر في الأوفلاين",
+      "سوء معاملة أو إساءة داخل القاعة أو الشات الجماعي",
+      "سبب آخر (يرجى التوضيح بالتفاصيل)"
+    ],
+    en: [
+      "Requesting off-platform payment outside Afaq",
+      "Canceling or delaying class without prior notice",
+      "Course content does not match description",
+      "Missing Afaq logo (online) or banner (offline)",
+      "Misconduct in live session or group chat",
+      "Other (explain in details)"
+    ]
+  },
+  company: {
+    titleAr: "🚩 بلاغ على شركة / مكتب عمالة / سياحة",
+    titleEn: "🚩 Report Company / Recruitment / Tourism Office",
+    ar: [
+      "طلب رسوم أو أموال غير معلنة / شبهة نصب",
+      "وظيفة أو عرض سفر وهمي أو بيانات مضللة",
+      "الإخلال بميعاد المقابلة أو تفاصيل العرض",
+      "إساءة استخدام بيانات المتقدمين (الـ CV / الهاتف)",
+      "انتحال صفة أو مكتب غير مرخّص",
+      "سبب آخر (يرجى التوضيح بالتفاصيل)"
+    ],
+    en: [
+      "Undisclosed fees or suspected fraud",
+      "Fake job listing or misleading travel offer",
+      "Failure to honor interview schedule or offer terms",
+      "Misuse of applicant CV or phone data",
+      "Impersonation or unlicensed office",
+      "Other (explain in details)"
+    ]
+  },
+  person: {
+    titleAr: "🚩 بلاغ على مستخدم (باحث / متدرب)",
+    titleEn: "🚩 Report User (Applicant / Trainee)",
+    ar: [
+      "بيانات مزورة أو انتحال صفة في الـ CV",
+      "إزعاج أو إساءة لفظية في الشات أو المحاضرة",
+      "تخلف متكرر عن مواعيد المقابلات بعد تأكيد الحضور",
+      "نشر محتوى غير لائق أو إعلانات مخالفة",
+      "سبب آخر (يرجى التوضيح بالتفاصيل)"
+    ],
+    en: [
+      "Falsified CV data or impersonation",
+      "Harassment or verbal abuse in chat or class",
+      "Repeated interview no-shows after confirmation",
+      "Inappropriate content or violating posts",
+      "Other (explain in details)"
+    ]
+  }
+};
+
+function resolveReportCategory(targetType = "", targetCollection = "") {
+  const t = String(targetType || "").toLowerCase();
+  const c = String(targetCollection || "").toLowerCase();
+  if (c === "home_posts" || t.includes("course") || t.includes("trainer") || t.includes("center") || t.includes("academy")) {
+    return "course";
+  }
+  if (t.includes("seeker") || t.includes("person") || t.includes("user") || t.includes("trainee")) {
+    return "person";
+  }
+  return "company";
+}
+
 const s = {
   activeDirectoryType: "agency",
   directorySubTab: "pages",
@@ -78,8 +153,8 @@ const s = {
     subPriceAgency: 100,
     subPriceTourism: 100,
     subPriceService: 50,
-    featuredPrice7d: 50,
-    featuredPrice30d: 100,
+    featuredPrice7d: 100,
+    featuredPrice30d: 250,
     trainerDepositEGP: 100,
     courseCommissionPct: 15,
     hardcopyCertPriceEGP: 300
@@ -157,8 +232,8 @@ function getSubscriptionPrice(role) {
 }
 
 function getFeaturedPlanPrice(days) {
-  if (Number(days) >= 30) return Math.max(0, Number(s.transferSettings.featuredPrice30d ?? 100));
-  return Math.max(0, Number(s.transferSettings.featuredPrice7d ?? 50));
+  if (Number(days) >= 30) return Math.max(0, Number(s.transferSettings.featuredPrice30d ?? 250));
+  return Math.max(0, Number(s.transferSettings.featuredPrice7d ?? 100));
 }
 
 function getTrainerDepositEGP() {
@@ -179,7 +254,7 @@ function formatCourseProviderLine(c) {
   if (c.providerType === "center" && c.providerName) {
     return isAr
       ? `آفاق للتدريب بالتعاون مع ${c.providerName}`
-      : `Afaq Training in collaboration with ${c.providerName}`;
+      : `Afaq Training in partnership with ${c.providerName}`;
   }
   if (c.providerType === "trainer" && c.providerName) {
     const prefix = c.trainerTitle ? `${c.trainerTitle} ` : "";
@@ -282,7 +357,6 @@ function getTopRatedEntities(limit = 10) {
   return (prioritized.length ? prioritized : sorted).slice(0, limit);
 }
 
-// تقييم المدرب متاح فقط لمن تم تأكيد حضوره للكورس
 function canUserRateTrainer(office) {
   const user = core()?.state?.user;
   if (!user || !office) return false;
@@ -483,7 +557,7 @@ function updateTrainerCreditPreview() {
 
   const isCenter = type === "center";
   const isOffline = mode === "offline";
-  const entityWord = isCenter ? "مركز التدريب" : "المدرب الحر";
+  const entityWord = isCenter ? "مركز التدريب / الأكاديمية" : "المدرب الحر";
 
   if (titleWrap) titleWrap.classList.toggle("hidden", isCenter);
   if (lblProv) lblProv.textContent = isCenter ? "اسم الأكاديمية أو مركز التدريب" : "اسم المدرب الكامل";
@@ -492,8 +566,8 @@ function updateTrainerCreditPreview() {
 
   if (prevBox) {
     prevBox.textContent = isCenter
-      ? `سيظهر على الكورس: آفاق للتدريب بالتعاون مع ${nameVal} (${isOffline ? "أوفلاين" : "أونلاين"})`
-      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} (${isOffline ? "أوفلاين" : "أونلاين"})`;
+      ? `سيظهر على الكورس والشهادة: آفاق للتدريب بالشراكة مع ${nameVal} (${isOffline ? "أوفلاين" : "أونلاين"})`
+      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} (والشهادة تصدر باسم منصة آفاق فقط بدون اسم المدرب)`;
   }
 
   if (depNote) {
@@ -501,24 +575,24 @@ function updateTrainerCreditPreview() {
     const comm = getCourseCommissionPct();
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
       • يُخصم مبلغ جدية <b>${dep} ج.م</b> من المحفظة عند الإرسال + عمولة آفاق <b>${comm}%</b>.<br/>
-      • يُرد مبلغ الجدية (100%) تلقائياً إذا رفضت أو ألغت آفاق الكورس، ولا يُرد إذا ألغاه ${entityWord}.<br/>
-      • يحق لإدارة آفاق مراجعة وتعديل تفاصيل الكورس قبل الموافقة والنشر.`;
+      • <b>تسليم البريزنتيشن:</b> يُفضّل قبل المحاضرة بـ <b>3–7 أيام</b> والحد الأقصى الإجباري <b>48 ساعة</b> قبل البدء.<br/>
+      • يُرد مبلغ الجدية (100%) تلقائياً إذا رفضت أو ألغت آفاق الكورس، ولا يُرد إذا ألغاه ${entityWord}.`;
   }
 
   if (brandBox) {
     if (isOffline) {
-      brandBox.innerHTML = `<strong>📢 شرط إلزامي للكورس الأوفلاين (الحضوري):</strong><br/>
-        يلتزم <b>${entityWord}</b> بوضع <b>بانر رسمي</b> داخل مكان التدريب يحمل <b>شعار (لوجو) منصة آفاق</b> بجانب <b>اسم ${isCenter ? "مركز التدريب" : "المدرب"}</b> طوال فترة الكورس.`;
+      brandBox.innerHTML = `<strong>📢 التزام إجباري للكورس الأوفلاين (الحضوري):</strong><br/>
+        يلتزم <b>${entityWord}</b> بوضع <b>بنر منصة آفاق الرسمي</b> داخل قاعة التدريب طوال فترة الكورس، وتسليم البريزنتيشن قبل البدء بـ 48 ساعة على الأقل.`;
     } else {
-      brandBox.innerHTML = `<strong>📢 شرط إلزامي للكورس الأونلاين:</strong><br/>
-        يلتزم <b>${entityWord}</b> بوضع <b>شعار (لوجو) منصة آفاق</b> بشكل واضح داخل <b>العرض التقديمي (البريزنتيشن / Slides)</b> طوال جلسات الكورس.`;
+      brandBox.innerHTML = `<strong>📢 التزام إجباري للكورس الأونلاين:</strong><br/>
+        يلتزم <b>${entityWord}</b> بوضع <b>لوجو منصة آفاق الرسمي</b> داخل شرائح البريزنتيشن (Slides) طوال جلسات الكورس، ورفعه للمراجعة قبل البدء بـ 48 ساعة على الأقل.`;
     }
   }
 
   if (lblBrandAgree) {
     lblBrandAgree.textContent = isOffline
-      ? `أوافق وأتعهد بوضع بانر يحمل شعار (لوجو) آفاق بجانب ${isCenter ? "اسم المركز" : "اسمي"} في مكان التدريب *`
-      : `أوافق وأتعهد بوضع شعار (لوجو) آفاق داخل العرض التقديمي (البريزنتيشن) طوال الكورس *`;
+      ? `أوافق وأتعهد بوضع بنر منصة آفاق الرسمي في القاعة ورفع البريزنتيشن قبل الموعد بـ 48 ساعة *`
+      : `أوافق وأتعهد بوضع لوجو منصة آفاق داخل البريزنتيشن ورفعه للمراجعة قبل الموعد بـ 48 ساعة *`;
   }
 }
 
@@ -533,19 +607,54 @@ function updateAdminCourseProviderFields() {
   if (titleWrap) titleWrap.classList.toggle("hidden", pType !== "trainer");
   if (provWrap) provWrap.classList.toggle("hidden", pType === "afaq");
   if (locWrap) locWrap.classList.toggle("hidden", mode !== "offline");
-  if (lblProv) lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر: بالتعاون مع...)" : "اسم المدرب";
+  if (lblProv) lblProv.textContent = pType === "center" ? "اسم المركز / الأكاديمية (يظهر بالشراكة في الشهادة)" : "اسم المدرب";
 }
 
+// ===== نافذة البلاغات المصنّفة لـ 3 فئات منفصلة =====
 function openReportModal({ targetType, targetId, targetTitle, targetOwnerId = "", targetCollection = "" }) {
-  const { state, t, showToast } = core();
+  const { state, t, showToast, escapeHtml } = core();
   if (!state.user) {
     showToast(t("loginRequired"));
     document.getElementById("authModal")?.classList.remove("hidden");
     return;
   }
-  s.reportTarget = { targetType, targetId, targetTitle, targetOwnerId, targetCollection };
+
+  const category = resolveReportCategory(targetType, targetCollection);
+  const cfg = REPORT_REASONS_BY_CATEGORY[category] || REPORT_REASONS_BY_CATEGORY.company;
+  const isAr = state.lang === "ar";
+  const reasons = isAr ? cfg.ar : cfg.en;
+
+  s.reportTarget = {
+    targetType,
+    reportCategory: category,
+    targetId,
+    targetTitle,
+    targetOwnerId,
+    targetCollection
+  };
+
+  const titleEl = document.getElementById("reportModalTitle");
+  if (titleEl) titleEl.textContent = isAr ? cfg.titleAr : cfg.titleEn;
+
+  const freezeEl = document.getElementById("reportFreezeNote");
+  if (freezeEl) {
+    if (category === "course") {
+      freezeEl.innerHTML = isAr
+        ? "⚠️ الدفع للكورسات يتم عبر <b>منصة آفاق فقط</b>. عند إرسال بلاغ على كورس يُسجَّل تنبيه فوري للإدارة لتجميد الرصيد المعلّق للكورس لحين الفحص والفصل في الشكوى."
+        : "⚠️ Course payments go strictly through <b>Afaq Platform</b>. Course reports flag pending funds for Admin freeze during investigation.";
+      freezeEl.classList.remove("hidden");
+    } else {
+      freezeEl.classList.add("hidden");
+    }
+  }
+
+  const sel = document.getElementById("inpReportReason");
+  if (sel) {
+    sel.innerHTML = reasons.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
+  }
+
   document.getElementById("reportTargetLabel").textContent = targetTitle || "-";
-  document.getElementById("reportForm").reset();
+  document.getElementById("inpReportDetails").value = "";
   document.getElementById("reportModal").classList.remove("hidden");
 }
 
@@ -558,11 +667,15 @@ async function handleReportSubmit(e) {
   try {
     const reason = document.getElementById("inpReportReason").value;
     const details = document.getElementById("inpReportDetails").value.trim();
+    const isCourseReport = s.reportTarget.reportCategory === "course";
+
     await addDoc(collection(db, "reports"), {
       reporterId: state.user.uid,
       reporterEmail: state.user.email,
       reporterName: state.userData?.name || state.user.email,
       targetType: s.reportTarget.targetType,
+      reportCategory: s.reportTarget.reportCategory || "company",
+      autoFreezePendingCourseFunds: isCourseReport,
       targetId: s.reportTarget.targetId,
       targetTitle: s.reportTarget.targetTitle,
       targetOwnerId: s.reportTarget.targetOwnerId || "",
@@ -576,7 +689,7 @@ async function handleReportSubmit(e) {
     sendNotification({
       userId: "ADMIN",
       type: "new_report",
-      titleAr: `🚩 بلاغ جديد: ${reason}`,
+      titleAr: `${isCourseReport ? "🔒 بلاغ كورس (تجميد رصيد):" : "🚩 بلاغ جديد:"} ${reason}`,
       titleEn: `🚩 New Report: ${reason}`,
       bodyAr: `بلاغ بخصوص (${s.reportTarget.targetTitle}) من ${state.userData?.name || state.user.email}: ${details.slice(0, 90)}`,
       bodyEn: `Report regarding (${s.reportTarget.targetTitle}).`,
@@ -584,7 +697,7 @@ async function handleReportSubmit(e) {
     });
     document.getElementById("reportModal").classList.add("hidden");
     s.reportTarget = null;
-    showToast("تم إرسال البلاغ للإدارة بنجاح وسيتم مراجعته فوراً 🚩");
+    showToast("تم إرسال البلاغ لإدارة منصة آفاق بنجاح وسيتم مراجعته فوراً 🚩");
     await loadAllData();
   } catch (err) {
     showToast(err.message);
@@ -678,11 +791,14 @@ async function confirmFeatureExistingPost() {
 }
 
 function injectElements() {
-  if (document.getElementById("printContainer")) return;
+  if (!document.getElementById("printContainer")) {
+    const printDiv = document.createElement("div");
+    printDiv.id = "printContainer";
+    printDiv.className = "print-only-container";
+    document.body.appendChild(printDiv);
+  }
 
-  const printDiv = document.createElement("div");
-  printDiv.id = "printContainer";
-  document.body.appendChild(printDiv);
+  if (document.getElementById("reportModal")) return;
 
   const datalist = document.createElement("datalist");
   datalist.id = "professionsCatalogList";
@@ -710,29 +826,24 @@ function injectElements() {
     <div id="reportModal" class="modal hidden">
       <div class="modal-box ats-modal-box">
         <div class="modal-header">
-          <h3>🚩 إبلاغ إدارة آفاق عن مخالفة</h3>
+          <h3 id="reportModalTitle">🚩 إبلاغ إدارة آفاق عن مخالفة</h3>
           <button class="close-modal" data-close-s3="reportModal">✕</button>
         </div>
         <div class="ats-modal-body">
+          <div id="reportFreezeNote" class="expiry-banner warn hidden" style="margin-bottom:10px"></div>
           <div class="note-box" style="margin-top:0;margin-bottom:10px">
-            المحتوى المُبلَّغ عنه: <strong id="reportTargetLabel"></strong>
+            الجهة أو المحتوى المُبلَّغ عنه: <strong id="reportTargetLabel"></strong>
           </div>
           <form id="reportForm">
             <div class="form-group">
               <label class="form-label">سبب البلاغ</label>
-              <select id="inpReportReason" class="select-input">
-                <option value="طلب أموال قبل التعاقد أو استغلال">طلب أموال قبل التعاقد أو استغلال</option>
-                <option value="إعلان وهمي أو بيانات غير صحيحة">إعلان وهمي أو بيانات غير صحيحة</option>
-                <option value="انتحال شخصية أو مكتب غير مرخّص">انتحال شخصية أو مكتب غير مرخّص</option>
-                <option value="محتوى مسيء أو غير لائق">محتوى مسيء أو غير لائق</option>
-                <option value="مشكلة أخرى">مشكلة أخرى</option>
-              </select>
+              <select id="inpReportReason" class="select-input"></select>
             </div>
             <div class="form-group">
               <label class="form-label">تفاصيل المشكلة (مطلوب)</label>
               <textarea id="inpReportDetails" class="textarea" required placeholder="اكتب ما حدث بالتفصيل لمساعدة الإدارة في التحقق واتخاذ الإجراء..."></textarea>
             </div>
-            <button type="submit" id="btnSubmitReport" class="btn-danger full-width">إرسال البلاغ للإدارة 🚩</button>
+            <button type="submit" id="btnSubmitReport" class="btn-danger full-width">إرسال البلاغ لإدارة منصة آفاق 🚩</button>
           </form>
         </div>
       </div>
@@ -749,11 +860,11 @@ function injectElements() {
           <div class="plan-cards-grid">
             <button type="button" class="plan-card-btn selected" data-fdays="7">
               <div class="plan-card-days">⭐ لمدة 7 أيام</div>
-              <div class="plan-card-price" id="featPlanPrice7">50 ج.م</div>
+              <div class="plan-card-price" id="featPlanPrice7">100 ج.م</div>
             </button>
             <button type="button" class="plan-card-btn" data-fdays="30">
               <div class="plan-card-days">👑 لمدة 30 يوم (شهر)</div>
-              <div class="plan-card-price" id="featPlanPrice30">100 ج.م</div>
+              <div class="plan-card-price" id="featPlanPrice30">250 ج.م</div>
             </button>
           </div>
           <p class="muted-xs" style="margin:10px 0 12px">يظهر إعلانك المميز في أول القائمة وفي شريط الإعلانات المميزة بالصفحة الرئيسية.</p>
@@ -931,12 +1042,15 @@ function injectElements() {
         </div>
         <div class="ats-modal-body">
           <div class="company-info-banner" id="trainerCourseNoteBox"></div>
+          <div style="margin-bottom:10px">
+            <button type="button" id="btnTrDownloadBrandKit" class="btn-gold btn-sm full-width">📥 تحميل لوجو آفاق للأونلاين وبنر القاعات للأوفلاين</button>
+          </div>
           <form id="trainerCourseForm">
             <div class="form-group">
               <label class="form-label">نوع المُقدّم</label>
               <select id="inpTrType" class="select-input">
-                <option value="trainer">مدرب حر (يُعرض: آفاق للتدريب | [اللقب] [الاسم])</option>
-                <option value="center">مركز تدريب / أكاديمية (يُعرض: آفاق للتدريب بالتعاون مع [اسم المركز])</option>
+                <option value="trainer">مدرب حر (الشهادة باسم منصة آفاق فقط)</option>
+                <option value="center">مركز تدريب / أكاديمية (بالشراكة مع المركز في الشهادة)</option>
               </select>
             </div>
             <div id="trTitlePrefixWrap" class="form-group">
@@ -1004,6 +1118,10 @@ function injectElements() {
     btn.addEventListener("click", () => {
       document.getElementById(btn.dataset.closeS3)?.classList.add("hidden");
     });
+  });
+
+  document.getElementById("btnTrDownloadBrandKit")?.addEventListener("click", () => {
+    openBrandAssetsDownloadModal(getCoursesCtx());
   });
 
   document.querySelectorAll(".plan-card-btn[data-fdays]").forEach((b) => {
@@ -1365,7 +1483,7 @@ async function handleAdminCancelCourse(course) {
         sendNotification({
           userId: b.userId, type: "course_cancelled_admin",
           titleAr: "إلغاء كورس ورد المبلغ كاملاً لمحفظتك", titleEn: "Course Cancelled — Full Refund Issued",
-          bodyAr: `تم إلغاء كورس (${titleAr}) ونزل المبلغ كاملاً (${amt} ج.م) في محفظتك بالتطبيق. إذا رغبت في استرداده نقداً تواصل مع الإدارة للتحويل بالطريقة المتفق عليها.`,
+          bodyAr: `تم إلغاء كورس (${titleAr}) ونزل المبلغ كاملاً (${amt} ج.م) في محفظتك بالتطبيق.`,
           bodyEn: `Course (${titleEn}) was cancelled. Full refund (${amt} EGP) returned to your wallet.`,
           route: { tab: "account", subTab: "wallet" }
         });
@@ -1430,7 +1548,7 @@ async function handleHomePostSubmit(e) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
           titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به — يمكنك إدارة الحضور من «طلباتي».`,
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به — يمكنك رفع البريزنتيشن وإدارة الحضور من «طلباتي».`,
           bodyEn: `Course (${titleBi.en}) is now live under Afaq Training.`
         });
       }
@@ -1493,7 +1611,7 @@ async function handleTrainerCourseSubmit(e) {
     return;
   }
   if (!agreedBranding) {
-    showToast("يرجى الموافقة على شرط شعار (لوجو) آفاق قبل إرسال الكورس.");
+    showToast("يرجى الموافقة على شرط اللوجو/البنر وتسليم البريزنتيشن قبل 48 ساعة.");
     return;
   }
 
@@ -1543,8 +1661,8 @@ async function handleTrainerCourseSubmit(e) {
     ]);
 
     const brandingTermText = deliveryMode === "offline"
-      ? `تعهّد بوضع بانر يحمل لوجو آفاق + اسم ${providerType === "center" ? "المركز" : "المدرب"} في مكان التدريب`
-      : "تعهّد بوضع لوجو آفاق داخل العرض التقديمي (البريزنتيشن) طوال الكورس";
+      ? "تعهّد بوضع بنر منصة آفاق الرسمي في القاعة ورفع البريزنتيشن قبل الموعد بـ 48 ساعة"
+      : "تعهّد بوضع لوجو منصة آفاق داخل البريزنتيشن ورفعه للمراجعة قبل الموعد بـ 48 ساعة";
 
     await addDoc(collection(db, "home_posts"), {
       type: "course",
@@ -2140,7 +2258,7 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${t(key)}</span>`;
 }
 
-// ===== تبويب طلباتي (مع تأكيد الحجز المبدئي + جروب الكورس + الشهادات الورقية + داشبورد المدرب) =====
+// ===== تبويب طلباتي =====
 function renderRequestsTab() {
   const tab = document.getElementById("tab-requests");
   if (!tab) return;
@@ -2188,7 +2306,7 @@ function renderRequestsTab() {
             </div>
             ${c.approvalStatus === "approved" && !c.cancelled ? `
               <div class="actions-row">
-                <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 داشبورد الحضور والشهادات والتأجيل/الإلغاء</button>
+                <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 البريزنتيشن والحضور والشهادات</button>
                 <button class="btn-outline btn-sm btn-open-host-group" data-cid="${c.id}">💬 الشات الجماعي</button>
               </div>
             ` : ""}
@@ -2220,6 +2338,7 @@ function renderRequestsTab() {
                 ${isPending ? `<button class="btn-gold btn-sm btn-pay-pending-booking" data-wid="${w.id}">💳 دفع وتأكيد الحجز الآن (${w.amountEGP} ج.م)</button>` : ""}
                 ${isApproved ? `<button class="btn-primary btn-sm btn-open-student-group" data-wid="${w.id}">💬 دخول الشات الجماعي للكورس</button>` : ""}
                 ${w.certificateCode ? `<button class="btn-gold btn-sm btn-open-booking-cert" data-code="${escapeHtml(w.certificateCode)}">🏅 عرض وطباعة الشهادة (A4)</button>` : ""}
+                ${isApproved ? `<button class="btn-report-sm btn-rep-booked-crs" data-cid="${w.courseId || ""}" data-title="${escapeHtml(w.courseTitle || "")}" data-owner="${w.trainerId || ""}">🚩 إبلاغ</button>` : ""}
                 ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `${t("cancelBookingFeeBtn")} (${fee15} ${t("egp")})` : t("cancelBookingFreeBtn")}</button>` : ""}
               </div>
             </div>
@@ -2335,7 +2454,6 @@ function renderRequestsTab() {
     ` : ""}
   `;
 
-  // أحداث إدارة الكورس والحضور
   tab.querySelectorAll(".btn-open-crs-dash").forEach((btn) =>
     btn.addEventListener("click", () => {
       const c = myCourses.find((x) => x.id === btn.dataset.cid);
@@ -2354,7 +2472,6 @@ function renderRequestsTab() {
     })
   );
 
-  // أحداث الحجوزات المبدئية وجروب المتدرب والشهادة A4
   tab.querySelectorAll(".btn-pay-pending-booking").forEach((btn) =>
     btn.addEventListener("click", () => {
       const w = bookings.find((x) => x.id === btn.dataset.wid);
@@ -2385,6 +2502,15 @@ function renderRequestsTab() {
       }
       if (cert) openCertificateA4Modal(cert, getCoursesCtx());
     })
+  );
+  tab.querySelectorAll(".btn-rep-booked-crs").forEach((btn) =>
+    btn.addEventListener("click", () => openReportModal({
+      targetType: "course",
+      targetId: btn.dataset.cid,
+      targetTitle: btn.dataset.title,
+      targetOwnerId: btn.dataset.owner,
+      targetCollection: "home_posts"
+    }))
   );
 
   tab.querySelectorAll(".btn-pay-pending-hc").forEach((btn) =>
@@ -2447,7 +2573,7 @@ function renderRequestsTab() {
   });
 }
 
-// ===== الدردشة الفردية والشات الجماعي للكورسات (بالتحكم الفوري في القفل والفتح) =====
+// ===== الدردشة الفردية والشات الجماعي للكورسات =====
 function stopChatListeners() {
   if (typeof s.chatsUnsub === "function") { s.chatsUnsub(); s.chatsUnsub = null; }
   if (typeof s.messagesUnsub === "function") { s.messagesUnsub(); s.messagesUnsub = null; }
@@ -2616,8 +2742,9 @@ function renderChatTab() {
       if (!text || !s.activeChatId) return;
       inp.value = "";
       try {
+        const senderLabel = isSuperAdmin() ? "إدارة منصة آفاق" : (state.userData?.name || state.user.email);
         await addDoc(collection(db, "chats", s.activeChatId, "messages"), {
-          senderId: state.user.uid, senderName: state.userData?.name || state.user.email,
+          senderId: state.user.uid, senderName: senderLabel,
           text, createdAt: serverTimestamp(), createdAtMs: Date.now()
         });
         await updateDoc(doc(db, "chats", s.activeChatId), {
