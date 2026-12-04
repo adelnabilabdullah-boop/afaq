@@ -1,5 +1,5 @@
 /* =========================================================
-   منصة آفاق | تنسيق الهيدر + كاميرا QR + الشروط في الفوتر وحسابي
+   منصة آفاق | الهيدر + كاميرا QR + الشروط + الشهادة A4 + البريزنتيشن 48 ساعة
    ========================================================= */
 
 .hidden,
@@ -7,7 +7,7 @@
   display: none !important;
 }
 
-/* ====== تنسيق الشريط العلوي بشكل رايق وموحد ====== */
+/* ====== تنسيق الشريط العلوي ====== */
 .top-bar {
   display: flex;
   align-items: center;
@@ -22,23 +22,9 @@
   min-width: 0;
 }
 
-.brand-text {
-  min-width: 0;
-}
-
-.brand-text .brand-name {
-  white-space: nowrap;
-  font-size: 15px;
-  line-height: 1.2;
-}
-
-.brand-text .brand-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  max-width: 155px;
-}
+.brand-text { min-width: 0; }
+.brand-text .brand-name { white-space: nowrap; font-size: 15px; line-height: 1.2; }
+.brand-text .brand-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; max-width: 155px; }
 
 .brand-logo-photo {
   background: #ffffff !important;
@@ -51,19 +37,9 @@
   flex-shrink: 0;
 }
 
-.brand-logo-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
+.brand-logo-img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
+.top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .top-actions .icon-btn {
   height: 34px;
@@ -79,22 +55,11 @@
   white-space: nowrap;
 }
 
-.top-actions .notif-btn {
-  width: 34px;
-  padding: 0;
-  font-size: 15px;
-}
+.top-actions .notif-btn { width: 34px; padding: 0; font-size: 15px; }
+.top-actions .qr-pill-btn { letter-spacing: 0.4px; font-weight: 800; }
+.top-actions .lang-pill-btn { min-width: 40px; }
 
-.top-actions .qr-pill-btn {
-  letter-spacing: 0.4px;
-  font-weight: 800;
-}
-
-.top-actions .lang-pill-btn {
-  min-width: 40px;
-}
-
-/* ====== التذييل الرسمي في أسفل الرئيسية (Footer) ====== */
+/* ====== التذييل الرسمي في أسفل الرئيسية ====== */
 .afaq-footer {
   margin-top: 24px;
   padding: 16px 12px 20px;
@@ -123,34 +88,13 @@
   font-weight: 700;
   cursor: pointer;
 }
+.afaq-footer-link:hover { text-decoration: underline; color: #b48322; }
+.afaq-footer-dot { color: #cbd5e1; }
 
-.afaq-footer-link:hover {
-  text-decoration: underline;
-  color: #b48322;
-}
-
-.afaq-footer-dot {
-  color: #cbd5e1;
-}
-
-/* ====== كارت الشروط والسياسات داخل تبويب "حسابي" ====== */
-.account-legal-card {
-  margin-top: 14px;
-  padding: 14px !important;
-}
-
-.account-legal-title {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #0B1F3A;
-}
-
-.account-legal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+/* ====== كارت الشروط داخل تبويب "حسابي" ====== */
+.account-legal-card { margin-top: 14px; padding: 14px !important; }
+.account-legal-title { margin: 0 0 10px; font-size: 14px; font-weight: 800; color: #0B1F3A; }
+.account-legal-list { display: flex; flex-direction: column; gap: 8px; }
 
 .account-legal-row {
   width: 100%;
@@ -168,24 +112,11 @@
   cursor: pointer;
   text-align: start;
 }
-
-.account-legal-row:hover {
-  border-color: #c89d3c;
-  background: #fffdf8;
-}
-
-.account-legal-arrow {
-  color: #64748b;
-  font-size: 12px;
-}
+.account-legal-row:hover { border-color: #c89d3c; background: #fffdf8; }
+.account-legal-arrow { color: #64748b; font-size: 12px; }
 
 /* ====== كاميرا مسح QR ====== */
-.qr-cam-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0 12px;
-}
+.qr-cam-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
 
 .qr-camera-box {
   position: relative;
@@ -195,43 +126,15 @@
   border: 2px solid #0B1F3A;
   margin-bottom: 12px;
 }
+.qr-camera-box video { width: 100%; max-height: 290px; object-fit: cover; display: block; }
+.qr-scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.qr-scan-frame { width: 190px; height: 190px; border: 3px solid #c89d3c; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); }
 
-.qr-camera-box video {
-  width: 100%;
-  max-height: 290px;
-  object-fit: cover;
-  display: block;
-}
-
-.qr-scan-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.qr-scan-frame {
-  width: 190px;
-  height: 190px;
-  border: 3px solid #c89d3c;
-  border-radius: 14px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
-}
-
-.cert-copy-pill {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-}
+.cert-copy-pill { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; }
 .cert-copy-pill.paper { background: #e6f4ea; color: #1b7a46; }
 .cert-copy-pill.digital { background: #eaf1fb; color: #0B1F3A; }
 
-/* ====== ملخص الشروط وقت إنشاء الحساب ====== */
+/* ====== الشروط وقت التسجيل ونافذة الشروط ====== */
 .register-terms-box {
   background: #f8fafd;
   border: 1px solid #d5dfec;
@@ -243,87 +146,214 @@
   line-height: 1.75;
   color: #1e293b;
 }
+.register-terms-summary ul { margin: 4px 0 8px; padding-inline-start: 18px; }
+.register-agree-row { display: flex; align-items: flex-start; gap: 8px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+.register-agree-row input { margin-top: 4px; width: 16px; height: 16px; flex-shrink: 0; }
+.terms-inline-link { background: none; border: none; padding: 0; margin-top: 6px; color: #0B1F3A; font-weight: 700; font-size: 12px; text-decoration: underline; cursor: pointer; font-family: inherit; }
 
-.register-terms-summary ul {
-  margin: 4px 0 8px;
-  padding-inline-start: 18px;
-}
+.terms-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.terms-tab-btn { border: 1px solid #cbd5e1; background: #f8fafc; color: #0B1F3A; padding: 7px 11px; border-radius: 10px; font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.terms-tab-btn.active { background: #0B1F3A; color: #fff; border-color: #0B1F3A; }
+.terms-box { background: #fafbfd; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; font-size: 13.5px; line-height: 1.85; color: #1e293b; }
+.terms-box h4 { margin: 0 0 8px; color: #0B1F3A; }
+.terms-box ul { margin: 0; padding-inline-start: 20px; }
+.terms-box li { margin-bottom: 7px; }
 
-.register-agree-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-weight: 700;
-  cursor: pointer;
-  margin-top: 6px;
-}
-
-.register-agree-row input {
-  margin-top: 4px;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.terms-inline-link {
-  background: none;
-  border: none;
-  padding: 0;
-  margin-top: 6px;
-  color: #0B1F3A;
-  font-weight: 700;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-/* ====== نافذة الشروط والأحكام الكاملة ====== */
-.terms-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* ====== صندوق البريزنتيشن 48 ساعة وملفات الهوية ====== */
+.deck-compliance-box {
+  background: #f8fafd;
+  border: 1px solid #d5dfec;
+  border-inline-start: 4px solid #0B1F3A;
+  border-radius: 12px;
+  padding: 12px;
   margin-bottom: 12px;
 }
 
-.terms-tab-btn {
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #0B1F3A;
-  padding: 7px 11px;
-  border-radius: 10px;
-  font-family: inherit;
+.deck-compliance-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.deck-status-pill {
+  padding: 7px 10px;
+  border-radius: 8px;
   font-size: 12.5px;
   font-weight: 700;
-  cursor: pointer;
+  line-height: 1.6;
 }
+.deck-status-pill.ok { background: #e6f4ea; color: #15803D; }
+.deck-status-pill.warn { background: #fff8e1; color: #9a6700; }
+.deck-status-pill.danger { background: #fdecea; color: #b71c1c; }
 
-.terms-tab-btn.active {
-  background: #0B1F3A;
-  color: #fff;
-  border-color: #0B1F3A;
-}
-
-.terms-box {
-  background: #fafbfd;
+.brand-kit-section {
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.brand-kit-section h4 { margin: 0 0 8px; color: #0B1F3A; font-size: 14px; }
+.brand-kit-preview-logo { width: 96px; height: 96px; object-fit: contain; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px; display: block; margin-bottom: 8px; }
+.brand-kit-preview-banner { max-width: 100%; max-height: 200px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 10px; display: block; margin-bottom: 8px; }
+
+/* ====== كشف الحضور ====== */
+.attendance-row {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.attendance-row.attended { border-inline-start: 4px solid #15803D; background: #f8fdf9; }
+.attendance-row.absent { border-inline-start: 4px solid #dc2626; background: #fffafa; }
+
+/* ====== الشهادة الرسمية A4 (أفقية) باللوجو والختم والتوقيع ====== */
+.cert-preview-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+
+.cert-a4-sheet {
+  width: 960px;
+  height: 678px;
+  margin: 0 auto;
+  background: #fffdf8;
+  border: 12px solid #0B1F3A;
   padding: 14px;
-  font-size: 13.5px;
-  line-height: 1.85;
-  color: #1e293b;
-}
-
-.terms-box h4 {
-  margin: 0 0 8px;
+  position: relative;
+  direction: ltr;
+  font-family: 'Inter', 'Segoe UI', Georgia, serif;
   color: #0B1F3A;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(11, 31, 58, 0.16);
 }
 
-.terms-box ul {
-  margin: 0;
-  padding-inline-start: 20px;
+.cert-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
 }
 
-.terms-box li {
-  margin-bottom: 7px;
+.cert-watermark-text {
+  font-size: 80px;
+  font-weight: 800;
+  letter-spacing: 8px;
+  color: rgba(11, 31, 58, 0.045);
+  transform: rotate(-24deg);
+  white-space: nowrap;
+}
+
+.cert-inner-frame {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  border: 2.5px solid #c89d3c;
+  padding: 24px 36px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.cert-top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #c89d3c;
+  padding-bottom: 12px;
+}
+
+.cert-brand-block { display: flex; align-items: center; gap: 14px; }
+.cert-logo-real { width: 70px; height: 70px; object-fit: contain; mix-blend-mode: multiply; }
+.cert-brand-title { font-size: 24px; font-weight: 800; letter-spacing: 1.2px; color: #0B1F3A; }
+.cert-brand-sub { font-size: 12.5px; color: #5b6878; }
+
+.cert-serial-box { text-align: right; font-size: 12.5px; line-height: 1.6; color: #334155; }
+.cert-serial-code { font-weight: 800; font-size: 14px; color: #0B1F3A; }
+
+.cert-center-body { text-align: center; padding: 6px 20px; }
+.cert-kicker { font-size: 12.5px; font-weight: 800; letter-spacing: 2.5px; color: #c89d3c; }
+.cert-main-title { font-size: 35px; font-family: Georgia, serif; font-weight: 700; letter-spacing: 1.5px; margin: 4px 0 8px; color: #0B1F3A; }
+.cert-presented-to { font-style: italic; font-size: 16px; color: #475569; margin-bottom: 8px; }
+
+.cert-student-name {
+  font-size: 30px;
+  font-weight: 800;
+  color: #0B1F3A;
+  text-transform: uppercase;
+  border-bottom: 2px solid #c89d3c;
+  display: inline-block;
+  padding: 0 28px 5px;
+  margin-bottom: 10px;
+}
+
+.cert-body-text { font-size: 14.5px; color: #334155; margin: 0 auto 6px; max-width: 700px; }
+.cert-course-name { font-size: 23px; font-weight: 800; color: #0B1F3A; margin: 4px 0; }
+
+.cert-partner-pill {
+  display: inline-block;
+  background: #f8eed4;
+  color: #7a5a12;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 4px 16px;
+  border-radius: 20px;
+  margin: 5px 0;
+}
+
+.cert-provider-line { font-size: 13.5px; font-weight: 600; color: #3a4a5e; margin-top: 4px; }
+
+.cert-footer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: end;
+  gap: 16px;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 10px;
+}
+
+.cert-sig-col { text-align: center; }
+.cert-sig-real { height: 64px; max-width: 210px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto -8px; }
+.cert-sig-line { width: 200px; height: 1.5px; background: #0B1F3A; margin: 0 auto 5px; }
+.cert-sig-name { font-size: 15px; font-weight: 800; color: #0B1F3A; }
+.cert-sig-label { font-size: 12px; color: #5b6878; }
+
+.cert-stamp-col { display: flex; align-items: center; justify-content: center; min-height: 112px; }
+.cert-stamp-real { width: 112px; height: 112px; object-fit: contain; mix-blend-mode: multiply; transform: rotate(-7deg); }
+
+/* وضع الطباعة الورقية (300 ج.م): يبقي إمضاء عادل نبيل مطبوعة ويخفي الختم فقط للختم اليدوي */
+.cert-a4-sheet.paper-print-mode .cert-stamp-real {
+  visibility: hidden !important;
+}
+
+.cert-qr-col { text-align: center; }
+.cert-qr-img { width: 90px; height: 90px; border: 2px solid #0B1F3A; border-radius: 6px; padding: 3px; background: #fff; }
+.cert-qr-caption { font-size: 11.5px; color: #5b6878; margin-top: 3px; font-weight: 600; }
+
+/* حاوية الطباعة المخفية على الشاشة وتظهر فقط عند الطباعة A4 أفقية */
+.print-only-container { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  body > *:not(#printContainer) { display: none !important; }
+  #printContainer {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  #printContainer .cert-a4-sheet {
+    box-shadow: none !important;
+    margin: 0 auto !important;
+  }
 }
