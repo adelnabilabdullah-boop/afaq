@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1F3A" />
+  <title>طلب حذف الحساب | Account Deletion — منصة آفاق Afaq</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Cairo', 'Inter', sans-serif;
+      background: #f4f6fa;
+      color: #1e293b;
+      line-height: 1.8;
+    }
+    .topbar {
+      background: linear-gradient(135deg, #0B1F3A 0%, #163661 100%);
+      color: #fff;
+      padding: 18px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .topbar h1 { margin: 0; font-size: 18px; }
+    .topbar a {
+      color: #0B1F3A;
+      background: #e5b94c;
+      text-decoration: none;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 22px auto;
+      padding: 0 14px 40px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 16px rgba(11, 31, 58, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+    h2 {
+      color: #0B1F3A;
+      font-size: 18px;
+      margin-top: 0;
+      border-bottom: 2px solid #dc2626;
+      padding-bottom: 6px;
+    }
+    label { display: block; font-weight: 700; font-size: 13px; margin: 10px 0 4px; color: #0B1F3A; }
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    .btn-danger {
+      display: inline-block;
+      width: 100%;
+      margin-top: 14px;
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .note {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #78350f;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    ul { padding-inline-start: 20px; font-size: 14px; }
+    .en-card { direction: ltr; text-align: left; font-family: 'Inter', 'Cairo', sans-serif; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>🗑️ طلب حذف الحساب — منصة آفاق | Afaq Platform</h1>
+    <a href="./index.html">العودة للتطبيق ←</a>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h2>حذف الحساب والبيانات الشخصية</h2>
+      <p>يمكنك طلب حذف حسابك وجميع بياناتك الشخصية المسجلة على <strong>منصة آفاق (Afaq Platform)</strong> نهائياً خلال 7 أيام عمل من التحقق من ملكية الحساب.</p>
+
+      <ul>
+        <li><strong>البيانات التي يتم حذفها نهائياً:</strong> ملف الحساب (Firebase Auth &amp; Firestore)، السيرة الذاتية (CV/Portfolio)، الصورة الشخصية، الإعلانات المنشورة، وصفحة الجهة.</li>
+        <li><strong>البيانات التي قد يُحتفظ بها للالتزام القانوني والمالي:</strong> سجلات المعاملات المالية المكتملة والشهادات المعتمدة الصادرة بأكواد QR للتحقق المهني.</li>
+      </ul>
+
+      <div class="note">
+        ⚠️ <strong>ملاحظة هامة:</strong> يُرجى تسوية أي رصيد متاح أو معلّق في المحفظة قبل إرسال طلب الحذف النهائي.
+      </div>
+
+      <form id="delAccountForm">
+        <label for="delEmail">البريد الإلكتروني المسجّل في التطبيق *</label>
+        <input type="email" id="delEmail" required placeholder="example@gmail.com" />
+
+        <label for="delName">الاسم المسجّل في الحساب *</label>
+        <input type="text" id="delName" required placeholder="الاسم الكامل" />
+
+        <label for="delReason">سبب الحذف (اختياري)</label>
+        <textarea id="delReason" placeholder="يمكنك كتابة ملاحظة أو سبب طلب الحذف..."></textarea>
+
+        <button type="submit" class="btn-danger">إرسال طلب حذف الحساب عبر البريد الرسمي</button>
+      </form>
+    </section>
+
+    <section class="card en-card">
+      <h2>Account &amp; Data Deletion Request (English)</h2>
+      <p>To request permanent deletion of your <strong>Afaq Platform</strong> account and associated personal data, submit the form above or email us directly at <strong>adelnabilabdullah@gmail.com</strong> with the subject <code>Account Deletion Request</code> from your registered email address.</p>
+      <ul>
+        <li><strong>Deleted Data:</strong> Account credentials, profile details, CV/Portfolio, uploaded photos, active listings, and entity page.</li>
+        <li><strong>Retained Data (Legal/Compliance):</strong> Completed financial transaction logs and issued accredited QR certificates (retained solely for verification integrity).</li>
+        <li><strong>Processing Time:</strong> Requests are verified and completed within 7 business days.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    document.getElementById("delAccountForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var email = document.getElementById("delEmail").value.trim();
+      var name = document.getElementById("delName").value.trim();
+      var reason = document.getElementById("delReason").value.trim() || "غير محدد";
+      var subject = encodeURIComponent("طلب حذف حساب نهائي — منصة آفاق (Account Deletion Request)");
+      var body = encodeURIComponent(
+        "مرحباً إدارة منصة آفاق،\n\nأرغب في حذف حسابي وبياناتي الشخصية نهائياً من منصة آفاق:\n" +
+        "- البريد الإلكتروني: " + email + "\n" +
+        "- الاسم: " + name + "\n" +
+        "- السبب: " + reason + "\n"
+      );
+      window.location.href = "mailto:adelnabilabdullah@gmail.com?subject=" + subject + "&body=" + body;
+    });
+  </script>
+</body>
+</html>
