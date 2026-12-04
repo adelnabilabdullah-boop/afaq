@@ -1148,9 +1148,15 @@ async function ensureUserDoc(user) {
       name: state.pendingName || user.displayName || user.email.split("@")[0],
       email: user.email.toLowerCase(),
       role: state.pendingRole || "seeker",
-      balanceEGP: 0, isModerator: false, verified: false, afaqCertificates: [],
-      termsAccepted: true, termsAcceptedAtMs: Date.now(),
-      createdAt: serverTimestamp(), createdAtMs: Date.now()
+      balanceEGP: 0,
+      pendingBalanceEGP: 0,
+      isModerator: false,
+      verified: false,
+      afaqCertificates: [],
+      termsAccepted: true,
+      termsAcceptedAtMs: Date.now(),
+      createdAt: serverTimestamp(),
+      createdAtMs: Date.now()
     };
     await setDoc(ref, newUser);
     state.pendingName = "";
@@ -1180,11 +1186,14 @@ function renderAccountView() {
     return;
   }
 
+  const isAr = state.lang === "ar";
   const isAdmin = isSuperAdminUser(state.user);
   const isVerified = isAdmin || Boolean(state.userData.verified);
   const roleLabel = getRoleLabel(state.user, state.userData);
   const blueCheck = isVerified ? `<span class="blue-check">✓</span>` : "";
   const sub = getSubscriptionInfo(state.userData);
+  const isTrainingProvider = ["trainer", "center"].includes(state.userData?.role);
+  const pendingBal = Number(state.userData?.pendingBalanceEGP || 0);
 
   const statusTag = state.isAccountSuspended
     ? `<span style="color:var(--danger);font-weight:700">${t("accountSuspended")}</span>`
@@ -1198,12 +1207,20 @@ function renderAccountView() {
     else subBadge = `<span class="status-badge status-pending">${t("subStatusPending")}</span>`;
   }
 
+  const pendingBoxHtml = (isTrainingProvider || pendingBal > 0 || isAdmin)
+    ? `<div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-top:6px">
+         <span style="color:#92400E;font-weight:700">⏳ ${isAr ? "الرصيد المعلّق (الكورسات)" : "Pending Balance"}</span>
+         <span class="wallet-amount" style="color:#B45309">${pendingBal} ${t("egp")}</span>
+       </div>`
+    : "";
+
   box.innerHTML = `
     <div class="agency-name-row" style="margin-bottom:6px"><h2 style="color:var(--navy)">${escapeHtml(state.userData.name)}</h2>${blueCheck}</div>
     <p class="muted-sm">${escapeHtml(state.user.email)} • <b>${roleLabel}</b></p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${statusTag}${subBadge}</div>
     <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData.balanceEGP || 0} ${t("egp")}</span></div>
-    <button id="btnLogout" class="btn-danger">${t("logout")}</button>
+    ${pendingBoxHtml}
+    <button id="btnLogout" class="btn-danger" style="margin-top:10px">${t("logout")}</button>
   `;
   document.getElementById("btnLogout")?.addEventListener("click", async () => { await signOut(auth); showToast(t("logout")); });
 }
@@ -1211,7 +1228,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=19");
+      step3Mod = await import("./modules/step3.js?v=20");
     }
     step3Mod.initStep3();
 
@@ -1240,7 +1257,7 @@ onAuthStateChanged(auth, async (user) => {
   state.user = user;
   if (user) {
     try { state.userData = await ensureUserDoc(user); }
-    catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0 }; }
+    catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0, pendingBalanceEGP: 0 }; }
     await checkCommercialRegisterExpiry(user, state.userData);
     startNotificationsListener(user);
   } else {
