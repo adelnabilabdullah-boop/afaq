@@ -46,6 +46,8 @@ const state = {
 };
 
 let step3Mod = null;
+let activeQrStream = null;
+let activeQrTimer = null;
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
 
@@ -192,6 +194,228 @@ function getSubscriptionInfo(userData = state.userData) {
   return { needed: true, active: false, status: "expired", endsAtMs: Math.max(paidEnd, trialEnd), daysLeft: 0 };
 }
 
+/* =========================================================
+   الشروط والأحكام وجدول الرسوم وسياسة الاسترداد (عربي / إنجليزي)
+   ========================================================= */
+const TERMS_CONTENT = {
+  ar: {
+    trainers: `
+      <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
+      <ul>
+        <li><strong>اعتماد الكورسات:</strong> لا يُنشر أي كورس (أونلاين أو أوفلاين) إلا بعد مراجعة وموافقة إدارة منصة آفاق.</li>
+        <li><strong>تسليم البريزنتيشن (العرض التقديمي):</strong> يُفضّل رفعه قبل المحاضرة بـ <strong>3 إلى 7 أيام</strong>، و<strong>الحد الأقصى الإجباري هو 48 ساعة</strong> قبل البدء (أونلاين وأوفلاين). في حال التأخر يصل إشعار لإدارة المنصة ويحق لها إيقاف أو تأجيل المحاضرة.</li>
+        <li><strong>الهوية البصرية (إجباري):</strong> وضع <strong>لوجو منصة آفاق الرسمي</strong> في شرائح البريزنتيشن للأونلاين، ووضع <strong>بنر آفاق الرسمي</strong> داخل قاعة التدريب للأوفلاين (يُحمَّل مباشرة من المنصة).</li>
+        <li><strong>سياسة الشهادات:</strong> تصدر باسم منصة آفاق؛ ويُكتب <em>«بالشراكة مع [اسم الأكاديمية/المركز]»</em> للأكاديميات والمراكز فقط، بينما <strong>لا يُذكر اسم المدرب الفردي</strong> على الشهادة.</li>
+        <li><strong>العمولة والمستحقات والسحب:</strong> عمولة منصة آفاق <strong>15%</strong>، والمستحقات تنزل في <strong>الرصيد المعلّق</strong> وتُتاح للسحب بعد انتهاء الكورس بالكامل. السحب حصري للمدربين والأكاديميات (بنك أو محفظة إلكترونية بنفس الاسم المسجل) خلال <strong>يوم عمل واحد</strong>.</li>
+      </ul>`,
+    companies: `
+      <h4>شروط الشركات ومكاتب إلحاق العمالة والسياحة والخدمات</h4>
+      <ul>
+        <li><strong>النشر والمصداقية:</strong> تتحمل الجهة المسؤولية القانونية الكاملة عن صحة الوظائف وعروض السفر والأسعار والمواعيد، مع حظر طلب أي رسوم غير معلنة أو مخالفة للقانون.</li>
+        <li><strong>التوثيق:</strong> تُرفع الأوراق الرسمية (السجل التجاري / الترخيص) للمراجعة من الإدارة فقط للحصول على شارة <strong>«موثّق ✓»</strong>.</li>
+        <li><strong>سرية البيانات والتقييمات:</strong> حماية بيانات الـ CV والهواتف واجب إلزامي، والتقييم مقتصر على من قدّم أو حجز فعلياً عبر المنصة.</li>
+        <li><strong>الإعلانات المميزة والاشتراكات:</strong> تثبيت الإعلان المميز لمدة <strong>7 أيام مقابل 100 ج.م</strong> يُخصم من المحفظة ولا يُسترد بعد التفعيل.</li>
+      </ul>`,
+    users: `
+      <h4>شروط الباحثين عن عمل والمتدربين</h4>
+      <ul>
+        <li><strong>دقة البيانات:</strong> الالتزام بكتابة الاسم الرباعي بالإنجليزية بدقة لأنه يُطبع تلقائياً على الشهادات المعتمدة.</li>
+        <li><strong>استحقاق الشهادة:</strong> في الكورسات الأونلاين يُحتسب الحضور تلقائياً ويُشترط <strong>75% فأكتر</strong> للتأهل لاعتماد الشهادة.</li>
+        <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب طباعة الشهادة وختمها بختم آفاق الحقيقي مقابل <strong>300 ج.م</strong> وتُحدَّث حالتها في التحقق (QR).</li>
+      </ul>`,
+    refund: `
+      <h4>الدفع الإلكتروني (Paymob) وسياسة الاسترداد</h4>
+      <ul>
+        <li><strong>الشحن الأوتوماتيك:</strong> شحن المحفظة يتم عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية).</li>
+        <li><strong>استرداد كامل 100%:</strong> عند إلغاء الكورس من جهة التدريب أو الإدارة، أو طلب المتدرب الإلغاء قبل بدء الكورس بـ <strong>48 ساعة على الأقل</strong>.</li>
+        <li><strong>النزاعات والبلاغات:</strong> بعد البدء أو خلال أقل من 48 ساعة، عند تقديم بلاغ رسمي على كورس يتم <strong>تجميد المبلغ المعلّق</strong> لحين فحص الإدارة للسجلات والشات والفصل العادل.</li>
+        <li><strong>الخدمات المنفّذة:</strong> رسوم الإعلانات المميزة والاشتراكات والشهادات الورقية غير قابلة للاسترداد بعد بدء التنفيذ.</li>
+      </ul>`,
+    moderation: `
+      <h4>الرقابة الإدارية ونظام الإنذارات والحظر (1 – 2 – 3)</h4>
+      <ul>
+        <li><strong>الرقابة والتدخل:</strong> يحق لإدارة آفاق مراجعة المنشورات والمحادثات والمحاضرات المباشرة، والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد أو حذف أي مخالفة مع أرشفتها.</li>
+        <li><strong>الإنذارات:</strong> الإنذار الأول والثاني تنبيه رسمي مسجّل، و<strong>الإنذار الثالث يؤدي لحظر الحساب</strong>.</li>
+        <li><strong>الحظر الفوري:</strong> التجميد الفوري للرصيد أو الحظر المباشر في حالات النصب أو التزوير أو طلب دفع أموال خارج المنصة.</li>
+      </ul>`
+  },
+  en: {
+    trainers: `
+      <h4>Trainers, Academies &amp; Training Centers</h4>
+      <ul>
+        <li><strong>Course Approval:</strong> Every online or offline course requires Afaq Management approval before publishing.</li>
+        <li><strong>Presentation Deadline:</strong> Recommended 3–7 days prior; mandatory <strong>48-hour deadline</strong> before class (online &amp; offline). Delays alert Admin to pause or reschedule.</li>
+        <li><strong>Visual Identity (Mandatory):</strong> Display the official <strong>Afaq Logo</strong> in online slides and the <strong>Afaq Banner</strong> in offline training rooms.</li>
+        <li><strong>Certificates:</strong> Issued under Afaq Platform; academies/centers appear as <em>"In Partnership with [Name]"</em> while solo trainers are never named on certificates.</li>
+        <li><strong>Commission &amp; Payouts:</strong> 15% commission. Earnings unlock after course completion. Withdrawals (Bank/E-Wallet matching registered name) are exclusive to Trainers &amp; Academies within <strong>1 business day</strong>.</li>
+      </ul>`,
+    companies: `
+      <h4>Companies, Recruitment, Tourism &amp; Travel Offices</h4>
+      <ul>
+        <li><strong>Accuracy:</strong> Entities bear full legal responsibility for job listings, travel packages, prices, and schedules.</li>
+        <li><strong>Verification ✓:</strong> Upload commercial register/official license (private to Admin) to receive the Verified badge.</li>
+        <li><strong>Privacy &amp; Featured Ads:</strong> Applicant CV/phone privacy is mandatory. Featured Ads (<strong>100 EGP / 7 days</strong>) are non-refundable once active.</li>
+      </ul>`,
+    users: `
+      <h4>Job Seekers &amp; Trainees</h4>
+      <ul>
+        <li><strong>Accurate English Name:</strong> Enter your full English name accurately for accredited certificates.</li>
+        <li><strong>Attendance:</strong> Minimum <strong>75% automated online attendance</strong> is required for certificate eligibility.</li>
+        <li><strong>Printed Copy:</strong> Hardcopy stamped certificate costs <strong>300 EGP</strong> and updates QR verification status.</li>
+      </ul>`,
+    refund: `
+      <h4>Paymob Payments &amp; Refund Policy</h4>
+      <ul>
+        <li><strong>Instant Deposits:</strong> Wallet top-ups via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets).</li>
+        <li><strong>100% Refund:</strong> If a course is canceled by the provider/Admin, or canceled by the trainee at least <strong>48 hours</strong> before start.</li>
+        <li><strong>Disputes:</strong> Course reports freeze pending funds until Admin reviews logs and chat.</li>
+        <li><strong>Non-Refundable:</strong> Active Featured Ads, subscriptions, and printed certificates already in production.</li>
+      </ul>`,
+    moderation: `
+      <h4>Admin Oversight &amp; 3-Strike Policy</h4>
+      <ul>
+        <li><strong>Oversight:</strong> Afaq Management may review listings, chats, and live sessions, intervene officially, and archive violations.</li>
+        <li><strong>3 Strikes:</strong> Strikes 1 &amp; 2 are logged warnings; <strong>Strike 3 blocks the account</strong>.</li>
+        <li><strong>Instant Ban:</strong> Fraud, forgery, or off-platform payment requests trigger immediate freeze/ban.</li>
+      </ul>`
+  }
+};
+
+function getRoleRegistrationSummary(role) {
+  const isAr = state.lang === "ar";
+  if (role === "trainer" || role === "center") {
+    return isAr
+      ? `<strong>📌 شروط مهمة للمدربين والمراكز:</strong>
+         <ul>
+           <li>رفع البريزنتيشن قبل المحاضرة بـ <strong>3–7 أيام (وبحد أقصى 48 ساعة)</strong>.</li>
+           <li>الالتزام بوضع <strong>لوجو آفاق</strong> في الأونلاين و<strong>بنر آفاق</strong> في قاعة الأوفلاين.</li>
+           <li>عمولة المنصة <strong>15%</strong>، والسحب خلال يوم عمل بعد انتهاء الكورس بنفس اسم الحساب المسجل.</li>
+         </ul>`
+      : `<strong>📌 Key Rules for Trainers &amp; Academies:</strong>
+         <ul>
+           <li>Upload presentation <strong>3–7 days prior (48h mandatory max)</strong>.</li>
+           <li>Display official <strong>Afaq Logo</strong> (online) &amp; <strong>Afaq Banner</strong> (offline).</li>
+           <li><strong>15%</strong> commission; withdrawals within 1 business day after course completion.</li>
+         </ul>`;
+  }
+  if (["company", "agency", "tourism", "service"].includes(role)) {
+    return isAr
+      ? `<strong>📌 شروط مهمة للشركات ومكاتب إلحاق العمالة والسياحة:</strong>
+         <ul>
+           <li>الالتزام التام بمصداقية الوظائف وعروض السفر وعدم طلب أي رسوم غير معلنة.</li>
+           <li>رفع السجل التجاري أو الترخيص الرسمي (سري للإدارة فقط) للحصول على شارة <strong>موثّق ✓</strong>.</li>
+           <li>حماية سرية بيانات الـ CV والالتزام بمواعيد المقابلات المرسلة عبر المنصة.</li>
+         </ul>`
+      : `<strong>📌 Key Rules for Companies, Agencies &amp; Tourism:</strong>
+         <ul>
+           <li>Full accuracy in jobs &amp; travel offers; undisclosed fees are strictly prohibited.</li>
+           <li>Submit commercial register/license (Admin-only) to obtain the <strong>Verified ✓</strong> badge.</li>
+           <li>Respect applicant CV privacy and honor scheduled interviews.</li>
+         </ul>`;
+  }
+  return isAr
+    ? `<strong>📌 إرشادات مهمة للمستخدمين والباحثين عن عمل:</strong>
+       <ul>
+         <li>كتابة بياناتك واسمك الرباعي بالإنجليزية بدقة لإصدار شهادات آفاق المعتمدة.</li>
+         <li>حضور <strong>75% فأكتر</strong> في الأونلاين شرط لاستحقاق الشهادة، والنسخة الورقية المختومة بـ <strong>300 ج.م</strong>.</li>
+         <li>يتم الدفع للكورسات عبر منصة آفاق فقط لضمان حقك وسياسة الاسترداد.</li>
+       </ul>`
+    : `<strong>📌 Key Guidelines for Job Seekers &amp; Trainees:</strong>
+       <ul>
+         <li>Enter accurate profile details &amp; full English name for accredited certificates.</li>
+         <li>Minimum <strong>75%</strong> online attendance required; printed stamped copy is <strong>300 EGP</strong>.</li>
+         <li>All course payments go strictly through Afaq to protect your refund rights.</li>
+       </ul>`;
+}
+
+function updateRegisterTermsBox() {
+  const box = document.getElementById("registerTermsBox");
+  const summary = document.getElementById("registerTermsSummary");
+  const agreeLabel = document.getElementById("authAgreeLabel");
+  const linkBtn = document.getElementById("btnOpenTermsFromAuth");
+  const roleEl = document.getElementById("authRole");
+  if (!box || !summary) return;
+
+  box.classList.toggle("hidden", !state.isRegisterMode);
+  if (!state.isRegisterMode) return;
+
+  const role = roleEl?.value || "seeker";
+  summary.innerHTML = getRoleRegistrationSummary(role);
+  if (agreeLabel) {
+    agreeLabel.textContent = state.lang === "ar"
+      ? "قرأت وأوافق على شروط ومعايير وسياسة استرداد منصة آفاق"
+      : "I have read and agree to Afaq Platform's Terms & Refund Policy";
+  }
+  if (linkBtn) {
+    linkBtn.textContent = state.lang === "ar"
+      ? "قراءة الشروط والأحكام الكاملة ←"
+      : "Read Full Terms & Refund Policy →";
+  }
+}
+
+function openTermsModal(defaultTab = "trainers") {
+  const modal = document.getElementById("termsModal");
+  const titleEl = document.getElementById("termsModalTitle");
+  const tabsBar = document.getElementById("termsTabsBar");
+  const bodyEl = document.getElementById("termsModalBody");
+  if (!modal || !tabsBar || !bodyEl) return;
+
+  const isAr = state.lang === "ar";
+  const dict = TERMS_CONTENT[isAr ? "ar" : "en"];
+  if (titleEl) {
+    titleEl.textContent = isAr
+      ? "📜 الشروط والأحكام وجدول الرسوم وسياسة الاسترداد — آفاق"
+      : "📜 Terms, Fees & Refund Policy — Afaq Platform";
+  }
+
+  const tabs = isAr
+    ? [
+        ["trainers", "المدربون والمراكز"],
+        ["companies", "الشركات والمكاتب"],
+        ["users", "المستخدمون"],
+        ["refund", "الدفع والاسترداد"],
+        ["moderation", "الرقابة والإنذارات"]
+      ]
+    : [
+        ["trainers", "Trainers & Centers"],
+        ["companies", "Companies & Agencies"],
+        ["users", "Users"],
+        ["refund", "Payments & Refund"],
+        ["moderation", "Moderation"]
+      ];
+
+  const activeTab = dict[defaultTab] ? defaultTab : "trainers";
+  tabsBar.innerHTML = tabs
+    .map(([id, label]) => `<button type="button" class="terms-tab-btn ${id === activeTab ? "active" : ""}" data-term-tab="${id}">${label}</button>`)
+    .join("");
+  bodyEl.innerHTML = dict[activeTab];
+
+  tabsBar.querySelectorAll(".terms-tab-btn").forEach((btn) => {
+    btn.onclick = () => {
+      tabsBar.querySelectorAll(".terms-tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      bodyEl.innerHTML = dict[btn.dataset.termTab] || "";
+    };
+  });
+
+  modal.classList.remove("hidden");
+}
+
+document.getElementById("btnTermsHeader")?.addEventListener("click", () => openTermsModal("trainers"));
+document.getElementById("btnOpenTermsFromAuth")?.addEventListener("click", () => {
+  const role = document.getElementById("authRole")?.value || "seeker";
+  const tab = (role === "trainer" || role === "center")
+    ? "trainers"
+    : ["company", "agency", "tourism", "service"].includes(role)
+      ? "companies"
+      : "users";
+  openTermsModal(tab);
+});
+document.getElementById("authRole")?.addEventListener("change", updateRegisterTermsBox);
+
+/* =========================================================
+   الإشعارات
+   ========================================================= */
 function getLocalReadBroadcasts() {
   try { return new Set(JSON.parse(localStorage.getItem("afaq_read_all_notifs") || "[]")); }
   catch (_) { return new Set(); }
@@ -384,8 +608,19 @@ function refreshAccountUI() {
 window.AfaqCore = {
   state, t, showToast, showConfirm, escapeHtml, formatRelativeTime,
   translateText, createBilingualText, getLocalizedText,
-  refreshAccountUI, sendNotification, isOfficeRole, isPageOwnerRole, getSubscriptionInfo, openTab
+  refreshAccountUI, sendNotification, isOfficeRole, isPageOwnerRole, getSubscriptionInfo, openTab,
+  openTermsModal
 };
+
+function updateQrModalLabels() {
+  const isAr = state.lang === "ar";
+  const startBtn = document.getElementById("btnStartQrCam");
+  const stopBtn = document.getElementById("btnStopQrCam");
+  const fileBtn = document.getElementById("btnScanQrFile");
+  if (startBtn) startBtn.textContent = isAr ? "📷 فتح الكاميرا لمسح QR" : "📷 Scan QR with Camera";
+  if (stopBtn) stopBtn.textContent = isAr ? "⏹️ إغلاق الكاميرا" : "⏹️ Stop Camera";
+  if (fileBtn) fileBtn.textContent = isAr ? "🖼️ مسح من صورة" : "🖼️ Scan from Image";
+}
 
 function applyLanguage() {
   document.documentElement.lang = state.lang;
@@ -397,6 +632,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
 
   updateAuthModalLabels();
+  updateQrModalLabels();
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
   updateNotificationsUI();
@@ -494,9 +730,72 @@ async function checkCommercialRegisterExpiry(user, userData) {
   banner.textContent = "";
 }
 
+/* =========================================================
+   التحقق من الشهادات: كاميرا QR حية + صورة + بحث Firestore
+   ========================================================= */
+function extractCertCodeFromQr(decodedText) {
+  const text = String(decodedText || "").trim();
+  try {
+    const url = new URL(text);
+    const code = url.searchParams.get("cert") || url.searchParams.get("verify");
+    if (code) return code.trim().toUpperCase();
+  } catch (_) {}
+  return text.toUpperCase();
+}
+
+function loadJsQrFallback() {
+  if (typeof window.jsQR === "function") return Promise.resolve(true);
+  const urls = [
+    "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js"
+  ];
+  return new Promise((resolve) => {
+    let idx = 0;
+    const tryNext = () => {
+      if (idx >= urls.length) return resolve(false);
+      const s = document.createElement("script");
+      s.src = urls[idx++];
+      s.onload = () => resolve(typeof window.jsQR === "function");
+      s.onerror = tryNext;
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+}
+
+async function decodeQrFromCanvas(canvas, ctx) {
+  if ("BarcodeDetector" in window) {
+    try {
+      const detector = new BarcodeDetector({ formats: ["qr_code"] });
+      const codes = await detector.detect(canvas);
+      if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+    } catch (_) {}
+  }
+  if (typeof window.jsQR === "function") {
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
+    if (code && code.data) return code.data;
+  }
+  return null;
+}
+
+function stopQrCamera() {
+  if (activeQrTimer) { clearInterval(activeQrTimer); activeQrTimer = null; }
+  if (activeQrStream) {
+    activeQrStream.getTracks().forEach((tr) => tr.stop());
+    activeQrStream = null;
+  }
+  const video = document.getElementById("qrVideo");
+  if (video) video.srcObject = null;
+  document.getElementById("qrCameraBox")?.classList.add("hidden");
+  document.getElementById("btnStopQrCam")?.classList.add("hidden");
+  document.getElementById("btnStartQrCam")?.classList.remove("hidden");
+}
+
 async function runCertificateCheck(codeRaw) {
   const code = String(codeRaw || "").trim().toUpperCase();
   const resultEl = document.getElementById("certResult");
+  const isAr = state.lang === "ar";
   if (!code || !resultEl) return;
   resultEl.classList.remove("hidden");
   resultEl.textContent = "...";
@@ -504,13 +803,24 @@ async function runCertificateCheck(codeRaw) {
     const snap = await getDoc(doc(db, "certificates", code));
     if (snap.exists()) {
       const c = snap.data();
+      const copyBadge = c.isPrintedPaper
+        ? `<div class="cert-copy-pill paper">✅ ${isAr ? "نسخة رقمية + مطبوعة ورقياً ومختومة" : "Digital + Printed & Stamped Copy"}</div>`
+        : `<div class="cert-copy-pill digital">📄 ${isAr ? "نسخة رقمية فقط" : "Digital Copy Only"}</div>`;
+
+      // يظهر سطر الشراكة فقط للأكاديمية أو المركز، ولا يظهر اسم المدرب الفردي
+      const isCenter = c.providerType === "center" || c.providerType === "academy";
+      const partnerLine = (isCenter && (c.partnerName || c.providerLineEn))
+        ? `<div class="muted-xs">${escapeHtml(c.providerLineEn || `In Partnership with ${c.partnerName}`)}</div>`
+        : "";
+
       resultEl.innerHTML = `
         <strong style="color:var(--success)">✓ ${t("certValid")}</strong><br/>
         <b>${escapeHtml(c.studentNameEn || c.studentName || "")}</b>
         ${c.studentNameAr ? `<div class="muted-xs">${escapeHtml(c.studentNameAr)}</div>` : ""}
         <div style="margin-top:4px">${escapeHtml(c.courseTitleEn || c.courseTitle || "")}</div>
-        ${c.providerLineEn ? `<div class="muted-xs">${escapeHtml(c.providerLineEn)}</div>` : ""}
+        ${partnerLine}
         <div class="muted-xs">Code: <b>${escapeHtml(c.code || code)}</b> • Date: ${escapeHtml(c.issueDate || "")}</div>
+        ${copyBadge}
       `;
     } else {
       resultEl.innerHTML = `<strong style="color:var(--danger)">${t("certNotFound")}</strong>`;
@@ -521,6 +831,7 @@ async function runCertificateCheck(codeRaw) {
 }
 
 document.getElementById("btnVerifyCert")?.addEventListener("click", () => {
+  updateQrModalLabels();
   document.getElementById("certModal")?.classList.remove("hidden");
 });
 
@@ -528,8 +839,123 @@ document.getElementById("btnCheckCert")?.addEventListener("click", () => {
   runCertificateCheck(document.getElementById("certCodeInput")?.value);
 });
 
-// فتح التحقق تلقائياً عند مسح QR الشهادة (?cert=AFAQ-...)
-const urlCertParam = new URLSearchParams(window.location.search).get("cert");
+document.getElementById("btnStartQrCam")?.addEventListener("click", async () => {
+  const resEl = document.getElementById("certResult");
+  const isAr = state.lang === "ar";
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    resEl?.classList.remove("hidden");
+    if (resEl) resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "المتصفح لا يدعم الكاميرا مباشرة. استخدم زر «مسح من صورة»." : "Camera not supported here. Use Scan from Image."}</strong>`;
+    return;
+  }
+
+  stopQrCamera();
+  if (!("BarcodeDetector" in window)) await loadJsQrFallback();
+  else loadJsQrFallback();
+
+  try {
+    try {
+      activeQrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    } catch (_) {
+      activeQrStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
+    const video = document.getElementById("qrVideo");
+    video.srcObject = activeQrStream;
+    await video.play();
+
+    document.getElementById("qrCameraBox")?.classList.remove("hidden");
+    document.getElementById("btnStartQrCam")?.classList.add("hidden");
+    document.getElementById("btnStopQrCam")?.classList.remove("hidden");
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let busy = false;
+
+    activeQrTimer = setInterval(async () => {
+      if (busy || !video.videoWidth || !video.videoHeight) return;
+      busy = true;
+      try {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const raw = await decodeQrFromCanvas(canvas, ctx);
+        if (raw) {
+          stopQrCamera();
+          const code = extractCertCodeFromQr(raw);
+          const inp = document.getElementById("certCodeInput");
+          if (inp) inp.value = code;
+          runCertificateCheck(code);
+        }
+      } catch (_) {}
+      busy = false;
+    }, 220);
+  } catch (_) {
+    stopQrCamera();
+    resEl?.classList.remove("hidden");
+    if (resEl) {
+      resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "يرجى السماح للمتصفح بفتح الكاميرا، أو استخدم زر «مسح من صورة»." : "Please allow camera permission, or use Scan from Image."}</strong>`;
+    }
+  }
+});
+
+document.getElementById("btnStopQrCam")?.addEventListener("click", stopQrCamera);
+
+document.getElementById("btnScanQrFile")?.addEventListener("click", () => {
+  document.getElementById("qrFileInput")?.click();
+});
+
+document.getElementById("qrFileInput")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const resEl = document.getElementById("certResult");
+  const isAr = state.lang === "ar";
+  stopQrCamera();
+
+  if (!("BarcodeDetector" in window)) await loadJsQrFallback();
+  else loadJsQrFallback();
+
+  const img = new Image();
+  const objUrl = URL.createObjectURL(file);
+  img.onload = async () => {
+    try {
+      const maxDim = 1200;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * r);
+        h = Math.round(h * r);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+
+      let raw = await decodeQrFromCanvas(canvas, ctx);
+      if (!raw) { await loadJsQrFallback(); raw = await decodeQrFromCanvas(canvas, ctx); }
+      URL.revokeObjectURL(objUrl);
+
+      if (raw) {
+        const code = extractCertCodeFromQr(raw);
+        const inp = document.getElementById("certCodeInput");
+        if (inp) inp.value = code;
+        runCertificateCheck(code);
+      } else {
+        resEl?.classList.remove("hidden");
+        if (resEl) resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "لم يتم العثور على كود QR واضح في الصورة." : "No clear QR code found in this image."}</strong>`;
+      }
+    } catch (_) {
+      URL.revokeObjectURL(objUrl);
+    }
+  };
+  img.src = objUrl;
+  e.target.value = "";
+});
+
+// فتح التحقق تلقائياً عند مسح QR الشهادة (?cert=AFAQ-... أو ?verify=AFAQ-...)
+const urlParams = new URLSearchParams(window.location.search);
+const urlCertParam = urlParams.get("cert") || urlParams.get("verify");
 if (urlCertParam) {
   const inp = document.getElementById("certCodeInput");
   if (inp) inp.value = urlCertParam;
@@ -537,12 +963,17 @@ if (urlCertParam) {
   runCertificateCheck(urlCertParam);
 }
 
+/* =========================================================
+   المصادقة وتسجيل الدخول / إنشاء الحساب
+   ========================================================= */
 const authModal = document.getElementById("authModal");
 
 function updateAuthModalLabels() {
   document.getElementById("authName")?.classList.toggle("hidden", !state.isRegisterMode);
   document.getElementById("authRole")?.classList.toggle("hidden", !state.isRegisterMode);
   document.getElementById("forgotPassRow")?.classList.toggle("hidden", state.isRegisterMode);
+  updateRegisterTermsBox();
+
   const forgotBtn = document.getElementById("btnForgotPassword");
   if (forgotBtn) forgotBtn.textContent = state.lang === "ar" ? "نسيت كلمة المرور؟" : "Forgot password?";
   const titleEl = document.getElementById("authModalTitle");
@@ -561,7 +992,10 @@ document.getElementById("btnAuthHeader")?.addEventListener("click", () => {
 });
 
 document.querySelectorAll(".close-modal[data-close]").forEach((btn) => {
-  btn.addEventListener("click", () => document.getElementById(btn.dataset.close)?.classList.add("hidden"));
+  btn.addEventListener("click", () => {
+    if (btn.dataset.close === "certModal") stopQrCamera();
+    document.getElementById(btn.dataset.close)?.classList.add("hidden");
+  });
 });
 
 document.getElementById("toggleAuthMode")?.addEventListener("click", (e) => {
@@ -615,6 +1049,15 @@ document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) =
   const chosenRole = document.getElementById("authRole").value;
   const errEl = document.getElementById("authError");
   errEl.classList.add("hidden");
+
+  if (state.isRegisterMode && !document.getElementById("authAgreeTerms")?.checked) {
+    errEl.textContent = state.lang === "ar"
+      ? "يرجى وضع علامة صح للموافقة على شروط ومعايير منصة آفاق أولاً."
+      : "Please check the box to agree to Afaq Platform Terms first.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
   try {
     if (state.isRegisterMode) {
       state.pendingName = name;
@@ -637,6 +1080,7 @@ async function ensureUserDoc(user) {
       email: user.email.toLowerCase(),
       role: state.pendingRole || "seeker",
       balanceEGP: 0, isModerator: false, verified: false, afaqCertificates: [],
+      termsAccepted: true, termsAcceptedAtMs: Date.now(),
       createdAt: serverTimestamp(), createdAtMs: Date.now()
     };
     await setDoc(ref, newUser);
