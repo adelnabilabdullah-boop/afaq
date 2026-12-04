@@ -47,6 +47,7 @@ const state = {
 let step3Mod = null;
 let activeQrStream = null;
 let activeQrTimer = null;
+let handledUrlCv = false;
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
 
@@ -1213,6 +1214,15 @@ async function loadAndInitStep3() {
       step3Mod = await import("./modules/step3.js?v=19");
     }
     step3Mod.initStep3();
+
+    // فتح الـ CV أونلاين تلقائياً عند مسح كود QR الخاص بالبورتفوليو (?cv=UID)
+    if (!handledUrlCv) {
+      const cvUid = urlParams.get("cv");
+      if (cvUid && window.AfaqStep3?.openPublicCVByUid) {
+        handledUrlCv = true;
+        window.AfaqStep3.openPublicCVByUid(cvUid);
+      }
+    }
   } catch (err) {
     console.error("Step3 error:", err);
     const box = document.getElementById("homeDynamicContent");
