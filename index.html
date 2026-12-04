@@ -9,35 +9,32 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=16" />
-  <link rel="stylesheet" href="./css/step3.css?v=16" />
-  <link rel="stylesheet" href="./css/courses-cert.css?v=16" />
+  <link rel="stylesheet" href="./css/styles.css?v=17" />
+  <link rel="stylesheet" href="./css/step3.css?v=17" />
+  <link rel="stylesheet" href="./css/courses-cert.css?v=17" />
 </head>
 <body>
-  <!-- الشريط العلوي -->
+  <!-- الشريط العلوي المنسّق -->
   <header class="top-bar">
     <div class="brand">
       <div class="brand-logo brand-logo-photo">
         <img src="./logo.jpg" alt="آفاق | Afaq" class="brand-logo-img" />
       </div>
-      <div>
+      <div class="brand-text">
         <div class="brand-name" data-i18n="appName">آفاق | Afaq</div>
         <div class="brand-sub" data-i18n="appTagline">توظيف وسفر وتدريب موثّق</div>
       </div>
     </div>
     <div class="top-actions">
-      <button id="btnNotifications" class="icon-btn notif-btn hidden" title="Notifications">
+      <button id="btnNotifications" class="icon-btn notif-btn hidden" title="Notifications" aria-label="Notifications">
         <span>🔔</span>
         <span id="notifBadge" class="notif-badge hidden">0</span>
       </button>
-      <button id="btnTermsHeader" class="icon-btn" title="الشروط والأحكام">
-        <span>📜</span>
+      <button id="btnVerifyCert" class="icon-btn gold-outline qr-pill-btn" title="QR" aria-label="QR Verify">
+        <span>QR</span>
       </button>
-      <button id="btnVerifyCert" class="icon-btn gold-outline" title="QR">
-        <span>📷 QR</span>
-      </button>
-      <button id="btnLang" class="icon-btn">EN</button>
-      <button id="btnAuthHeader" class="icon-btn primary-btn" data-i18n="login">دخول</button>
+      <button id="btnLang" class="icon-btn lang-pill-btn">EN</button>
+      <button id="btnAuthHeader" class="icon-btn primary-btn auth-pill-btn" data-i18n="login">دخول</button>
     </div>
   </header>
 
@@ -53,6 +50,9 @@
         <p data-i18n="heroDesc">نصائح عملية للتوظيف والعمل داخل وخارج مصر، كورسات وتدريبات معتمدة، وشركات ومكاتب إلحاق عمالة وسياحة موثّقة في مكان واحد.</p>
       </div>
       <div id="homeDynamicContent"></div>
+
+      <!-- تذييل احترافي للشروط وسياسة الاسترداد (متاح بدون تسجيل دخول) -->
+      <footer id="afaqHomeFooter" class="afaq-footer"></footer>
     </section>
 
     <!-- 2. طلباتي -->
@@ -71,6 +71,8 @@
     <section id="tab-account" class="tab-view">
       <div id="accountContainer" class="card"></div>
       <div id="step3AccountExtra"></div>
+      <!-- كارت الشروط والأحكام وسياسة الاسترداد داخل حسابي -->
+      <div id="accountLegalCard" class="card account-legal-card"></div>
     </section>
   </main>
 
@@ -122,7 +124,6 @@
             <option value="center">مركز تدريب وتأهيل / أكاديمية</option>
           </select>
 
-          <!-- ملخص الشروط المخصص حسب نوع الحساب (يظهر وقت إنشاء حساب فقط) -->
           <div id="registerTermsBox" class="register-terms-box hidden">
             <div id="registerTermsSummary" class="register-terms-summary"></div>
             <label class="register-agree-row">
@@ -228,6 +229,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/app.js?v=16"></script>
+  <script type="module" src="./js/app.js?v=17"></script>
 </body>
 </html>
