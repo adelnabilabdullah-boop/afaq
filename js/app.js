@@ -23,7 +23,6 @@ import {
 import ar from "./i18n/ar.js?v=15";
 import en from "./i18n/en.js?v=15";
 
-// إلغاء أي Service Worker قديم ماسك كاش على الموبايل
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     regs.forEach((r) => r.unregister());
@@ -353,6 +352,63 @@ function updateRegisterTermsBox() {
   }
 }
 
+function renderLegalEntryPoints() {
+  const isAr = state.lang === "ar";
+  const arrow = isAr ? "←" : "→";
+
+  // 1) التذييل الرسمي في أسفل الصفحة الرئيسية (متاح بدون تسجيل دخول)
+  const footer = document.getElementById("afaqHomeFooter");
+  if (footer) {
+    footer.innerHTML = `
+      <div class="afaq-footer-links">
+        <button type="button" class="afaq-footer-link" data-open-terms="trainers">${isAr ? "شروط المدربين والمراكز" : "Trainers & Centers"}</button>
+        <span class="afaq-footer-dot">•</span>
+        <button type="button" class="afaq-footer-link" data-open-terms="companies">${isAr ? "شروط الشركات والمكاتب" : "Companies & Agencies"}</button>
+        <span class="afaq-footer-dot">•</span>
+        <button type="button" class="afaq-footer-link" data-open-terms="refund">${isAr ? "الدفع وسياسة الاسترداد" : "Refund Policy"}</button>
+        <span class="afaq-footer-dot">•</span>
+        <button type="button" class="afaq-footer-link" data-open-terms="moderation">${isAr ? "الرقابة والإنذارات" : "Moderation"}</button>
+      </div>
+      <div>${isAr ? "© منصة آفاق — جميع الحقوق محفوظة" : "© Afaq Platform — All rights reserved"}</div>
+    `;
+    footer.querySelectorAll("[data-open-terms]").forEach((btn) => {
+      btn.addEventListener("click", () => openTermsModal(btn.dataset.openTerms));
+    });
+  }
+
+  // 2) كارت السياسات والشروط داخل تبويب "حسابي"
+  const legalCard = document.getElementById("accountLegalCard");
+  if (legalCard) {
+    const role = state.userData?.role || "seeker";
+    const defaultTab = (role === "trainer" || role === "center")
+      ? "trainers"
+      : ["company", "agency", "tourism", "service"].includes(role)
+        ? "companies"
+        : "users";
+
+    legalCard.innerHTML = `
+      <h4 class="account-legal-title">⚖️ ${isAr ? "الشروط والأحكام وسياسة المنصة" : "Terms, Guidelines & Policies"}</h4>
+      <div class="account-legal-list">
+        <button type="button" class="account-legal-row" data-open-terms="${defaultTab}">
+          <span>📜 ${isAr ? "الشروط والأحكام ومعايير الاستخدام" : "Terms & Platform Standards"}</span>
+          <span class="account-legal-arrow">${arrow}</span>
+        </button>
+        <button type="button" class="account-legal-row" data-open-terms="refund">
+          <span>💳 ${isAr ? "جدول الرسوم والدفع وسياسة الاسترداد" : "Fees, Payments & Refund Policy"}</span>
+          <span class="account-legal-arrow">${arrow}</span>
+        </button>
+        <button type="button" class="account-legal-row" data-open-terms="moderation">
+          <span>🛡️ ${isAr ? "الرقابة الإدارية ونظام الإنذارات" : "Admin Oversight & Strike Policy"}</span>
+          <span class="account-legal-arrow">${arrow}</span>
+        </button>
+      </div>
+    `;
+    legalCard.querySelectorAll("[data-open-terms]").forEach((btn) => {
+      btn.addEventListener("click", () => openTermsModal(btn.dataset.openTerms));
+    });
+  }
+}
+
 function openTermsModal(defaultTab = "trainers") {
   const modal = document.getElementById("termsModal");
   const titleEl = document.getElementById("termsModalTitle");
@@ -401,7 +457,6 @@ function openTermsModal(defaultTab = "trainers") {
   modal.classList.remove("hidden");
 }
 
-document.getElementById("btnTermsHeader")?.addEventListener("click", () => openTermsModal("trainers"));
 document.getElementById("btnOpenTermsFromAuth")?.addEventListener("click", () => {
   const role = document.getElementById("authRole")?.value || "seeker";
   const tab = (role === "trainer" || role === "center")
@@ -603,6 +658,7 @@ document.querySelectorAll(".nav-item").forEach((btn) => btn.addEventListener("cl
 function refreshAccountUI() {
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
+  renderLegalEntryPoints();
 }
 
 window.AfaqCore = {
@@ -635,6 +691,7 @@ function applyLanguage() {
   updateQrModalLabels();
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
+  renderLegalEntryPoints();
   updateNotificationsUI();
   try { step3Mod?.refreshStep3Language?.(); } catch (_) {}
 }
@@ -807,7 +864,6 @@ async function runCertificateCheck(codeRaw) {
         ? `<div class="cert-copy-pill paper">✅ ${isAr ? "نسخة رقمية + مطبوعة ورقياً ومختومة" : "Digital + Printed & Stamped Copy"}</div>`
         : `<div class="cert-copy-pill digital">📄 ${isAr ? "نسخة رقمية فقط" : "Digital Copy Only"}</div>`;
 
-      // يظهر سطر الشراكة فقط للأكاديمية أو المركز، ولا يظهر اسم المدرب الفردي
       const isCenter = c.providerType === "center" || c.providerType === "academy";
       const partnerLine = (isCenter && (c.partnerName || c.providerLineEn))
         ? `<div class="muted-xs">${escapeHtml(c.providerLineEn || `In Partnership with ${c.partnerName}`)}</div>`
@@ -953,7 +1009,6 @@ document.getElementById("qrFileInput")?.addEventListener("change", async (e) => 
   e.target.value = "";
 });
 
-// فتح التحقق تلقائياً عند مسح QR الشهادة (?cert=AFAQ-... أو ?verify=AFAQ-...)
 const urlParams = new URLSearchParams(window.location.search);
 const urlCertParam = urlParams.get("cert") || urlParams.get("verify");
 if (urlCertParam) {
@@ -1164,17 +1219,22 @@ onAuthStateChanged(auth, async (user) => {
   if (user) {
     try { state.userData = await ensureUserDoc(user); }
     catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0 }; }
-    if (headerBtn) headerBtn.textContent = (state.userData.name || "U").slice(0, 10);
+    // إخفاء زر/اسم الحساب من الهيدر العلوي بعد تسجيل الدخول (موجود بالفعل في تبويب حسابي)
+    headerBtn?.classList.add("hidden");
     await checkCommercialRegisterExpiry(user, state.userData);
     startNotificationsListener(user);
   } else {
     state.userData = null;
     state.isAccountSuspended = false;
-    if (headerBtn) headerBtn.textContent = t("login");
+    if (headerBtn) {
+      headerBtn.classList.remove("hidden");
+      headerBtn.textContent = t("login");
+    }
     checkCommercialRegisterExpiry(null, null);
     stopNotificationsListener();
   }
   renderAccountView();
+  renderLegalEntryPoints();
   await loadAndInitStep3();
 });
 
