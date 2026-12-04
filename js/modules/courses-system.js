@@ -1,4 +1,4 @@
-// ===== نظام الكورسات المتكامل: الحجز الرباعي، الشات الجماعي، الحضور، البريزنتيشن 48 ساعة، والشهادة A4 باللوجو والختم والتوقيع =====
+// ===== نظام الكورسات المتكامل: الحجز، الرصيد المعلّق وعمولة 15%، الشات الجماعي، الحضور، البريزنتيشن 48 ساعة، والشهادة A4 =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -28,6 +28,21 @@ function getHardcopyPrice(ctx) {
   return Math.max(0, Number(ctx.s?.transferSettings?.hardcopyCertPriceEGP ?? DEFAULT_HARDCOPY_PRICE));
 }
 
+function getCommissionPct(ctx) {
+  if (typeof ctx?.getCourseCommissionPct === "function") {
+    return ctx.getCourseCommissionPct();
+  }
+  return Math.max(0, Number(ctx?.s?.transferSettings?.courseCommissionPct ?? 15));
+}
+
+function calculateCourseSplit(priceEGP, commPct) {
+  const gross = Math.max(0, Number(priceEGP || 0));
+  const pct = Math.min(90, Math.max(0, Number(commPct ?? 15)));
+  const afaqCommissionEGP = Math.round((gross * pct) / 100);
+  const trainerNetEGP = Math.max(0, gross - afaqCommissionEGP);
+  return { gross, pct, afaqCommissionEGP, trainerNetEGP };
+}
+
 function parseDateStartMs(dateStr) {
   if (!dateStr) return 0;
   const d = new Date(`${dateStr}T00:00:00`);
@@ -43,6 +58,173 @@ function ensurePrintContainer() {
     document.body.appendChild(el);
   }
   return el;
+}
+
+// ===== دوال الرصيد المعلّق (إضافة / خصم / تجميد / تحويل للقابل للسحب) =====
+export async function creditTrainerPendingBalance(trainerId, netAmountEGP, courseTitleAr, commPct, coreFn) {
+  const amt = Math.max(0, Number(netAmountEGP || 0));
+  if (!trainerId || trainerId === "ADMIN" || amt <= 0) return;
+  try {
+    const ref = doc(db, "users", trainerId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const curPending = Number(snap.data()?.pendingBalanceEGP || 0);
+    await updateDoc(ref, { pendingBalanceEGP: curPending + amt });
+
+    if (coreFn) {
+      coreFn().sendNotification({
+        userId: trainerId,
+        type: "topup_approved",
+        titleAr: `⏳ نزل ${amt} ج.م في رصيدك المعلّق`,
+        titleEn: `⏳ ${amt} EGP Added to Pending Balance`,
+        bodyAr: `حجز متدرب جديد في كورس (${courseTitleAr}) — صافي مستحقاتك بعد عمولة آفاق (${commPct}%) هو ${amt} ج.م (يُتاح للسحب بعد انتهاء الكورس).`,
+        bodyEn: `New booking in (${courseTitleAr}): ${amt} EGP added to your pending balance after ${commPct}% fee.`,
+        route: { tab: "account", subTab: "wallet" }
+      });
+    }
+  } catch (err) {
+    console.error("Credit pending balance error:", err);
+  }
+}
+
+export async function deductTrainerPendingBalance(trainerId, netAmountEGP) {
+  const amt = Math.max(0, Number(netAmountEGP || 0));
+  if (!trainerId || trainerId === "ADMIN" || amt <= 0) return;
+  try {
+    const ref = doc(db, "users", trainerId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const curPending = Number(snap.data()?.pendingBalanceEGP || 0);
+    await updateDoc(ref, { pendingBalanceEGP: Math.max(0, curPending - amt) });
+  } catch (err) {
+    console.error("Deduct pending balance error:", err);
+  }
+}
+
+export async function toggleCourseFundsFreeze(courseId, freezeFlag, reason = "", ctx = null) {
+  if (!courseId) return;
+  try {
+    await updateDoc(doc(db, "home_posts", courseId), {
+      fundsFrozen: Boolean(freezeFlag),
+      fundsFrozenReason: freezeFlag ? (reason || "تجميد إداري لحين مراجعة البلاغ") : "",
+      fundsFrozenAtMs: freezeFlag ? Date.now() : 0
+    });
+    if (ctx?.core) {
+      ctx.core().showToast(
+        freezeFlag
+          ? "🔒 تم تجميد الرصيد المعلّق للكورس لحين الفصل في البلاغ."
+          : "🔓 تم فك تجميد الرصيد المعلّق للكورس بنجاح."
+      );
+    }
+  } catch (err) {
+    if (ctx?.core) ctx.core().showToast(err.message);
+  }
+}
+
+export async function releaseCoursePendingFunds(course, ctx) {
+  const { core, loadAllData } = ctx;
+  const { showToast, sendNotification, getLocalizedText } = core();
+  const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title) || "كورس آفاق";
+  const commPct = getCommissionPct(ctx);
+
+  try {
+    const courseSnap = await getDoc(doc(db, "home_posts", course.id));
+    const liveCourse = courseSnap.exists() ? { ...course, ...courseSnap.data() } : course;
+
+    if (liveCourse.fundsFrozen) {
+      showToast("⛔ لا يمكن تحويل المستحقات حالياً لأن رصيد الكورس مجمّد بسبب بلاغ مفتوح. قم بفك التجميد أولاً بعد المراجعة.");
+      return;
+    }
+
+    const snap = await getDocs(
+      query(collection(db, "wallet_requests"), where("courseId", "==", course.id))
+    );
+    const eligible = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter(
+        (b) =>
+          b.requestType === "course_booking" &&
+          b.status === "approved" &&
+          b.paidFromWallet &&
+          b.payoutStatus !== "released" &&
+          b.payoutStatus !== "refunded"
+      );
+
+    if (!eligible.length) {
+      showToast("لا توجد مستحقات معلّقة متبقية لتحويلها لهذا الكورس.");
+      return;
+    }
+
+    const trainerId = liveCourse.trainerId || eligible.find((b) => b.trainerId)?.trainerId || "";
+    if (!trainerId || trainerId === "ADMIN") {
+      showToast("هذا الكورس تابع لإدارة آفاق مباشرة ولا يوجد مدرب خارجي لتحويل رصيد له.");
+      return;
+    }
+
+    let totalNetToRelease = 0;
+    let totalCommission = 0;
+    for (const b of eligible) {
+      const split = calculateCourseSplit(b.amountEGP, b.commissionPct ?? commPct);
+      const net = b.trainerNetEGP !== undefined ? Number(b.trainerNetEGP) : split.trainerNetEGP;
+      const comm = b.afaqCommissionEGP !== undefined ? Number(b.afaqCommissionEGP) : split.afaqCommissionEGP;
+      totalNetToRelease += Math.max(0, net);
+      totalCommission += Math.max(0, comm);
+    }
+
+    const ok = await core().showConfirm({
+      title: "💸 فك وتحويل الرصيد المعلّق للمدرب / المركز",
+      bodyHtml: `
+        سيتم تحويل صافي مستحقات كورس (<b>${core().escapeHtml(titleAr)}</b>) من <b>الرصيد المعلّق</b> إلى <b>الرصيد القابل للسحب</b>:<br/>
+        • عدد المتدربين المؤكدين: <b>${eligible.length}</b><br/>
+        • عمولة منصة آفاق: <b>${totalCommission} ج.م</b><br/>
+        • صافي المستحقات المُحوَّلة للمدرب/المركز: <b style="color:#15803D">${totalNetToRelease} ج.م</b>
+      `
+    });
+    if (!ok) return;
+
+    const uRef = doc(db, "users", trainerId);
+    const uSnap = await getDoc(uRef);
+    if (!uSnap.exists()) {
+      showToast("تعذّر العثور على حساب المدرب في قاعدة البيانات.");
+      return;
+    }
+
+    const curBal = Number(uSnap.data()?.balanceEGP || 0);
+    const curPending = Number(uSnap.data()?.pendingBalanceEGP || 0);
+
+    await updateDoc(uRef, {
+      balanceEGP: curBal + totalNetToRelease,
+      pendingBalanceEGP: Math.max(0, curPending - totalNetToRelease)
+    });
+
+    for (const b of eligible) {
+      await updateDoc(doc(db, "wallet_requests", b.id), {
+        payoutStatus: "released",
+        payoutReleasedAtMs: Date.now()
+      });
+    }
+
+    await updateDoc(doc(db, "home_posts", course.id), {
+      payoutCompleted: true,
+      payoutReleasedTotalEGP: totalNetToRelease,
+      payoutReleasedAtMs: Date.now()
+    });
+
+    sendNotification({
+      userId: trainerId,
+      type: "topup_approved",
+      titleAr: `✅ تم تحويل مستحقات كورس (${titleAr}) للرصيد القابل للسحب`,
+      titleEn: `✅ Course Earnings Unlocked (${totalNetToRelease} EGP)`,
+      bodyAr: `تم فك الرصيد المعلّق وإضافة ${totalNetToRelease} ج.م (بعد خصم عمولة آفاق) إلى رصيدك القابل للسحب. يمكنك طلب السحب الآن خلال يوم عمل واحد.`,
+      bodyEn: `${totalNetToRelease} EGP has been moved to your withdrawable wallet balance.`,
+      route: { tab: "account", subTab: "wallet" }
+    });
+
+    showToast(`تم تحويل ${totalNetToRelease} ج.م إلى الرصيد القابل للسحب للمدرب/المركز ✓`);
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 // ===== جلب ملفات الهوية (لوجو الأونلاين + بنر الأوفلاين) من Firestore =====
@@ -264,7 +446,7 @@ export async function openAdminBrandAssetsUploadModal(ctx) {
   });
 }
 
-// ===== 2. الشات الجماعي للكورس (انضمام تلقائي + قاعدة الـ 3 أيام + قفل/فتح) =====
+// ===== 2. الشات الجماعي للكورس =====
 export async function ensureCourseGroupAndJoin(course, userId, userName, isHost = false) {
   if (!course?.id || !userId) return null;
   const chatId = `course_${course.id}`;
@@ -369,7 +551,7 @@ export async function toggleCourseGroupLock(chat, newMode, ctx) {
   }
 }
 
-// ===== 3. نافذة حجز الكورس بالاسم الرباعي (عربي + إنجليزي) =====
+// ===== 3. نافذة حجز الكورس + توزيع عمولة 15% والرصيد المعلّق تلقائياً =====
 export function openCourseBookingModalV2(course, ctx) {
   const { core, formatCourseProviderLine, formatCourseModeLine, loadAllData } = ctx;
   const { state, t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
@@ -378,6 +560,8 @@ export function openCourseBookingModalV2(course, ctx) {
   const price = Number(course.priceEGP || 0);
   const bal = Number(state.userData?.balanceEGP || 0);
   const hasBalance = bal >= price;
+  const commPct = getCommissionPct(ctx);
+  const split = calculateCourseSplit(price, commPct);
   const provLine = formatCourseProviderLine(course);
   const modeLine = formatCourseModeLine(course);
 
@@ -413,7 +597,7 @@ export function openCourseBookingModalV2(course, ctx) {
       </div>
       <div class="note-box" style="margin-bottom:12px">
         • جميع شهادات آفاق تصدر <b>باللغة الإنجليزية</b> بالاسم الرباعي المسجّل أعلاه.<br/>
-        • الدفع يتم عبر <b>منصة آفاق فقط</b>؛ وفور تأكيد الدفع تنضم تلقائياً إلى الشات الجماعي للكورس.<br/>
+        • الدفع يتم عبر <b>منصة آفاق فقط</b>؛ ويظل مبلغ الكورس محفوظاً كـ <b>رصيد معلّق</b> لضمان حقك حتى انتهاء الكورس.<br/>
         • <b>سياسة الاسترداد:</b> استرداد كامل 100% عند الإلغاء قبل بدء الكورس بـ 48 ساعة على الأقل أو في حال إلغاء الكورس من جهة التدريب أو الإدارة.
       </div>
       <div class="actions-row" style="margin-top:0">
@@ -462,6 +646,10 @@ export function openCourseBookingModalV2(course, ctx) {
         deliveryMode: course.deliveryMode || "online",
         courseStartDate: course.startDate || "2027-01-15",
         amountEGP: price,
+        commissionPct: split.pct,
+        afaqCommissionEGP: split.afaqCommissionEGP,
+        trainerNetEGP: split.trainerNetEGP,
+        payoutStatus: payNow ? "pending" : "unpaid",
         paidFromWallet: payNow,
         attendanceStatus: "pending",
         certificateCode: "",
@@ -472,6 +660,9 @@ export function openCourseBookingModalV2(course, ctx) {
 
       if (payNow) {
         await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
+        if (course.trainerId) {
+          await creditTrainerPendingBalance(course.trainerId, split.trainerNetEGP, titleAr, split.pct, core);
+        }
       }
 
       sendNotification({
@@ -491,7 +682,7 @@ export function openCourseBookingModalV2(course, ctx) {
         type: "course_booked",
         titleAr: "حجز كورس جديد",
         titleEn: "New Course Booking",
-        bodyAr: `${quadAr} حجز كورس (${titleAr}) — ${payNow ? "مدفوع ومؤكد ✓" : "مبدئي لحين الشحن ⏳"}`,
+        bodyAr: `${quadAr} حجز كورس (${titleAr}) — ${payNow ? `مدفوع ${price} ج.م (عمولة آفاق ${split.afaqCommissionEGP} / معلّق للمدرب ${split.trainerNetEGP})` : "مبدئي لحين الشحن ⏳"}`,
         bodyEn: `${quadEn} booked (${titleEn})`
       });
 
@@ -518,6 +709,8 @@ export async function confirmPendingCourseBooking(booking, ctx) {
   const { state, t, showToast, sendNotification } = core();
   const price = Number(booking.amountEGP || 0);
   const bal = Number(state.userData?.balanceEGP || 0);
+  const commPct = getCommissionPct(ctx);
+  const split = calculateCourseSplit(price, booking.commissionPct ?? commPct);
 
   if (bal < price) {
     showToast(`رصيد محفظتك (${bal} ج.م) غير كافٍ لتأكيد الحجز (${price} ج.م). اشحن المحفظة أولاً.`);
@@ -538,6 +731,10 @@ export async function confirmPendingCourseBooking(booking, ctx) {
 
     await updateDoc(doc(db, "wallet_requests", booking.id), {
       paidFromWallet: true,
+      commissionPct: split.pct,
+      afaqCommissionEGP: split.afaqCommissionEGP,
+      trainerNetEGP: split.trainerNetEGP,
+      payoutStatus: "pending",
       status: "approved",
       confirmedAtMs: Date.now()
     });
@@ -550,6 +747,10 @@ export async function confirmPendingCourseBooking(booking, ctx) {
       providerName: booking.providerName
     };
     await ensureCourseGroupAndJoin(crs, state.user.uid, booking.studentNameAr || booking.userName, false);
+
+    if (crs.trainerId) {
+      await creditTrainerPendingBalance(crs.trainerId, split.trainerNetEGP, booking.courseTitle, split.pct, core);
+    }
 
     sendNotification({
       userId: state.user.uid,
@@ -569,7 +770,7 @@ export async function confirmPendingCourseBooking(booking, ctx) {
   }
 }
 
-// ===== 4. داشبورد الحضور + تسليم البريزنتيشن (48 ساعة) + تحميل اللوجو والبنر =====
+// ===== 4. داشبورد الحضور + البريزنتيشن (48 ساعة) + ملخص الرصيد المعلّق وعمولة 15% =====
 export async function openTrainerAttendanceDashboard(course, ctx) {
   const { core, isSuperAdmin, openChatThread, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
@@ -577,10 +778,11 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
   const titleEn = getLocalizedText(course.title, "en") || titleAr;
   const isOwner = state.user && course.trainerId === state.user.uid;
   const adminFlag = Boolean(isSuperAdmin && isSuperAdmin());
+  const commPct = getCommissionPct(ctx);
 
   document.getElementById("attendanceModalTitle").textContent = `🎓 إدارة الكورس: ${titleAr}`;
   const body = document.getElementById("attendanceModalBody");
-  body.innerHTML = `<p class="muted-sm">جاري تحميل قائمة المتدربين...</p>`;
+  body.innerHTML = `<p class="muted-sm">جاري تحميل بيانات الكورس وقائمة المتدربين...</p>`;
   document.getElementById("attendanceModal").classList.remove("hidden");
 
   try {
@@ -595,7 +797,23 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       .filter((b) => b.requestType === "course_booking" && b.status === "approved")
       .sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
 
-    // حساب مهلة البريزنتيشن (قبل الموعد بـ 3–7 أيام وبحد أقصى إجباري 48 ساعة)
+    // حساب ملخص المالية: إجمالي الحجوزات + عمولة آفاق 15% + صافي معلّق + صافي محوّل
+    let grossTotal = 0;
+    let commissionTotal = 0;
+    let pendingNetTotal = 0;
+    let releasedNetTotal = 0;
+    for (const b of bookings) {
+      if (!b.paidFromWallet) continue;
+      const sp = calculateCourseSplit(b.amountEGP, b.commissionPct ?? commPct);
+      const net = b.trainerNetEGP !== undefined ? Number(b.trainerNetEGP) : sp.trainerNetEGP;
+      const comm = b.afaqCommissionEGP !== undefined ? Number(b.afaqCommissionEGP) : sp.afaqCommissionEGP;
+      grossTotal += sp.gross;
+      commissionTotal += comm;
+      if (b.payoutStatus === "released") releasedNetTotal += net;
+      else if (b.payoutStatus !== "refunded") pendingNetTotal += net;
+    }
+
+    // حساب مهلة البريزنتيشن (3–7 أيام والحد الأقصى الإجباري 48 ساعة)
     const startMs = parseDateStartMs(liveCourse.startDate);
     const msLeft = startMs ? startMs - Date.now() : 0;
     const hoursLeft = startMs ? Math.ceil(msLeft / (60 * 60 * 1000)) : 999;
@@ -624,12 +842,35 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         ? `<div class="deck-status-pill danger">🚨 تحذير: متبقي ${hoursLeft} ساعة فقط (أقل من 48 ساعة) ولم يُرفع البريزنتيشن — وصل إشعار لإدارة آفاق!</div>`
         : `<div class="deck-status-pill warn">⏳ مطلوب رفع البريزنتيشن قبل الموعد بـ 3–7 أيام (والحد الأقصى الإجباري 48 ساعة قبل البدء).</div>`;
 
+    const isFrozen = Boolean(liveCourse.fundsFrozen);
+
     body.innerHTML = `
       <div class="note-box" style="margin-top:0;margin-bottom:10px">
         <strong>📅 الموعد:</strong> ${escapeHtml(liveCourse.startDate || "-")} • <strong>المتدربون المؤكدون:</strong> ${bookings.length}
       </div>
 
-      <!-- صندوق التزام البريزنتيشن والهوية البصرية (لوجو الأونلاين + بنر الأوفلاين) -->
+      <!-- ملخص مالية الكورس: الرصيد المعلّق وعمولة آفاق 15% -->
+      <div class="deck-compliance-box" style="border-inline-start-color:${isFrozen ? "#dc2626" : "#15803D"}">
+        <div class="deck-compliance-head">
+          <strong>💰 مستحقات الكورس والرصيد المعلّق (عمولة آفاق ${commPct}%)</strong>
+          ${isFrozen ? `<span class="status-badge status-rejected">🔒 مجمّد لبلاغ</span>` : (pendingNetTotal > 0 ? `<span class="status-badge status-pending">⏳ معلّق حتى الانتهاء</span>` : `<span class="status-badge status-approved">✓ مُسوّى</span>`)}
+        </div>
+        <div class="muted-xs" style="line-height:1.85">
+          • إجمالي الحجوزات المدفوعة: <b>${grossTotal} ج.م</b> &bull; عمولة آفاق (${commPct}%): <b>${commissionTotal} ج.م</b><br/>
+          • صافي معلّق للمدرب/المركز: <b style="color:#b45309">${pendingNetTotal} ج.م</b> &bull; تم تحويله للقابل للسحب: <b style="color:#15803D">${releasedNetTotal} ج.م</b>
+        </div>
+        ${isFrozen ? `<div class="deck-status-pill danger" style="margin-top:6px">🔒 الرصيد المعلّق مجمّد مؤقتاً لحين مراجعة الإدارة${liveCourse.fundsFrozenReason ? `: (${escapeHtml(liveCourse.fundsFrozenReason)})` : "."}</div>` : ""}
+        ${adminFlag && liveCourse.trainerId ? `
+          <div class="actions-row" style="margin-top:8px;flex-wrap:wrap">
+            ${!isFrozen && pendingNetTotal > 0 ? `<button type="button" id="btnReleasePendingDash" class="btn-success btn-sm">💸 تحويل المعلّق (${pendingNetTotal} ج.م) للقابل للسحب</button>` : ""}
+            <button type="button" id="btnToggleFreezeDash" class="${isFrozen ? "btn-gold" : "btn-danger-outline"} btn-sm">
+              ${isFrozen ? "🔓 فك تجميد رصيد الكورس" : "🔒 تجميد الرصيد مؤقتاً"}
+            </button>
+          </div>
+        ` : ""}
+      </div>
+
+      <!-- صندوق التزام البريزنتيشن والهوية البصرية -->
       <div class="deck-compliance-box">
         <div class="deck-compliance-head">
           <strong>📑 البريزنتيشن والهوية البصرية لمنصة آفاق</strong>
@@ -653,11 +894,12 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         ` : ""}
       </div>
 
-      <div class="actions-row" style="margin-top:0;margin-bottom:12px">
-        <button id="btnOpenCrsGroupFromDash" class="btn-primary btn-sm">💬 فتح الشات الجماعي للكورس</button>
+      <div class="actions-row" style="margin-top:0;margin-bottom:12px;flex-wrap:wrap">
+        <button id="btnOpenCrsGroupFromDash" class="btn-primary btn-sm">💬 الشات الجماعي</button>
+        ${liveCourse.deliveryMode !== "offline" && ctx.openLiveClassroomModal ? `<button id="btnOpenLiveFromDash" class="btn-gold btn-sm">🎥 القاعة الأونلاين / تجريبي</button>` : ""}
         ${(isOwner || adminFlag) && !liveCourse.cancelled ? `
-          <button id="btnReqPostponeCrs" class="btn-gold btn-sm">📅 طلب تأجيل الكورس</button>
-          <button id="btnReqCancelCrs" class="btn-danger-outline btn-sm">⛔ طلب إلغاء الكورس</button>
+          <button id="btnReqPostponeCrs" class="btn-outline btn-sm">📅 طلب تأجيل</button>
+          <button id="btnReqCancelCrs" class="btn-danger-outline btn-sm">⛔ طلب إلغاء</button>
         ` : ""}
       </div>
 
@@ -673,7 +915,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
                     <div>
                       <div style="font-weight:800;color:var(--navy)">👤 ${escapeHtml(b.studentNameAr || b.userName)}</div>
                       <div class="muted-xs" dir="ltr" style="text-align:start">EN: <b>${escapeHtml(b.studentNameEn || "-")}</b></div>
-                      <div class="muted-xs">${escapeHtml(b.userEmail || "")}${b.phone ? ` • 📞 ${escapeHtml(b.phone)}` : ""}</div>
+                      <div class="muted-xs">${escapeHtml(b.userEmail || "")}${b.phone ? ` • 📞 ${escapeHtml(b.phone)}` : ""}${b.onlineAttendanceMins ? ` • ⏱️ أونلاين: ${b.onlineAttendanceMins} د` : ""}</div>
                     </div>
                     ${st === "attended"
                       ? `<span class="status-badge status-approved">✓ حضر — صدرت الشهادة</span>`
@@ -699,12 +941,25 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       </div>
     `;
 
-    // تحميل اللوجو والبنر الرسمي
+    document.getElementById("btnReleasePendingDash")?.addEventListener("click", async () => {
+      await releaseCoursePendingFunds(liveCourse, ctx);
+      await openTrainerAttendanceDashboard(liveCourse, ctx);
+    });
+
+    document.getElementById("btnToggleFreezeDash")?.addEventListener("click", async () => {
+      await toggleCourseFundsFreeze(liveCourse.id, !isFrozen, "تجميد إداري للمراجعة", ctx);
+      await openTrainerAttendanceDashboard(liveCourse, ctx);
+    });
+
     document.getElementById("btnDownloadBrandKit")?.addEventListener("click", () => {
       openBrandAssetsDownloadModal(ctx);
     });
 
-    // رفع رابط البريزنتيشن للمراجعة قبل 48 ساعة
+    document.getElementById("btnOpenLiveFromDash")?.addEventListener("click", () => {
+      document.getElementById("attendanceModal").classList.add("hidden");
+      ctx.openLiveClassroomModal(liveCourse, { isHost: true });
+    });
+
     document.getElementById("btnSubmitDeckLink")?.addEventListener("click", async () => {
       const url = (document.getElementById("inpDeckLink")?.value || "").trim();
       if (!url) { showToast("يرجى إدخال رابط البريزنتيشن أولاً."); return; }
@@ -731,7 +986,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       }
     });
 
-    // اعتماد البريزنتيشن من الإدارة
     document.getElementById("btnAdminApproveDeck")?.addEventListener("click", async () => {
       try {
         await updateDoc(doc(db, "home_posts", liveCourse.id), {
@@ -755,7 +1009,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       }
     });
 
-    // معاينة الشهادة الصادرة
     body.querySelectorAll(".btn-preview-issued-cert").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const snapCert = await getDoc(doc(db, "certificates", btn.dataset.code));
@@ -767,7 +1020,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       });
     });
 
-    // فتح الجروب الجماعي للكورس
     document.getElementById("btnOpenCrsGroupFromDash")?.addEventListener("click", async () => {
       const chatId = await ensureCourseGroupAndJoin(liveCourse, state.user.uid, state.userData?.name || "المدرب", true);
       if (chatId) {
@@ -889,7 +1141,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
   }
 }
 
-// ===== 5. طلب تأجيل أو إلغاء الكورس (يرسل لموافقة الإدارة أولاً) =====
+// ===== 5. طلب تأجيل أو إلغاء الكورس =====
 export function openCourseChangeRequestModal(course, kind, ctx) {
   const { core, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
@@ -907,7 +1159,7 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
     ${!isPostpone ? `
       <div class="expiry-banner danger" style="margin-bottom:10px">
         ⚠️ <b>تنبيه هام:</b> لن يتم الإلغاء إلا بعد موافقة إدارة آفاق.<br/>
-        • عند إلغاء الكورس من طرف المدرب أو المركز، <b>لا يُرد مبلغ الجدية (100 ج.م)</b>، ويتم رد مبالغ المتدربين بالكامل (100%) لمحافظهم.
+        • عند إلغاء الكورس من طرف المدرب أو المركز، <b>لا يُرد مبلغ الجدية (100 ج.م)</b>، ويتم رد مبالغ المتدربين بالكامل (100%) لمحافظهم وخصم المستحقات المعلّقة.
       </div>
     ` : `
       <div class="company-info-banner">
@@ -975,10 +1227,11 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
   });
 }
 
-// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس أو تأجيله =====
+// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس (مع خصم الرصيد المعلّق) أو تأجيله =====
 export async function handleAdminApproveCourseCancel(req, ctx) {
   const { core, loadAllData } = ctx;
   const { showToast, sendNotification } = core();
+  const commPct = getCommissionPct(ctx);
   try {
     await updateDoc(doc(db, "home_posts", req.courseId), {
       cancelled: true,
@@ -989,10 +1242,15 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
     const snap = await getDocs(
       query(collection(db, "wallet_requests"), where("courseId", "==", req.courseId))
     );
+    let totalPendingDeduct = 0;
+    let trainerIdForDeduct = req.userId || "";
+
     for (const d of snap.docs) {
       const b = d.data();
       if (b.requestType !== "course_booking" || b.status === "cancelled" || b.status === "rejected") continue;
       const amt = Number(b.amountEGP || 0);
+      if (b.trainerId) trainerIdForDeduct = b.trainerId;
+
       if (b.paidFromWallet && b.status === "approved" && amt > 0) {
         const uSnap = await getDoc(doc(db, "users", b.userId));
         if (uSnap.exists()) {
@@ -1000,8 +1258,13 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
             balanceEGP: Number(uSnap.data().balanceEGP || 0) + amt
           });
         }
+        if (b.payoutStatus === "pending") {
+          const split = calculateCourseSplit(amt, b.commissionPct ?? commPct);
+          totalPendingDeduct += Number(b.trainerNetEGP ?? split.trainerNetEGP);
+        }
         await updateDoc(doc(db, "wallet_requests", d.id), {
           status: "cancelled",
+          payoutStatus: "refunded",
           cancelledByHost: true,
           refundedEGP: amt
         });
@@ -1015,7 +1278,7 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
           route: { tab: "account", subTab: "wallet" }
         });
       } else {
-        await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", cancelledByHost: true });
+        await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", payoutStatus: "refunded", cancelledByHost: true });
         sendNotification({
           userId: b.userId,
           type: "course_cancelled_admin",
@@ -1028,17 +1291,21 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
       }
     }
 
+    if (trainerIdForDeduct && totalPendingDeduct > 0) {
+      await deductTrainerPendingBalance(trainerIdForDeduct, totalPendingDeduct);
+    }
+
     await updateDoc(doc(db, "agency_requests", req.id), { status: "approved" });
     sendNotification({
       userId: req.userId,
       type: "trainer_course_rejected",
       titleAr: "تمت الموافقة على إلغاء الكورس",
       titleEn: "Course Cancellation Approved",
-      bodyAr: `تم إلغاء كورس (${req.courseTitle}) ورد مستحقات المتدربين لمحافظهم (مبلغ الجدية غير مسترد في حالة الإلغاء من طرفك).`,
+      bodyAr: `تم إلغاء كورس (${req.courseTitle}) ورد مستحقات المتدربين لمحافظهم وخصم الرصيد المعلّق للكورس.`,
       bodyEn: `Cancellation of (${req.courseTitle}) was approved.`
     });
 
-    showToast("تم اعتماد إلغاء الكورس ورد المبالغ كاملة لمحافظ المتدربين وإرسال الإشعارات ✓");
+    showToast("تم اعتماد إلغاء الكورس ورد المبالغ كاملة للمتدربين وتسوية الرصيد المعلّق ✓");
     await loadAllData();
   } catch (err) {
     showToast(err.message);
@@ -1110,7 +1377,6 @@ export function buildProfessionalCertA4Html(cert, escapeHtml, paperPrintMode = f
     ? `Offline — ${escapeHtml(cert.location || "Egypt")}`
     : "Online Live Training";
 
-  // قاعدة الشراكة: يظهر اسم الأكاديمية/المركز فقط — ولا يظهر اسم المدرب الفردي نهائياً
   const isPartnerCenter = cert.providerType === "center" || cert.providerType === "academy";
   const partnerName = isPartnerCenter ? escapeHtml(cert.partnerName || cert.providerName || "") : "";
   const partnerBadgeHtml = partnerName
