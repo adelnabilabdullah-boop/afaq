@@ -1,4 +1,4 @@
-// ===== وحدة الرئيسية، أيقونة تقييم المدربين، البورتفوليو الملون بـ QR وShare، ونظام الكورسات أوفلاين/أونلاين =====
+// ===== وحدة الرئيسية، بوابة التوثيق الإلزامي، البورتفوليو الملون بـ QR وShare، ونظام الكورسات (v21) =====
 
 const ADVICE_COLORS = ["adv-c0", "adv-c1", "adv-c2", "adv-c3", "adv-c4", "adv-c5"];
 
@@ -255,6 +255,8 @@ export function renderHomeTilesView(ctx) {
     s,
     isSuperAdmin,
     isTrainerOrCenter,
+    isUnverifiedBusiness,
+    requireVerifiedAccount,
     getEffectiveCourses,
     getFeaturedItems,
     SEED_ADVICE
@@ -262,6 +264,8 @@ export function renderHomeTilesView(ctx) {
 
   const getStats = ctx.getOfficeRatingStats || (() => ({ avg: 0, count: 0 }));
   const getTopRated = ctx.getTopRatedEntities || (() => []);
+  const checkVerified = requireVerifiedAccount || (() => true);
+  const needsVerifyLock = Boolean(isUnverifiedBusiness && isUnverifiedBusiness());
 
   const { state, t, escapeHtml, getLocalizedText } = core();
   const isAr = state.lang === "ar";
@@ -272,6 +276,18 @@ export function renderHomeTilesView(ctx) {
   const fbUrl = (s.transferSettings?.facebookUrl || "").trim();
 
   container.innerHTML = `
+    ${needsVerifyLock ? `
+      <div class="expiry-banner danger" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+        <div>
+          🔒 <b>${isAr ? "حسابك غير موثّق بعد!" : "Account Verification Required!"}</b><br/>
+          ${isAr
+            ? "حسابات الشركات والمكاتب والمدربين ومراكز التدريب تتطلب <b>رفع أوراق التوثيق وموافقة الإدارة</b> قبل تنفيذ أي إجراء داخل التطبيق (نشر، طلب عمالة، كورسات، أو شات)."
+            : "Business, Office, Trainer & Center accounts require <b>document verification & Admin approval</b> before taking actions on Afaq."}
+        </div>
+        <button id="btnHomeGoVerifyNow" class="btn-gold btn-sm">📷 ${isAr ? "توثيق حسابي الآن ←" : "Verify My Account Now →"}</button>
+      </div>
+    ` : ""}
+
     <!-- 1. كارت طلب عمالة من آفاق -->
     <div class="manpower-cta-card">
       <div>
@@ -428,6 +444,10 @@ export function renderHomeTilesView(ctx) {
     </a>
   `;
 
+  document.getElementById("btnHomeGoVerifyNow")?.addEventListener("click", () => {
+    ctx.openAccountWithTab("verify");
+  });
+
   document.getElementById("btnHomeManpower")?.addEventListener("click", async () => {
     if (!state.user) {
       core().showToast(t("loginRequired"));
@@ -447,11 +467,15 @@ export function renderHomeTilesView(ctx) {
       if (goSettings) ctx.openAccountWithTab("settings");
       return;
     }
+    if (!checkVerified()) return;
     ctx.openManpowerModal();
   });
 
   document.getElementById("btnOpenHomePost")?.addEventListener("click", () => ctx.openHomePostModal());
-  document.getElementById("btnOpenTrainerCourse")?.addEventListener("click", () => ctx.openTrainerCourseModal());
+  document.getElementById("btnOpenTrainerCourse")?.addEventListener("click", () => {
+    if (!checkVerified()) return;
+    ctx.openTrainerCourseModal();
+  });
 
   container.querySelectorAll(".home-tile-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -507,6 +531,7 @@ export function renderHomeTilesView(ctx) {
         document.getElementById("authModal")?.classList.remove("hidden");
         return;
       }
+      if (!checkVerified()) return;
       const course = courses.find((c) => c.id === card.dataset.courseId);
       if (course) ctx.openCourseBookingModal(course);
     });
@@ -544,6 +569,7 @@ export function renderTileDirectoryView(ctx) {
     isSuperAdmin,
     isTrainerOrCenter,
     canPostOfficeAd,
+    requireVerifiedAccount,
     getEffectiveCourses,
     getAllOfficesByType,
     formatWhatsAppUrl
@@ -554,6 +580,7 @@ export function renderTileDirectoryView(ctx) {
   const sortByRating = ctx.sortOfficesByRating || ((arr) => arr);
   const isSubscribed = ctx.isEntitySubscribed || (() => true);
   const canRateTrainer = ctx.canUserRateTrainer || (() => false);
+  const checkVerified = requireVerifiedAccount || (() => true);
 
   const { state, t, escapeHtml, getLocalizedText } = core();
   const relTime = core().formatRelativeTime || (() => "");
@@ -854,6 +881,7 @@ export function renderTileDirectoryView(ctx) {
       img.addEventListener("click", () => ctx.openImageLightbox?.(img.src))
     );
     tab.querySelector(".btn-chat-dir-office")?.addEventListener("click", (e) => {
+      if (!checkVerified()) return;
       ctx.startDirectChat(e.currentTarget.dataset.uid, e.currentTarget.dataset.name);
     });
 
@@ -871,6 +899,7 @@ export function renderTileDirectoryView(ctx) {
         document.getElementById("authModal")?.classList.remove("hidden");
         return;
       }
+      if (!checkVerified()) return;
       const comment = (document.getElementById("inpReviewComment")?.value || "").trim();
       if (ctx.submitOfficeReview) await ctx.submitOfficeReview(office, chosenStars, comment);
     });
@@ -915,6 +944,7 @@ export function renderTileDirectoryView(ctx) {
               document.getElementById("authModal")?.classList.remove("hidden");
               return;
             }
+            if (!checkVerified()) return;
             const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
             if (crs) ctx.openCourseBookingModal(crs);
           })
@@ -1027,6 +1057,7 @@ export function renderTileDirectoryView(ctx) {
   });
 
   document.getElementById("btnDirAction")?.addEventListener("click", () => {
+    if (!checkVerified()) return;
     if (isCoursesOnly) {
       if (isSuperAdmin()) ctx.openHomePostModal("course");
       else ctx.openTrainerCourseModal();
@@ -1187,6 +1218,7 @@ export function renderTileDirectoryView(ctx) {
             document.getElementById("authModal")?.classList.remove("hidden");
             return;
           }
+          if (!checkVerified()) return;
           const course = list.find((c) => c.id === b.dataset.cid);
           if (course) ctx.openCourseBookingModal(course);
         })
