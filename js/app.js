@@ -97,6 +97,19 @@ function showConfirm({ title = "", bodyHtml = "", okText = "", cancelText = "" }
   });
 }
 
+function syncHeaderAuthButton() {
+  const headerBtn = document.getElementById("btnAuthHeader");
+  if (!headerBtn) return;
+  if (state.user) {
+    headerBtn.classList.add("hidden");
+    headerBtn.style.display = "none";
+  } else {
+    headerBtn.classList.remove("hidden");
+    headerBtn.style.display = "";
+    headerBtn.textContent = t("login");
+  }
+}
+
 function formatRelativeTime(ms, lang = state.lang) {
   if (!ms) return "";
   const diff = Math.max(0, Date.now() - Number(ms));
@@ -356,7 +369,6 @@ function renderLegalEntryPoints() {
   const isAr = state.lang === "ar";
   const arrow = isAr ? "←" : "→";
 
-  // 1) التذييل الرسمي في أسفل الصفحة الرئيسية (متاح بدون تسجيل دخول)
   const footer = document.getElementById("afaqHomeFooter");
   if (footer) {
     footer.innerHTML = `
@@ -376,7 +388,6 @@ function renderLegalEntryPoints() {
     });
   }
 
-  // 2) كارت السياسات والشروط داخل تبويب "حسابي"
   const legalCard = document.getElementById("accountLegalCard");
   if (legalCard) {
     const role = state.userData?.role || "seeker";
@@ -659,6 +670,7 @@ function refreshAccountUI() {
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
   renderLegalEntryPoints();
+  syncHeaderAuthButton();
 }
 
 window.AfaqCore = {
@@ -689,6 +701,7 @@ function applyLanguage() {
 
   updateAuthModalLabels();
   updateQrModalLabels();
+  syncHeaderAuthButton();
   checkCommercialRegisterExpiry(state.user, state.userData);
   renderAccountView();
   renderLegalEntryPoints();
@@ -1215,27 +1228,22 @@ async function loadAndInitStep3() {
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
-  const headerBtn = document.getElementById("btnAuthHeader");
   if (user) {
     try { state.userData = await ensureUserDoc(user); }
     catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0 }; }
-    // إخفاء زر/اسم الحساب من الهيدر العلوي بعد تسجيل الدخول (موجود بالفعل في تبويب حسابي)
-    headerBtn?.classList.add("hidden");
     await checkCommercialRegisterExpiry(user, state.userData);
     startNotificationsListener(user);
   } else {
     state.userData = null;
     state.isAccountSuspended = false;
-    if (headerBtn) {
-      headerBtn.classList.remove("hidden");
-      headerBtn.textContent = t("login");
-    }
     checkCommercialRegisterExpiry(null, null);
     stopNotificationsListener();
   }
+  syncHeaderAuthButton();
   renderAccountView();
   renderLegalEntryPoints();
   await loadAndInitStep3();
+  syncHeaderAuthButton();
 });
 
 applyLanguage();
