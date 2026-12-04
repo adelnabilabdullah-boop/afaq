@@ -24,9 +24,9 @@ import ar from "./i18n/ar.js?v=15";
 import en from "./i18n/en.js?v=15";
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.getRegistrations().then((regs) => {
-    regs.forEach((r) => r.unregister());
-  }).catch(() => {});
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
 }
 
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
