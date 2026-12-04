@@ -276,7 +276,7 @@ export function renderHomeTilesView(ctx) {
     <div class="manpower-cta-card">
       <div>
         <div style="font-size:15px;font-weight:800">${t("requestManpowerBtn")}</div>
-        <p>${isAr ? "خدمة مخصصة للشركات ومكاتب إلحاق العمالة فقط — أرسل احتياجك وسنتولى الترشيح." : "For Companies & Recruitment Agencies only — send your staffing needs."}</p>
+        <p>${isAr ? "خدمة مخصصة للشركات ومكاتب إلحاق العمالة ومكاتب السياحة والمكاتب فقط — أرسل احتياجك وسنتولى الترشيح." : "Exclusively for Companies, Recruitment, Tourism & Offices — send your staffing needs."}</p>
       </div>
       <button id="btnHomeManpower" class="btn-gold">${t("requestManpowerBtn")}</button>
     </div>
@@ -435,13 +435,13 @@ export function renderHomeTilesView(ctx) {
       return;
     }
     const role = state.userData?.role || "seeker";
-    const allowed = isSuperAdmin() || role === "company" || role === "agency";
+    const allowed = isSuperAdmin() || role !== "seeker";
     if (!allowed) {
       const goSettings = await core().showConfirm({
         title: t("requestManpowerBtn"),
         bodyHtml: isAr
-          ? "هذه الخدمة مخصصة لحسابات <b>الشركات</b> و<b>مكاتب إلحاق العمالة</b> فقط.<br/>هل تريد الذهاب إلى إعدادات حسابك لتغيير نوع الحساب؟"
-          : "This service is exclusively for <b>Companies</b> and <b>Recruitment Agencies</b>.<br/>Would you like to open Account Settings to switch your account type?",
+          ? "هذه الخدمة مخصصة لحسابات <b>الشركات ومكاتب إلحاق العمالة ومكاتب السياحة والمكاتب فقط</b> (غير متاحة لحسابات الباحثين عن عمل).<br/>هل تريد الذهاب إلى إعدادات حسابك لتغيير نوع الحساب؟"
+          : "This service is exclusively for <b>Companies, Recruitment Agencies, Tourism &amp; Business Offices only</b> (not available for Job Seekers).<br/>Would you like to open Account Settings to switch your account type?",
         okText: isAr ? "الذهاب للإعدادات" : "Open Settings"
       });
       if (goSettings) ctx.openAccountWithTab("settings");
@@ -530,7 +530,6 @@ export function renderHomeTilesView(ctx) {
     }
   });
 
-  // فتح بورتفوليو جهة مباشرة إذا جاء المستخدم عبر رابط مشاركة أو كود QR (?entity=...)
   tryHandleEntityDeepLink(ctx);
 }
 
@@ -1241,7 +1240,7 @@ export function renderTileDirectoryView(ctx) {
 
     if (isTrainersOnly) {
       const trainers = getAllOfficesByType("trainer").filter((o) => {
-        const svText = (o.services || []).map((x) => `${x.title?.ar || x.title || ""} ${x.desc?.ar || x.desc || ""}`).join(" ");
+        const svText = (o.services || []).map((x) => `${x.title?.ar || x.title || ""}`).join(" ");
         return [o.name?.ar, o.name?.en, o.trainerTitle, o.city?.ar, o.about?.ar, o.placesTaught?.ar, o.placesTrained?.ar, svText]
           .filter(Boolean).join(" ").toLowerCase().includes(q);
       });
