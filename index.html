@@ -228,6 +228,11 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
+  </script>
   <script type="module" src="./js/app.js?v=21"></script>
 </body>
 </html>
