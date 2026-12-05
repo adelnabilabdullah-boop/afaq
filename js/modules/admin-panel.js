@@ -1,4 +1,4 @@
-/* ===== Afaq Super Admin & Staff RBAC Control Panel ===== */
+/* ===== Afaq Super Admin & Staff RBAC Control Panel (Synced with Live Support Chat) ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -20,7 +20,7 @@ const ALL_TABS = [
   { id: "shortlist", label: "📋 خلاصة طلبات آفاق", perm: "shortlist" },
   { id: "banners", label: "🖼️ البنرات والصور", perm: "banners" },
   { id: "users", label: "✅ التوثيق والأعضاء", perm: "users" },
-  { id: "tickets", label: "🎧 الدعم والبلاغات", perm: "tickets" },
+  { id: "tickets", label: "🎧 الدعم والشات المباشر", perm: "tickets" },
   { id: "finance", label: "💰 المحاسبة والأسعار", perm: "finance" },
   { id: "broadcast", label: "📣 الإشعارات والطوارئ", perm: "broadcast" },
   { id: "staff", label: "👥 الموظفين والصلاحيات", perm: "staff" },
@@ -89,8 +89,7 @@ function compressBannerImage(file, maxW = 1000, quality = 0.74) {
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.src = reader.result;
@@ -110,7 +109,6 @@ async function safeGetAll(colName) {
   }
 }
 
-// ===== 1. نظام التحقق من الصلاحيات (Super Admin + الموظفين بالإيميل) =====
 export async function getAdminAccess(user = auth.currentUser) {
   if (!user || !user.email) {
     cachedAccess = { isSuper: false, isStaff: false, perms: [], dept: "" };
@@ -148,7 +146,6 @@ export function canPerm(perm) {
   return cachedAccess.isSuper || cachedAccess.perms.includes(perm);
 }
 
-// ===== 2. سجل مراقبة نشاط الموظفين (Audit Log) =====
 export async function logAdminAction(action, target = "", details = "") {
   const user = auth.currentUser;
   if (!user) return;
@@ -166,7 +163,6 @@ export async function logAdminAction(action, target = "", details = "") {
   } catch (_) {}
 }
 
-// ربط تذاكر الدعم الذكي AI من afaq-ux.js مباشرة مع Firestore
 window.afaqSaveSupportTicket = async function (ticket) {
   const u = auth.currentUser;
   await addDoc(collection(db, "support_tickets"), {
@@ -179,7 +175,6 @@ window.afaqSaveSupportTicket = async function (ticket) {
   });
 };
 
-// مزامنة أي تذاكر محفوظة محلياً
 async function syncQueuedTickets() {
   try {
     const raw = localStorage.getItem("afaq_support_tickets_queue");
@@ -193,7 +188,6 @@ async function syncQueuedTickets() {
   } catch (_) {}
 }
 
-// ===== 3. واجهة لوحة الإدارة الرئيسية =====
 export async function renderAdminPanel(containerEl) {
   if (!containerEl) return;
   activeHostEl = containerEl;
@@ -265,19 +259,20 @@ async function loadActiveTab() {
   }
 }
 
-// ===== تبويب 1: الملخص السريع =====
 async function renderOverviewTab(body) {
-  const [live, courses, reqs, users, tickets, banners] = await Promise.all([
+  const [live, courses, reqs, users, tickets, chats, banners] = await Promise.all([
     safeGetAll("live_sessions"),
     safeGetAll("courses"),
     safeGetAll("afaq_requests"),
     safeGetAll("users"),
     safeGetAll("support_tickets"),
+    safeGetAll("support_chats"),
     safeGetAll("banners")
   ]);
 
   const liveNow = live.filter((s) => s.status === "live");
   const pendingCourses = courses.filter((c) => c.status === "pending");
+  const unreadChats = chats.filter((c) => c.unreadByAdmin);
   const openTickets = tickets.filter((t) => t.status !== "closed");
   const pendingVerify = users.filter((u) => u.verificationStatus === "pending");
 
@@ -286,6 +281,10 @@ async function renderOverviewTab(body) {
       <div class="adm-kpi-card" data-jump="live" style="border-color:#FCA5A5;background:#FEF2F2">
         <div class="adm-kpi-num" style="color:#DC2626">${liveNow.length}</div>
         <div class="adm-kpi-lbl">🔴 لايف الآن</div>
+      </div>
+      <div class="adm-kpi-card" data-jump="tickets" style="${unreadChats.length ? "border-color:#FCA5A5;background:#FFF5F5" : ""}">
+        <div class="adm-kpi-num" style="color:${unreadChats.length ? "#DC2626" : "#0B1F3A"}">${unreadChats.length + openTickets.length}</div>
+        <div class="adm-kpi-lbl">🎧 شات وتذاكر الدعم</div>
       </div>
       <div class="adm-kpi-card" data-jump="courses">
         <div class="adm-kpi-num">${pendingCourses.length}</div>
@@ -299,15 +298,26 @@ async function renderOverviewTab(body) {
         <div class="adm-kpi-num">${pendingVerify.length}</div>
         <div class="adm-kpi-lbl">✅ طلبات توثيق</div>
       </div>
-      <div class="adm-kpi-card" data-jump="tickets">
-        <div class="adm-kpi-num">${openTickets.length}</div>
-        <div class="adm-kpi-lbl">🎧 تذاكر مفتوحة</div>
-      </div>
       <div class="adm-kpi-card" data-jump="banners">
         <div class="adm-kpi-num">${banners.filter((b) => b.active !== false).length}</div>
         <div class="adm-kpi-lbl">🖼️ بنرات نشطة</div>
       </div>
     </div>
+
+    ${unreadChats.length ? `
+      <div class="card" style="border:1.5px solid #2563EB;background:#EFF6FF">
+        <div style="font-weight:800;color:#1E3A8A;margin-bottom:7px">💬 رسائل دعم فني جديدة من العملاء (${unreadChats.length}):</div>
+        ${unreadChats.slice(0, 5).map((ch) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;background:#fff;border-radius:10px;border:1px solid #BFDBFE;margin-bottom:6px">
+            <div style="min-width:0">
+              <strong style="font-size:12.5px">🔴 ${esc(ch.userName || ch.userEmail || "عميل")}</strong>
+              <div style="font-size:11.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px">${esc(ch.lastMessage || "")}</div>
+            </div>
+            <button type="button" class="btn-primary btn-sm" data-adm-reply-chat="${esc(ch.id)}" data-adm-reply-name="${esc(ch.userName || ch.userEmail || "عميل")}">رد في الشات</button>
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
 
     ${liveNow.length ? `
       <div class="card" style="border:1.5px solid #EF4444;background:#FFF5F5">
@@ -319,7 +329,7 @@ async function renderOverviewTab(body) {
               <div style="font-size:11.5px;color:#64748B">المحاضر: ${esc(s.trainerName || "مدرب")}</div>
             </div>
             <div style="display:flex;gap:5px">
-              <button type="button" class="btn-outline btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_monitor">👁️ مراقبة صامتة</button>
+              <button type="button" class="btn-outline btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_monitor">👁️ مراقبة</button>
               <button type="button" class="btn-primary btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_host">🛡️ دخول إدارة</button>
             </div>
           </div>
@@ -336,7 +346,22 @@ async function renderOverviewTab(body) {
     });
   });
 
+  bindReplyChatButtons(body);
   bindLiveEnterButtons(body);
+}
+
+function bindReplyChatButtons(root) {
+  root.querySelectorAll("[data-adm-reply-chat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const uid = btn.dataset.admReplyChat;
+      const name = btn.dataset.admReplyName || "عميل";
+      if (window.AfaqStudios?.openSupportChatThread) {
+        window.AfaqStudios.openSupportChatThread(uid, name);
+      } else {
+        toast("افتح تبويب الدردشة للتواصل المباشر مع العميل");
+      }
+    });
+  });
 }
 
 function bindLiveEnterButtons(root) {
@@ -345,17 +370,12 @@ function bindLiveEnterButtons(root) {
       const sid = btn.dataset.enterLive;
       const mode = btn.dataset.mode || "admin_host";
       await logAdminAction("دخول محاضرة لايف", sid, mode === "admin_monitor" ? "مراقبة صامتة" : "تدخل إدارة");
-      if (window.AfaqLiveRoom?.openLiveClassroom) {
-        window.AfaqLiveRoom.openLiveClassroom(sid, { mode });
-      } else {
-        const mod = await import("./live-classroom.js");
-        mod.openLiveClassroom(sid, { mode });
-      }
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js"));
+      mod.openLiveClassroom(sid, { mode });
     });
   });
 }
 
-// ===== تبويب 2: المحاضرات اللايف والمجدولة ودخول الإدارة في ثانية =====
 async function renderLiveTab(body) {
   const sessions = await safeGetAll("live_sessions");
   const liveNow = sessions.filter((s) => s.status === "live");
@@ -366,7 +386,7 @@ async function renderLiveTab(body) {
     <div class="card" style="border:1.5px solid #BFDBFE">
       <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">🎥 إطلاق أو جدولة محاضرة رسمية باسم آفاق</div>
       <input type="text" id="admLiveCourse" class="input" placeholder="اسم الكورس أو الورشة" />
-      <input type="text" id="admLiveTitle" class="input" placeholder="عنوان المحاضرة (مثلاً: المحاضرة الأولى - مقدمة عملية)" />
+      <input type="text" id="admLiveTitle" class="input" placeholder="عنوان المحاضرة" />
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
         <input type="date" id="admLiveDate" class="input" />
         <input type="time" id="admLiveFrom" class="input" />
@@ -465,7 +485,6 @@ async function renderLiveTab(body) {
   });
 }
 
-// ===== تبويب 3: الكورسات وجدول المحاضرات واعتماد النشر باسم آفاق =====
 async function renderCoursesTab(body) {
   const courses = await safeGetAll("courses");
   body.innerHTML = `
@@ -523,6 +542,7 @@ async function renderCoursesTab(body) {
       });
       await logAdminAction("اعتماد كورس باسم آفاق", c?.title || id);
       toast("تم اعتماد الكورس ونشره رسمياً باسم آفاق ✅");
+      window.AfaqStudios?.refreshCourses();
       loadActiveTab();
     });
   });
@@ -561,7 +581,6 @@ async function renderCoursesTab(body) {
   });
 }
 
-// ===== تبويب 4: خلاصة طلبات آفاق والعمالة (الفرز السريع والترشيح) =====
 async function renderShortlistTab(body) {
   const reqs = await safeGetAll("afaq_requests");
   let filterMode = "all";
@@ -617,10 +636,13 @@ async function renderShortlistTab(body) {
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px">
           <button type="button" class="btn-outline btn-sm" data-shortlist-id="${esc(r.id)}">${r.shortlisted ? "إزالة من المختارين" : "⭐ ترشيح للمختارين"}</button>
           ${r.status !== "approved" ? `<button type="button" class="btn-primary btn-sm" data-approve-req="${esc(r.id)}">✅ اعتماد باسم آفاق</button>` : ""}
+          ${r.uid ? `<button type="button" class="btn-outline btn-sm" data-adm-reply-chat="${esc(r.uid)}" data-adm-reply-name="${esc(r.name || "متقدم")}">💬 محادثة بالشات</button>` : ""}
           <button type="button" class="btn-danger btn-sm" data-reject-req="${esc(r.id)}">❌ استبعاد</button>
         </div>
       </div>
     `).join("");
+
+    bindReplyChatButtons(box);
 
     box.querySelectorAll("[data-shortlist-id]").forEach((b) => {
       b.addEventListener("click", async () => {
@@ -676,7 +698,6 @@ async function renderShortlistTab(body) {
   drawList();
 }
 
-// ===== تبويب 5: إدارة البنرات المصوّرة في أول الرئيسية =====
 async function renderBannersTab(body) {
   const banners = await safeGetAll("banners");
   let uploadedBase64 = "";
@@ -718,7 +739,7 @@ async function renderBannersTab(body) {
             <button type="button" class="btn-danger btn-sm" data-del-bn="${esc(b.id)}">حذف</button>
           </div>
         </div>
-      `).join("") : `<div class="muted-sm">لا توجد بنرات مضافة بعد — سيعرض التطبيق البنرات الافتراضية الجذابة تلقائياً حتى تضيف بنراتك.</div>`}
+      `).join("") : `<div class="muted-sm">لا توجد بنرات مضافة بعد — يعرض التطبيق البنرات الافتراضية تلقائياً حتى تضيف بنراتك.</div>`}
     </div>
   `;
 
@@ -749,6 +770,7 @@ async function renderBannersTab(body) {
     });
     await logAdminAction("إضافة بنر للرئيسية", title);
     toast("تم نشر البنر في الصفحة الرئيسية ✅");
+    window.AfaqProHome?.refreshHomeWidgets();
     loadActiveTab();
   });
 
@@ -757,6 +779,7 @@ async function renderBannersTab(body) {
       const b = banners.find((x) => x.id === btn.dataset.toggleBn);
       await updateDoc(doc(db, "banners", b.id), { active: b.active === false });
       await logAdminAction("تغيير حالة بنر", b.title);
+      window.AfaqProHome?.refreshHomeWidgets();
       loadActiveTab();
     });
   });
@@ -767,12 +790,12 @@ async function renderBannersTab(body) {
       await deleteDoc(doc(db, "banners", btn.dataset.delBn));
       await logAdminAction("حذف بنر", btn.dataset.delBn);
       toast("تم حذف البنر");
+      window.AfaqProHome?.refreshHomeWidgets();
       loadActiveTab();
     });
   });
 }
 
-// ===== تبويب 6: التوثيق والأعضاء والإنذارات =====
 async function renderUsersTab(body) {
   const users = await safeGetAll("users");
   body.innerHTML = `
@@ -794,11 +817,14 @@ async function renderUsersTab(body) {
         <div style="font-size:11.5px;color:#64748B;margin:3px 0">${esc(u.email || u.id)} • إنذارات: ${Number(u.warningsCount || 0)} ${u.suspended ? "• ⛔ موقوف" : ""}</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
           <button type="button" class="btn-primary btn-sm" data-verify-u="${esc(u.id)}">${u.verified ? "إلغاء التوثيق" : "✅ توثيق الحساب"}</button>
+          <button type="button" class="btn-outline btn-sm" data-adm-reply-chat="${esc(u.id)}" data-adm-reply-name="${esc(u.name || u.email || "عضو")}">💬 شات مباشر</button>
           <button type="button" class="btn-outline btn-sm" data-warn-u="${esc(u.id)}">⚠️ إنذار</button>
           <button type="button" class="btn-danger btn-sm" data-suspend-u="${esc(u.id)}">${u.suspended ? "فك الإيقاف" : "⛔ إيقاف"}</button>
         </div>
       </div>
     `).join("") || `<div class="muted-sm">لا يوجد أعضاء.</div>`;
+
+    bindReplyChatButtons(body);
 
     body.querySelectorAll("[data-verify-u]").forEach((b) => {
       b.addEventListener("click", async () => {
@@ -840,13 +866,34 @@ async function renderUsersTab(body) {
   drawUsers();
 }
 
-// ===== تبويب 7: تذاكر الدعم الفني الذكي AI والبلاغات =====
+// تبويب الدعم والشات المباشر (يجمع محادثات الشات اللايف + تذاكر الدعم الذكي AI)
 async function renderTicketsTab(body) {
   await syncQueuedTickets();
-  const tickets = await safeGetAll("support_tickets");
+  const [chats, tickets] = await Promise.all([
+    safeGetAll("support_chats"),
+    safeGetAll("support_tickets")
+  ]);
+
+  chats.sort((a, b) => (b.unreadByAdmin ? 1 : 0) - (a.unreadByAdmin ? 1 : 0) || toMs(b.updatedAt) - toMs(a.updatedAt));
+
   body.innerHTML = `
+    <div class="card" style="border:1.5px solid #1E3A8A">
+      <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">💬 محادثات الشات المباشر مع العملاء داخل التطبيق (${chats.length})</div>
+      ${chats.length ? chats.map((c) => `
+        <div style="border:1.5px solid ${c.unreadByAdmin ? "#EF4444" : "#E2E8F0"};background:${c.unreadByAdmin ? "#FEF2F2" : "#F8FAFC"};border-radius:12px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:800;font-size:13px;color:#0B1F3A">
+              ${c.unreadByAdmin ? "🔴 رسالة جديدة — " : "👤 "}${esc(c.userName || c.userEmail || "عميل آفاق")}
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-top:2px">${esc(c.lastMessage || "محادثة مفتوحة")} • ${fmtDate(c.updatedAt)}</div>
+          </div>
+          <button type="button" class="btn-primary btn-sm" data-adm-reply-chat="${esc(c.id)}" data-adm-reply-name="${esc(c.userName || c.userEmail || "عميل")}">💬 رد في الشات الآن</button>
+        </div>
+      `).join("") : `<div class="muted-sm">لا توجد محادثات شات دعم مباشر حتى الآن.</div>`}
+    </div>
+
     <div class="card">
-      <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">🎧 تذاكر الدعم الفني AI والشكاوى (${tickets.length})</div>
+      <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">📩 تذاكر الدعم الذكي AI والشكاوى (${tickets.length})</div>
       ${tickets.length ? tickets.map((t) => `
         <div style="border:1px solid #E2E8F0;border-radius:12px;padding:10px;margin-bottom:8px;background:#fff">
           <div style="display:flex;justify-content:space-between;align-items:center">
@@ -856,11 +903,16 @@ async function renderTicketsTab(body) {
           <div style="font-size:12px;color:#475569;margin:4px 0">📞 التواصل: <strong>${esc(t.contact || t.userEmail || "—")}</strong> • ${fmtDate(t.createdAt)}</div>
           <div style="font-size:13px;background:#F8FAFC;padding:8px;border-radius:8px;margin:5px 0">${esc(t.details || "")}</div>
           ${t.adminReply ? `<div style="font-size:12px;color:#166534;background:#DCFCE7;padding:6px 8px;border-radius:8px;margin-bottom:6px"><strong>رد الإدارة:</strong> ${esc(t.adminReply)}</div>` : ""}
-          ${t.status !== "closed" ? `<button type="button" class="btn-primary btn-sm" data-close-ticket="${esc(t.id)}">💬 تسجيل رد وإغلاق التذكرة</button>` : ""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${t.uid ? `<button type="button" class="btn-outline btn-sm" data-adm-reply-chat="${esc(t.uid)}" data-adm-reply-name="${esc(t.userName || t.contact || "عميل")}">💬 تواصل بالشات</button>` : ""}
+            ${t.status !== "closed" ? `<button type="button" class="btn-primary btn-sm" data-close-ticket="${esc(t.id)}">✅ تسجيل رد وإغلاق التذكرة</button>` : ""}
+          </div>
         </div>
       `).join("") : `<div class="muted-sm">لا توجد تذاكر دعم مفتوحة حالياً.</div>`}
     </div>
   `;
+
+  bindReplyChatButtons(body);
 
   body.querySelectorAll("[data-close-ticket]").forEach((b) => {
     b.addEventListener("click", async () => {
@@ -879,7 +931,6 @@ async function renderTicketsTab(body) {
   });
 }
 
-// ===== تبويب 8: المحاسبة والمحفظة والأسعار وPaymob =====
 async function renderFinanceTab(body) {
   const [txs, settingsSnap] = await Promise.all([
     safeGetAll("wallet_transactions"),
@@ -954,7 +1005,6 @@ async function renderFinanceTab(body) {
   });
 }
 
-// ===== تبويب 9: الإشعارات الجماعية + أزرار الطوارئ وإعدادات التطبيق =====
 async function renderBroadcastTab(body) {
   const settingsSnap = await getDoc(doc(db, "app_settings", "global")).catch(() => null);
   const s = settingsSnap?.exists() ? settingsSnap.data() : {};
@@ -977,7 +1027,7 @@ async function renderBroadcastTab(body) {
 
     <div class="card">
       <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">🚨 شريط الإعلان العاجل وإعدادات الطوارئ</div>
-      <input type="text" id="emUrgentTxt" class="input" value="${esc(s.urgentBannerText || "")}" placeholder="نص الشريط العاجل أعلى التطبيق (مثلاً: خصم 20% على كورسات هذا الأسبوع)" />
+      <input type="text" id="emUrgentTxt" class="input" value="${esc(s.urgentBannerText || "")}" placeholder="نص الشريط العاجل أعلى التطبيق" />
       <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;font-weight:700">
         <input type="checkbox" id="emUrgentOn" ${s.urgentBannerActive ? "checked" : ""} /> تفعيل الشريط العاجل في أعلى التطبيق
       </label>
@@ -1012,11 +1062,11 @@ async function renderBroadcastTab(body) {
       updatedAt: serverTimestamp()
     }, { merge: true });
     await logAdminAction("تحديث إعدادات الطوارئ والشريط العاجل", "global");
+    window.AfaqProHome?.refreshHomeWidgets();
     toast("تم حفظ الإعدادات ✅");
   });
 }
 
-// ===== تبويب 10: إدارة الموظفين وصلاحياتهم بالإيميل (للمدير العام فقط) =====
 async function renderStaffTab(body) {
   if (!cachedAccess.isSuper) {
     body.innerHTML = `<div class="card" style="color:#DC2626;font-weight:800">⛔ إدارة الموظفين والصلاحيات حصرية للمدير العام فقط.</div>`;
@@ -1030,7 +1080,7 @@ async function renderStaffTab(body) {
       <div style="font-weight:800;color:#0B1F3A;margin-bottom:8px">👥 إضافة موظف وتحديد صلاحياته بالإيميل</div>
       <div class="muted-sm" style="margin-bottom:8px">تقدر تختار قسم جاهز (محاسب، HR، خدمة عملاء...) أو تعلّم على <strong>خانة واحدة بس</strong> تظهر للموظف ده لما يسجل دخول بإيميله.</div>
       <input type="text" id="stName" class="input" placeholder="اسم الموظف" />
-      <input type="email" id="stEmail" class="input" placeholder="البريد الإلكتروني للموظف (Gmail أو غيره)" />
+      <input type="email" id="stEmail" class="input" placeholder="البريد الإلكتروني للموظف" />
       <select id="stDept" class="select-input">
         ${Object.entries(DEPT_PRESETS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}
       </select>
@@ -1117,7 +1167,6 @@ async function renderStaffTab(body) {
   });
 }
 
-// ===== تبويب 11: سجل مراقبة نشاط الموظفين (للمدير العام فقط) =====
 async function renderAuditTab(body) {
   if (!cachedAccess.isSuper) {
     body.innerHTML = `<div class="card" style="color:#DC2626;font-weight:800">⛔ سجل المراقبة حصري للمدير العام فقط.</div>`;
@@ -1144,7 +1193,6 @@ async function renderAuditTab(body) {
   `;
 }
 
-// ===== 4. زر اختصار ذكي في الهيدر + نافذة الإدارة المنبثقة السريعة =====
 function ensureAdminModal() {
   if (document.getElementById("afaqAdminModal")) return document.getElementById("afaqAdminModal");
   const m = document.createElement("div");
@@ -1170,7 +1218,6 @@ export function openAdminModal() {
   renderAdminPanel(m.querySelector("#afaqAdminModalBody"));
 }
 
-// إظهار زر الإدارة تلقائياً للمدير العام أو أي موظف معتمد فور تسجيل الدخول
 onAuthStateChanged(auth, async (user) => {
   const existingBtn = document.getElementById("btnQuickAdminTop");
   if (!user) {
