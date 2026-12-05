@@ -1,0 +1,614 @@
+/* ===== آفاق PRO UI (v22) — ديزاين عصري + بنرات صور + صفحات فيسبوك + لوحة إدارة ===== */
+:root {
+  --afaq-navy: #0B1F3A;
+  --afaq-navy-2: #15345E;
+  --afaq-gold: #D4AF37;
+  --afaq-gold-soft: #FEF7E0;
+  --afaq-bg: #F1F5F9;
+  --afaq-card: #FFFFFF;
+  --afaq-border: #E2E8F0;
+  --afaq-shadow: 0 8px 24px rgba(11, 31, 58, 0.07);
+  --afaq-shadow-sm: 0 3px 10px rgba(11, 31, 58, 0.05);
+}
+
+body {
+  background: var(--afaq-bg) !important;
+}
+
+/* الهيدر والبار السفلي بشكل أنعم وأفخم */
+.top-bar {
+  background: linear-gradient(135deg, #091A32 0%, #14335C 100%) !important;
+  border-bottom: 2px solid rgba(212, 175, 55, 0.35) !important;
+  box-shadow: 0 4px 18px rgba(9, 26, 50, 0.22) !important;
+}
+
+.bottom-nav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(12px);
+  border-top: 1px solid #E2E8F0 !important;
+  box-shadow: 0 -6px 20px rgba(11, 31, 58, 0.08) !important;
+}
+
+.bottom-nav .nav-item.active {
+  color: var(--afaq-navy) !important;
+  font-weight: 800 !important;
+}
+
+/* ضغط كارت الترحيب القديم عشان البنرات المصوّرة تبان فوراً في أول الشاشة */
+.hero-card {
+  display: none !important;
+}
+
+/* ===== 1. سلايدر البنرات بالصور في أول الرئيسية ===== */
+.afaq-banner-section {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.afaq-banner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.afaq-welcome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  background: #FFFFFF;
+  border: 1px solid var(--afaq-border);
+  padding: 5px 11px;
+  border-radius: 999px;
+  box-shadow: var(--afaq-shadow-sm);
+}
+
+.afaq-banner-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  gap: 10px;
+  scrollbar-width: none;
+  border-radius: 18px;
+}
+
+.afaq-banner-track::-webkit-scrollbar {
+  display: none;
+}
+
+.afaq-banner-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  position: relative;
+  min-height: 178px;
+  border-radius: 18px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 10px 26px rgba(11, 31, 58, 0.16);
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+}
+
+.afaq-banner-slide::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 31, 58, 0.18) 0%, rgba(11, 31, 58, 0.88) 100%);
+  z-index: 1;
+}
+
+.afaq-banner-content {
+  position: relative;
+  z-index: 2;
+  padding: 16px 16px 14px;
+  width: 100%;
+  color: #FFFFFF;
+}
+
+.afaq-banner-badge {
+  display: inline-block;
+  background: rgba(212, 175, 55, 0.95);
+  color: #0B1F3A;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.afaq-banner-title {
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  margin: 0 0 4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.afaq-banner-sub {
+  font-size: 12px;
+  color: #E2E8F0;
+  margin: 0 0 10px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.afaq-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #FFFFFF;
+  color: #0B1F3A;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.afaq-banner-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.afaq-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #CBD5E1;
+  border: none;
+  padding: 0;
+  transition: all 0.25s ease;
+  cursor: pointer;
+}
+
+.afaq-banner-dot.active {
+  width: 22px;
+  background: var(--afaq-navy);
+}
+
+/* ===== 2. نفس تقسيمة الأيقونات (Tiles) بديزاين أفخم وأشيك ===== */
+.pro-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 2px 10px;
+}
+
+.pro-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pro-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pro-tile-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 13px 12px;
+  box-shadow: var(--afaq-shadow-sm);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  overflow: hidden;
+  font-family: inherit;
+}
+
+.pro-tile-btn:active {
+  transform: scale(0.97);
+}
+
+.pro-tile-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--tile-accent, #0B1F3A);
+  opacity: 0.85;
+}
+
+.pro-tile-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 9px;
+}
+
+.pro-tile-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  background: var(--tile-bg, #EFF6FF);
+  box-shadow: inset 0 0 0 1px rgba(11, 31, 58, 0.06);
+}
+
+.pro-tile-count {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: var(--afaq-navy);
+}
+
+.pro-tile-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  line-height: 1.3;
+  margin-bottom: 3px;
+}
+
+.pro-tile-sub {
+  font-size: 11px;
+  color: #64748B;
+  line-height: 1.4;
+}
+
+/* شريط الأعلى تقييماً والأكثر تميزاً */
+.pro-hscroll {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.pro-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+.pro-mini-entity {
+  flex: 0 0 210px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 11px;
+  box-shadow: var(--afaq-shadow-sm);
+  cursor: pointer;
+}
+
+.pro-mini-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+
+.pro-mini-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: cover;
+  background: #0B1F3A;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  flex-shrink: 0;
+  border: 1px solid #E2E8F0;
+}
+
+/* ===== 3. صفحة المكتب / الشركة / المدرب زي صفحة الفيسبوك ===== */
+.fb-page-shell {
+  background: #FFFFFF;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #E2E8F0;
+  box-shadow: var(--afaq-shadow);
+  margin-bottom: 14px;
+}
+
+.fb-cover-box {
+  position: relative;
+  height: 155px;
+  background: linear-gradient(135deg, #0B1F3A 0%, #1D4ED8 60%, #D4AF37 140%);
+  background-size: cover;
+  background-position: center;
+}
+
+.fb-cover-back {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  background: rgba(11, 31, 58, 0.78);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.fb-cover-badge {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0B1F3A;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fb-profile-body {
+  padding: 0 15px 15px;
+  position: relative;
+}
+
+.fb-avatar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-top: -42px;
+  margin-bottom: 10px;
+  gap: 10px;
+}
+
+.fb-avatar-img,
+.fb-avatar-init {
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  border: 4px solid #FFFFFF;
+  box-shadow: 0 6px 16px rgba(11, 31, 58, 0.16);
+  background: linear-gradient(135deg, #0B1F3A, #1E3A8A);
+  color: #FFFFFF;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.fb-page-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fb-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.fb-actions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.fb-tabs-bar {
+  display: flex;
+  border-top: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  padding: 6px;
+  gap: 6px;
+}
+
+.fb-tab-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 9px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.fb-tab-btn.active {
+  background: var(--afaq-navy);
+  color: #FFFFFF;
+}
+
+/* صندوق النشر المباشر على صفحة المكتب (مثل فيسبوك) */
+.fb-composer-card {
+  background: #FFFFFF;
+  border: 1.5px solid #BFDBFE;
+  border-radius: 16px;
+  padding: 13px;
+  margin-bottom: 12px;
+  box-shadow: var(--afaq-shadow-sm);
+}
+
+.fb-composer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+  font-size: 13.5px;
+}
+
+.fb-post-photo {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 8px 0;
+  border: 1px solid #E2E8F0;
+  cursor: pointer;
+}
+
+/* ===== 4. استوديو البروفايل المخصص للمكاتب والمدربين ===== */
+.pro-studio-cover {
+  width: 100%;
+  height: 120px;
+  border-radius: 14px;
+  border: 2px dashed #CBD5E1;
+  background: #F8FAFC;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  position: relative;
+}
+
+.pro-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.pro-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #EFF6FF;
+  color: #1E3A8A;
+  border: 1px solid #BFDBFE;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pro-tag-chip button {
+  background: none;
+  border: none;
+  color: #DC2626;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* ===== 5. لوحة التحكم الشاملة للإدارة ===== */
+.adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.adm-kpi-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 13px;
+  padding: 10px 8px;
+  text-align: center;
+  box-shadow: var(--afaq-shadow-sm);
+  cursor: pointer;
+}
+
+.adm-kpi-num {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--afaq-navy);
+}
+
+.adm-kpi-lbl {
+  font-size: 10.5px;
+  color: #64748B;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.adm-tabs-wrap {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+
+.adm-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.adm-tab-pill {
+  flex: 0 0 auto;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: var(--afaq-navy);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.adm-tab-pill.active {
+  background: var(--afaq-navy);
+  color: #FFFFFF;
+  border-color: var(--afaq-navy);
+}
+
+.adm-banner-preview {
+  width: 100%;
+  height: 110px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid #E2E8F0;
+  margin-bottom: 8px;
+}
+
+@media print {
+  .afaq-banner-section,
+  .fb-tabs-bar,
+  .fb-composer-card,
+  .adm-kpi-grid,
+  .adm-tabs-wrap {
+    display: none !important;
+  }
+}
