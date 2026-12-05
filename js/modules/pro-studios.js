@@ -1,4 +1,4 @@
-/* ===== Afaq PRO Studios + Course Schedule Builder + Test Broadcast Mode + Auto Course Group Chat + In-App Support Chat ===== */
+/* ===== Afaq PRO Studios + Real-Time In-App Support Chat + Course Group Chat + Auto-Preservation Guard ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -30,7 +30,13 @@ const ENTITY_BUSINESS_ROLES = ["agency", "tourism", "company", "service"];
 const TRAINER_ROLES = ["trainer", "center"];
 
 let activeChatUnsub = null;
+let supportInboxUnsub = null;
+let mySupportDocUnsub = null;
 let currentUserDoc = null;
+let activeOpenThread = null; // { type: 'support' | 'course', id, title }
+let isMountingChatHub = false;
+let isMountingStudio = false;
+let guardsInstalled = false;
 
 function esc(v) {
   return String(v ?? "")
@@ -90,7 +96,16 @@ function compressImg(file, maxW = 900, quality = 0.72) {
   });
 }
 
-// توليد جدول المحاضرات تلقائياً من تاريخ البداية + عدد الأسابيع + أيام الأسبوع المختارة
+function showZoomImg(title, src) {
+  const lb = document.getElementById("afaqLightboxModal");
+  const lbT = document.getElementById("afaqLightboxTitle");
+  const lbB = document.getElementById("afaqLightboxBody");
+  if (!lb || !lbB) return;
+  if (lbT) lbT.textContent = title || "معاينة الصورة";
+  lbB.innerHTML = `<img src="${esc(src)}" style="max-width:100%;max-height:76vh;border-radius:12px" />`;
+  lb.classList.remove("hidden");
+}
+
 function generateSchedule(startDateStr, weeks, selectedDayIndices, timeFrom, timeTo) {
   if (!startDateStr || !selectedDayIndices.length) return { schedule: [], endDate: startDateStr || "" };
   const start = new Date(startDateStr + "T00:00:00");
@@ -123,6 +138,75 @@ function generateSchedule(startDateStr, weeks, selectedDayIndices, timeFrom, tim
   return { schedule, endDate };
 }
 
+// ===== حارس الترابط مع الملفات القديمة (يمنع مسح شات الدعم أو الاستوديو + يغلق الكاميرا مع زر الرجوع) =====
+function installIntegrationGuards() {
+  if (guardsInstalled) return;
+  guardsInstalled = true;
+
+  // 1) إغلاق اللايت بوكس عند الضغط على X أو الخلفية
+  const lb = document.getElementById("afaqLightboxModal");
+  if (lb) {
+    lb.querySelector(".close-modal")?.addEventListener("click", () => lb.classList.add("hidden"));
+    lb.addEventListener("click", (e) => {
+      if (e.target === lb) lb.classList.add("hidden");
+    });
+  }
+
+  // 2) مراقبة قاعة اللايف: لو أُغلقت بزر الرجوع في أندرويد نقفل الكاميرا والاتصال فوراً
+  const liveModal = document.getElementById("liveClassroomModal");
+  if (liveModal) {
+    new MutationObserver(() => {
+      const shell = document.getElementById("liveClassroomShell");
+      if (liveModal.classList.contains("hidden") && shell && shell.innerHTML.trim() !== "") {
+        window.AfaqLiveRoom?.closeLiveClassroom();
+      }
+    }).observe(liveModal, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  // 3) حماية شات الدعم وجروبات الكورسات داخل #tab-chat لو app.js أعاد رسم التبويب
+  const chatTab = document.getElementById("tab-chat");
+  if (chatTab) {
+    let chatRemountTimer = null;
+    new MutationObserver(() => {
+      if (isMountingChatHub || !auth.currentUser) return;
+      if (!document.getElementById("afaqProChatHub")) {
+        clearTimeout(chatRemountTimer);
+        chatRemountTimer = setTimeout(() => renderInAppChatHub(auth.currentUser), 90);
+      }
+    }).observe(chatTab, { childList: true });
+  }
+
+  // 4) حماية استوديو المكاتب/المدربين داخل #step3AccountExtra لو step3.js أعاد رسمه
+  const accExtra = document.getElementById("step3AccountExtra");
+  if (accExtra) {
+    let accRemountTimer = null;
+    new MutationObserver(() => {
+      if (isMountingStudio || !auth.currentUser) return;
+      if (!document.getElementById("afaqProStudioMount")) {
+        clearTimeout(accRemountTimer);
+        accRemountTimer = setTimeout(() => renderAccountStudio(auth.currentUser), 120);
+      }
+    }).observe(accExtra, { childList: true });
+  }
+
+  // 5) إعادة فحص خفيفة عند الضغط على تبويب الدردشة أو حسابي في الشريط السفلي
+  document.querySelectorAll(".bottom-nav .nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      if (!auth.currentUser) return;
+      if (tab === "chat") {
+        setTimeout(() => {
+          if (!document.getElementById("afaqProChatHub")) renderInAppChatHub(auth.currentUser);
+        }, 120);
+      } else if (tab === "account") {
+        setTimeout(() => {
+          if (!document.getElementById("afaqProStudioMount")) renderAccountStudio(auth.currentUser);
+        }, 150);
+      }
+    });
+  });
+}
+
 // ===== 1. استوديو مخصص في تبويب «حسابي» حسب نوع الحساب =====
 async function renderAccountStudio(user) {
   const host = document.getElementById("step3AccountExtra");
@@ -134,23 +218,28 @@ async function renderAccountStudio(user) {
     return;
   }
 
-  if (!studioBox) {
-    studioBox = document.createElement("div");
-    studioBox.id = "afaqProStudioMount";
-    host.prepend(studioBox);
-  }
+  isMountingStudio = true;
+  try {
+    if (!studioBox) {
+      studioBox = document.createElement("div");
+      studioBox.id = "afaqProStudioMount";
+      host.prepend(studioBox);
+    }
 
-  const uSnap = await getDoc(doc(db, "users", user.uid)).catch(() => null);
-  const uData = uSnap?.exists() ? uSnap.data() : { name: user.displayName || "", role: "seeker" };
-  currentUserDoc = { id: user.uid, ...uData };
-  const role = uData.role || "seeker";
+    const uSnap = await getDoc(doc(db, "users", user.uid)).catch(() => null);
+    const uData = uSnap?.exists() ? uSnap.data() : { name: user.displayName || "", role: "seeker" };
+    currentUserDoc = { id: user.uid, ...uData };
+    const role = uData.role || "seeker";
 
-  if (ENTITY_BUSINESS_ROLES.includes(role)) {
-    renderBusinessPageStudio(studioBox, user, uData);
-  } else if (TRAINER_ROLES.includes(role)) {
-    renderTrainerAcademyStudio(studioBox, user, uData);
-  } else {
-    renderSeekerProHub(studioBox, user, uData);
+    if (ENTITY_BUSINESS_ROLES.includes(role)) {
+      renderBusinessPageStudio(studioBox, user, uData);
+    } else if (TRAINER_ROLES.includes(role)) {
+      renderTrainerAcademyStudio(studioBox, user, uData);
+    } else {
+      await renderSeekerProHub(studioBox, user, uData);
+    }
+  } finally {
+    setTimeout(() => { isMountingStudio = false; }, 100);
   }
 }
 
@@ -191,8 +280,8 @@ function renderBusinessPageStudio(box, user, uData) {
         <input type="tel" id="stEntWa" class="input" value="${esc(uData.whatsapp || "")}" placeholder="واتساب (مع كود الدولة مثلاً 2010...)" />
       </div>
       <input type="text" id="stEntHours" class="input" value="${esc(uData.workingHours || "")}" placeholder="مواعيد العمل (مثلاً: السبت - الخميس، 10 ص إلى 6 م)" />
-      <input type="text" id="stEntServices" class="input" value="${esc((uData.services || []).join("، "))}" placeholder="الخدمات (افصل بفاصلة: عقود عمل، تأشيرات عمرة، حجز طيران، توثيق أوراق)" />
-      <input type="text" id="stEntCountries" class="input" value="${esc((uData.countries || []).join("، "))}" placeholder="الدول المتاحة (افصل بفاصلة: السعودية، الإمارات، الكويت، قطر)" />
+      <input type="text" id="stEntServices" class="input" value="${esc((uData.services || []).join("، "))}" placeholder="الخدمات (افصل بفاصلة: عقود عمل، تأشيرات عمرة، حجز طيران)" />
+      <input type="text" id="stEntCountries" class="input" value="${esc((uData.countries || []).join("، "))}" placeholder="الدول المتاحة (افصل بفاصلة: السعودية، الإمارات، الكويت)" />
 
       <button type="button" id="stSaveBusinessBtn" class="btn-primary full-width">حفظ بيانات الصفحة الرسمية ✅</button>
     </div>
@@ -200,10 +289,7 @@ function renderBusinessPageStudio(box, user, uData) {
     ${buildAfaqRequestCardHtml("طلب توفير عمالة / نشر إعلان باسم آفاق")}
   `;
 
-  box.querySelector("#stOpenMyFbPage")?.addEventListener("click", () => {
-    window.AfaqProHome?.openEntityPage(user.uid);
-  });
-
+  box.querySelector("#stOpenMyFbPage")?.addEventListener("click", () => window.AfaqProHome?.openEntityPage(user.uid));
   box.querySelector("#stCoverFile")?.addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -213,7 +299,6 @@ function renderBusinessPageStudio(box, user, uData) {
     p.style.color = "#fff";
     p.textContent = "تم تجهيز الغلاف — اضغط حفظ بالأسفل ✅";
   });
-
   box.querySelector("#stLogoFile")?.addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -246,7 +331,7 @@ function renderBusinessPageStudio(box, user, uData) {
   bindAfaqRequestForm(box, user, uData);
 }
 
-// ب) استوديو المدربين ومراكز التدريب والأكاديميات (مع وضع تجريبي للبث + جدول المحاضرات التلقائي)
+// ب) استوديو المدربين ومراكز التدريب والأكاديميات (مع وضع تجريبي معزول تماماً + جدول المحاضرات التلقائي)
 function renderTrainerAcademyStudio(box, user, uData) {
   let coverData = uData.coverData || "";
   let logoData = uData.logoData || "";
@@ -265,7 +350,7 @@ function renderTrainerAcademyStudio(box, user, uData) {
       </div>
 
       <div style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:11px;padding:9px;font-size:12px;color:#4C1D95;margin-bottom:10px">
-        💡 <strong>الوضع التجريبي للبث:</strong> يفتحلك قاعة خاصة بيك لوحدك (لا تظهر للطلاب) لتجربة الكاميرا، المايك، مشاركة الشاشة، ورفع وتقليب شرائح الـ Presentation قبل الميعاد الرسمي.
+        💡 <strong>الوضع التجريبي للبث:</strong> قاعة خاصة بيك لوحدك (معزولة تماماً عن الطلاب) لتجربة الكاميرا، المايك، مشاركة الشاشة، وتقليب شرائح الـ Presentation قبل ميعاد المحاضرة الرسمي.
       </div>
 
       <details style="margin-bottom:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:10px">
@@ -276,7 +361,7 @@ function renderTrainerAcademyStudio(box, user, uData) {
             <label class="btn-outline btn-sm" style="flex:1;text-align:center;cursor:pointer">🏷️ لوجو / صورة المدرب<input type="file" id="trLogoFile" accept="image/*" style="display:none" /></label>
           </div>
           <input type="text" id="trName" class="input" value="${esc(uData.name || user.displayName || "")}" placeholder="اسم المدرب أو الأكاديمية" />
-          <input type="text" id="trTagline" class="input" value="${esc(uData.tagline || "")}" placeholder="اللقب التدريبي / التخصص (مثلاً: مدرب معتمد في إدارة المشاريع والـ HR)" />
+          <input type="text" id="trTagline" class="input" value="${esc(uData.tagline || "")}" placeholder="اللقب التدريبي / التخصص" />
           <textarea id="trBio" class="input" rows="2" placeholder="نبذة عن الخبرات والاعتمادات...">${esc(uData.bio || "")}</textarea>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
             <input type="text" id="trCity" class="input" value="${esc(uData.city || "")}" placeholder="المدينة / مقر القاعات" />
@@ -287,10 +372,9 @@ function renderTrainerAcademyStudio(box, user, uData) {
         </div>
       </details>
 
-      <!-- فورم إنشاء كورس جديد بجدول محاضرات تفصيلي -->
       <div style="border-top:1.5px solid #E2E8F0;padding-top:12px">
         <div style="font-weight:800;font-size:14px;color:#0B1F3A;margin-bottom:8px">➕ إضافة كورس جديد بجدول محاضرات (يرسل للاعتماد باسم آفاق)</div>
-        <input type="text" id="crTitle" class="input" placeholder="عنوان الكورس (مثلاً: دبلومة المحاسبة التطبيقية الاحترافية)" />
+        <input type="text" id="crTitle" class="input" placeholder="عنوان الكورس" />
         <textarea id="crDesc" class="input" rows="2" placeholder="محاور الكورس ومخرجات التدريب..."></textarea>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -302,7 +386,7 @@ function renderTrainerAcademyStudio(box, user, uData) {
           </select>
         </div>
 
-        <input type="text" id="crLocation" class="input hidden" placeholder="عنوان ومكان انعقاد الكورس (للحضوري / الهجين) + رابط لوكيشن اختياري" />
+        <input type="text" id="crLocation" class="input hidden" placeholder="عنوان ومكان انعقاد الكورس (للحضوري / الهجين)" />
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
           <div>
@@ -344,7 +428,6 @@ function renderTrainerAcademyStudio(box, user, uData) {
         </div>
 
         <div id="crSchedulePreview" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:8px;font-size:12px;color:#1E3A8A;margin-bottom:8px"></div>
-
         <button type="button" id="crSubmitBtn" class="btn-primary full-width">إرسال الكورس والجدول للاعتماد باسم آفاق 🚀</button>
       </div>
     </div>
@@ -380,12 +463,14 @@ function renderTrainerAcademyStudio(box, user, uData) {
 
   box.querySelector("#trOpenPageBtn")?.addEventListener("click", () => window.AfaqProHome?.openEntityPage(user.uid));
 
-  // الوضع التجريبي للبث المباشر (خاص بالمدرب/الأكاديمية فقط — لا يظهر للطلاب)
+  // تشغيل الوضع التجريبي المعزول تماماً عن الطلاب
   box.querySelector("#trTestBroadcastBtn")?.addEventListener("click", async () => {
+    const testId = `test_rehearsal_${user.uid}`;
     const mod = window.AfaqLiveRoom || (await import("./live-classroom.js"));
     toast("جاري فتح قاعة البث التجريبية الخاصة بك... 🧪");
+    await setDoc(doc(db, "live_sessions", testId), { status: "test" }, { merge: true }).catch(() => {});
     await mod.launchCourseLiveSession({
-      sessionId: `test_rehearsal_${user.uid}`,
+      sessionId: testId,
       courseId: "test_mode",
       courseTitle: "🧪 وضع تجريبي للبث (خاص بالمدرب)",
       lectureTitle: "اختبار الكاميرا والمايك والبرزنتيشن — لا يظهر للطلاب",
@@ -393,6 +478,13 @@ function renderTrainerAcademyStudio(box, user, uData) {
       scheduledDate: new Date().toISOString().slice(0, 10),
       status: "test"
     });
+    // إخفاء زر التحويل للايف العام داخل غرفة التجربة
+    setTimeout(() => {
+      const startLiveBtn = document.getElementById("lrStartLiveBtn");
+      if (startLiveBtn) startLiveBtn.style.display = "none";
+      const badge = document.getElementById("lrStatusBadge");
+      if (badge) badge.textContent = "🧪 وضع تجريبي خاص";
+    }, 350);
   });
 
   box.querySelector("#trCoverFile")?.addEventListener("change", async (e) => {
@@ -467,11 +559,9 @@ function renderTrainerAcademyStudio(box, user, uData) {
       createdAt: serverTimestamp()
     });
 
-    // تعيين sessionId فريد لكل محاضرة داخل الجدول
     const enrichedSched = schedule.map((lec) => ({ ...lec, sessionId: `course_${cRef.id}_lec_${lec.number}` }));
     await updateDoc(cRef, { schedule: enrichedSched });
 
-    // إنشاء رسالة ترحيبية تلقائية في الشات الجماعي للكورس
     await addDoc(collection(db, "course_chats", cRef.id, "messages"), {
       uid: user.uid,
       name: uData.name || user.displayName || "المحاضر",
@@ -486,7 +576,7 @@ function renderTrainerAcademyStudio(box, user, uData) {
   });
 }
 
-// ج) قسم إضافي للباحث عن عمل (بدون المساس بالبورتفوليو والـ CV الأصلي): كورساتي المسجل بها + تقديم طلب لخلاصة آفاق
+// ج) قسم الباحث عن عمل (مع الحفاظ الكامل على البورتفوليو والـ CV الأصلي)
 async function renderSeekerProHub(box, user, uData) {
   const enSnap = await getDocs(query(collection(db, "course_enrollments"), where("uid", "==", user.uid))).catch(() => null);
   const myCourses = enSnap ? enSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
@@ -503,7 +593,7 @@ async function renderSeekerProHub(box, user, uData) {
             <button type="button" class="btn-outline btn-sm" data-open-course-live="${esc(c.courseId)}">🎥 دخول المحاضرة</button>
           </div>
         </div>
-      `).join("") : `<div class="muted-sm">لم تنضم إلى أي كورس بعد — تصفح الكورسات المعتمدة من الصفحة الرئيسية للانضمام المباشر للشات الجماعي والمحاضرة.</div>`}
+      `).join("") : `<div class="muted-sm">لم تنضم إلى أي كورس بعد — تصفح الكورسات المعتمدة من الرئيسية للانضمام المباشر للشات الجماعي والمحاضرة.</div>`}
     </div>
 
     ${buildAfaqRequestCardHtml("📋 التقديم السريع لخلاصة طلبات آفاق والعمالة")}
@@ -519,7 +609,6 @@ async function renderSeekerProHub(box, user, uData) {
   bindAfaqRequestForm(box, user, uData);
 }
 
-// فورم إرسال طلب لخلاصة آفاق (يظهر مباشرة في تبويب «خلاصة طلبات آفاق» في لوحة الإدارة)
 function buildAfaqRequestCardHtml(title) {
   return `
     <div class="card" style="margin-bottom:12px">
@@ -566,7 +655,7 @@ function bindAfaqRequestForm(box, user, uData) {
   });
 }
 
-// ===== 2. عرض الكورسات المعتمدة في الرئيسية مع زر «انضمام فوري للشات الجماعي والمحاضرة» =====
+// ===== 2. عرض الكورسات المعتمدة في الرئيسية =====
 async function renderApprovedCoursesShowcase() {
   const homeTab = document.getElementById("tab-home");
   if (!homeTab) return;
@@ -623,7 +712,6 @@ async function renderApprovedCoursesShowcase() {
   });
 }
 
-// الانضمام الفوري للكورس + الشات الجماعي + المحاضرة
 export async function enrollInCourse(courseId) {
   const user = auth.currentUser;
   if (!user) {
@@ -661,7 +749,6 @@ export async function enrollInCourse(courseId) {
     toast("تم انضمامك للكورس والشات الجماعي بنجاح ✅");
   }
 
-  // فتح الشات الجماعي للكورس مباشرة وفيه زر الدخول الفوري للمحاضرة
   await openCourseGroupChat(courseId, c.title);
 }
 
@@ -696,7 +783,7 @@ async function enterLatestCourseLecture(courseId) {
   }
 }
 
-// ===== 3. شات الدعم الفني المباشر + الشات الجماعي للكورسات داخل تبويب «الدردشة» =====
+// ===== 3. شات الدعم الفني المباشر (لحظي ثنائي الاتجاه) + الشات الجماعي للكورسات داخل تبويب «الدردشة» =====
 function cleanupChatListener() {
   if (activeChatUnsub) {
     try { activeChatUnsub(); } catch (_) {}
@@ -704,93 +791,155 @@ function cleanupChatListener() {
   }
 }
 
+function cleanupInboxListeners() {
+  if (supportInboxUnsub) {
+    try { supportInboxUnsub(); } catch (_) {}
+    supportInboxUnsub = null;
+  }
+  if (mySupportDocUnsub) {
+    try { mySupportDocUnsub(); } catch (_) {}
+    mySupportDocUnsub = null;
+  }
+}
+
 async function renderInAppChatHub(user) {
   const chatTab = document.getElementById("tab-chat");
   if (!chatTab) return;
 
+  cleanupInboxListeners();
   let hub = document.getElementById("afaqProChatHub");
   if (!user) {
     hub?.remove();
     return;
   }
-  if (!hub) {
-    hub = document.createElement("div");
-    hub.id = "afaqProChatHub";
-    chatTab.prepend(hub);
-  }
 
-  const access = window.AfaqAdmin ? await window.AfaqAdmin.getAdminAccess(user) : { isStaff: false, perms: [] };
-  const isSupportStaff = access.isSuper || (access.isStaff && access.perms.includes("tickets"));
+  isMountingChatHub = true;
+  try {
+    if (!hub) {
+      hub = document.createElement("div");
+      hub.id = "afaqProChatHub";
+      chatTab.prepend(hub);
+    }
 
-  const [enSnap, myCoursesSnap, supportThreadsSnap] = await Promise.all([
-    getDocs(query(collection(db, "course_enrollments"), where("uid", "==", user.uid))).catch(() => null),
-    getDocs(query(collection(db, "courses"), where("trainerUid", "==", user.uid))).catch(() => null),
-    isSupportStaff ? getDocs(collection(db, "support_chats")).catch(() => null) : Promise.resolve(null)
-  ]);
+    const access = window.AfaqAdmin ? await window.AfaqAdmin.getAdminAccess(user) : { isSuper: false, isStaff: false, perms: [] };
+    const isSupportStaff = access.isSuper || (access.isStaff && access.perms.includes("tickets"));
 
-  const groupMap = new Map();
-  enSnap?.docs.forEach((d) => {
-    const x = d.data();
-    if (x.courseId) groupMap.set(x.courseId, { id: x.courseId, title: x.courseTitle || "كورس آفاق", isTrainer: false });
-  });
-  myCoursesSnap?.docs.forEach((d) => {
-    const x = d.data();
-    groupMap.set(d.id, { id: d.id, title: x.title || "كورس آفاق", isTrainer: true });
-  });
-  const courseGroups = Array.from(groupMap.values());
-  const supportThreads = supportThreadsSnap ? supportThreadsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => toMs(b.updatedAt) - toMs(a.updatedAt)) : [];
+    const [enSnap, myCoursesSnap] = await Promise.all([
+      getDocs(query(collection(db, "course_enrollments"), where("uid", "==", user.uid))).catch(() => null),
+      getDocs(query(collection(db, "courses"), where("trainerUid", "==", user.uid))).catch(() => null)
+    ]);
 
-  hub.innerHTML = `
-    <div class="card" style="border:1.5px solid #0B1F3A;margin-bottom:12px">
-      <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 محادثات آفاق الرسمية (الدعم الفني + مجموعات الكورسات)</div>
+    const groupMap = new Map();
+    enSnap?.docs.forEach((d) => {
+      const x = d.data();
+      if (x.courseId) groupMap.set(x.courseId, { id: x.courseId, title: x.courseTitle || "كورس آفاق", isTrainer: false });
+    });
+    myCoursesSnap?.docs.forEach((d) => {
+      const x = d.data();
+      groupMap.set(d.id, { id: d.id, title: x.title || "كورس آفاق", isTrainer: true });
+    });
+    const courseGroups = Array.from(groupMap.values());
 
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" id="chatOpenLiveSupportBtn" class="btn-primary btn-sm">🎧 شات الدعم الفني المباشر</button>
-        <button type="button" id="chatOpenAiSupportBtn" class="btn-outline btn-sm">🤖 مساعد آفاق AI</button>
+    hub.innerHTML = `
+      <div class="card" style="border:1.5px solid #0B1F3A;margin-bottom:12px">
+        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 مركز محادثات آفاق (الدعم الفني + جروبات الكورسات)</div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" id="chatOpenLiveSupportBtn" class="btn-primary btn-sm">
+            🎧 تواصل مع الدعم الفني الآن <span id="mySupportUnreadPill" style="display:none;background:#DC2626;color:#fff;padding:1px 6px;border-radius:999px;font-size:10px;margin-inline-start:4px">جديد</span>
+          </button>
+          <button type="button" id="chatOpenAiSupportBtn" class="btn-outline btn-sm">🤖 مساعد آفاق AI</button>
+        </div>
+
+        ${courseGroups.length ? `
+          <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 الشات الجماعي لكورساتك (${courseGroups.length}):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            ${courseGroups.map((g) => `
+              <button type="button" class="btn-outline btn-sm" data-hub-course-chat="${esc(g.id)}" data-hub-course-title="${esc(g.title)}">
+                💬 ${esc(g.title)} ${g.isTrainer ? "(محاضر)" : ""}
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
+
+        ${isSupportStaff ? `
+          <div style="border-top:1px dashed #CBD5E1;padding-top:8px;margin-top:6px">
+            <div style="font-size:12.5px;font-weight:800;color:#B91C1C;margin-bottom:6px">🛡️ صندوق محادثات العملاء المباشر (تحديث لحظي):</div>
+            <div id="adminSupportInboxList" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto">
+              <div class="muted-sm">جاري تحميل محادثات العملاء...</div>
+            </div>
+          </div>
+        ` : ""}
+
+        <div id="afaqActiveChatBox"></div>
       </div>
+    `;
 
-      ${courseGroups.length ? `
-        <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 الشات الجماعي لكورساتك (${courseGroups.length}):</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-          ${courseGroups.map((g) => `
-            <button type="button" class="btn-outline btn-sm" data-hub-course-chat="${esc(g.id)}" data-hub-course-title="${esc(g.title)}">
-              💬 ${esc(g.title)} ${g.isTrainer ? "(محاضر)" : ""}
-            </button>
-          `).join("")}
-        </div>
-      ` : ""}
+    hub.querySelector("#chatOpenLiveSupportBtn")?.addEventListener("click", () => {
+      openSupportChatThread(user.uid, currentUserDoc?.name || user.displayName || "دعم آفاق");
+    });
+    hub.querySelector("#chatOpenAiSupportBtn")?.addEventListener("click", () => {
+      window.AfaqUX?.openAiSupport();
+    });
+    hub.querySelectorAll("[data-hub-course-chat]").forEach((b) => {
+      b.addEventListener("click", () => openCourseGroupChat(b.dataset.hubCourseChat, b.dataset.hubCourseTitle));
+    });
 
-      ${isSupportStaff && supportThreads.length ? `
-        <div style="font-size:12px;font-weight:800;color:#B91C1C;margin:8px 0 5px">🛡️ محادثات العملاء مع الدعم الفني (${supportThreads.length}):</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-          ${supportThreads.slice(0, 15).map((th) => `
-            <button type="button" class="btn-outline btn-sm" style="border-color:#FCA5A5" data-admin-support-uid="${esc(th.id)}" data-admin-support-name="${esc(th.userName || th.userEmail || "عميل")}">
-              👤 ${esc(th.userName || th.userEmail || "عميل")}
-            </button>
-          `).join("")}
-        </div>
-      ` : ""}
+    // متابعة رد الدعم الفني للمستخدم لحظياً
+    mySupportDocUnsub = onSnapshot(doc(db, "support_chats", user.uid), (s) => {
+      const pill = hub.querySelector("#mySupportUnreadPill");
+      if (!pill) return;
+      pill.style.display = s.exists() && s.data().unreadByUser ? "inline-block" : "none";
+    }, () => {});
 
-      <div id="afaqActiveChatBox"></div>
-    </div>
-  `;
+    // صندوق وارد العملاء اللحظي للإدارة وخدمة العملاء
+    if (isSupportStaff) {
+      supportInboxUnsub = onSnapshot(collection(db, "support_chats"), (snap) => {
+        const listEl = hub.querySelector("#adminSupportInboxList");
+        if (!listEl) return;
+        const threads = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.unreadByAdmin ? 1 : 0) - (a.unreadByAdmin ? 1 : 0) || toMs(b.updatedAt) - toMs(a.updatedAt));
 
-  hub.querySelector("#chatOpenLiveSupportBtn")?.addEventListener("click", () => {
-    openSupportChatThread(user.uid, currentUserDoc?.name || user.displayName || "دعم آفاق");
-  });
-  hub.querySelector("#chatOpenAiSupportBtn")?.addEventListener("click", () => {
-    window.AfaqUX?.openAiSupport();
-  });
-  hub.querySelectorAll("[data-hub-course-chat]").forEach((b) => {
-    b.addEventListener("click", () => openCourseGroupChat(b.dataset.hubCourseChat, b.dataset.hubCourseTitle));
-  });
-  hub.querySelectorAll("[data-admin-support-uid]").forEach((b) => {
-    b.addEventListener("click", () => openSupportChatThread(b.dataset.adminSupportUid, b.dataset.adminSupportName));
-  });
+        if (!threads.length) {
+          listEl.innerHTML = `<div class="muted-sm">لا توجد محادثات دعم فني من العملاء بعد.</div>`;
+          return;
+        }
+
+        listEl.innerHTML = threads.slice(0, 30).map((th) => `
+          <button type="button" data-admin-support-uid="${esc(th.id)}" data-admin-support-name="${esc(th.userName || th.userEmail || "عميل آفاق")}"
+            style="text-align:start;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1.5px solid ${th.unreadByAdmin ? "#EF4444" : "#E2E8F0"};background:${th.unreadByAdmin ? "#FEF2F2" : "#F8FAFC"};cursor:pointer;font-family:inherit">
+            <div style="min-width:0">
+              <div style="font-weight:800;font-size:12.5px;color:#0B1F3A">
+                ${th.unreadByAdmin ? "🔴 " : "👤 "}${esc(th.userName || th.userEmail || "عميل آفاق")}
+              </div>
+              <div style="font-size:11px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px">
+                ${esc(th.lastMessage || "محادثة دعم فني")}
+              </div>
+            </div>
+            <span style="font-size:10.5px;font-weight:800;color:#1E3A8A;flex-shrink:0">رد الآن ←</span>
+          </button>
+        `).join("");
+
+        listEl.querySelectorAll("[data-admin-support-uid]").forEach((b) => {
+          b.addEventListener("click", () => openSupportChatThread(b.dataset.adminSupportUid, b.dataset.adminSupportName));
+        });
+      }, () => {});
+    }
+
+    // لو كان فيه محادثة مفتوحة قبل إعادة رسم التبويب نعيد فتحها تلقائياً
+    if (activeOpenThread) {
+      const saved = activeOpenThread;
+      if (saved.type === "support") openSupportChatThread(saved.id, saved.title, true);
+      else if (saved.type === "course") openCourseGroupChat(saved.id, saved.title, true);
+    }
+  } finally {
+    setTimeout(() => { isMountingChatHub = false; }, 100);
+  }
 }
 
-// فتح شات الدعم الفني المباشر داخل تبويب الدردشة
-export async function openSupportChatThread(targetUid, titleName = "الدعم الفني المباشر — آفاق") {
+// فتح شات الدعم الفني المباشر (بإرسال نص + صور + تحديث حالة القراءة)
+export async function openSupportChatThread(targetUid, titleName = "الدعم الفني المباشر — آفاق", silentSwitch = false) {
   const user = auth.currentUser;
   if (!user) {
     toast("يرجى تسجيل الدخول لفتح شات الدعم الفني");
@@ -798,7 +947,13 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
     return;
   }
 
-  document.querySelector('.bottom-nav .nav-item[data-tab="chat"]')?.click();
+  const uid = targetUid || user.uid;
+  activeOpenThread = { type: "support", id: uid, title: titleName };
+
+  if (!silentSwitch) {
+    document.getElementById("afaqAdminModal")?.classList.add("hidden");
+    document.querySelector('.bottom-nav .nav-item[data-tab="chat"]')?.click();
+  }
   if (!document.getElementById("afaqProChatHub")) {
     await renderInAppChatHub(user);
   }
@@ -806,20 +961,29 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
   if (!box) return;
 
   cleanupChatListener();
-  const isStaffReply = targetUid !== user.uid;
+  const isStaffReply = uid !== user.uid;
+  let pendingImg = "";
+
+  // تصفير علامة عدم القراءة عند فتح المحادثة
+  updateDoc(doc(db, "support_chats", uid), isStaffReply ? { unreadByAdmin: false } : { unreadByUser: false }).catch(() => {});
 
   box.innerHTML = `
-    <div style="border:1.5px solid #1E3A8A;border-radius:14px;overflow:hidden;margin-top:8px;background:#F8FAFC">
-      <div style="background:#0B1F3A;color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
+    <div style="border:1.5px solid #1E3A8A;border-radius:14px;overflow:hidden;margin-top:10px;background:#F8FAFC">
+      <div style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <strong style="font-size:13.5px">🎧 ${isStaffReply ? `محادثة العميل: ${esc(titleName)}` : "شات الدعم الفني المباشر — منصة آفاق"}</strong>
-          <div style="font-size:11px;color:#CBD5E1">تواصل فوري داخل التطبيق مع فريق خدمة عملاء آفاق</div>
+          <strong style="font-size:13.5px">🎧 ${isStaffReply ? `تواصل مع العميل: ${esc(titleName)}` : "شات الدعم الفني المباشر — منصة آفاق"}</strong>
+          <div style="font-size:11px;color:#CBD5E1">${isStaffReply ? "ردك يصل فوراً للعميل في شات التطبيق" : "رد مباشر من فريق خدمة عملاء وإدارة آفاق"}</div>
         </div>
         <button type="button" id="closeActiveSupportChat" class="btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:3px 8px">✕</button>
       </div>
-      <div id="scMsgs" style="height:260px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:7px"></div>
-      <form id="scForm" style="display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #E2E8F0">
-        <input type="text" id="scInput" class="input" style="margin:0;flex:1" placeholder="اكتب رسالتك لفريق الدعم الفني..." autocomplete="off" />
+      <div id="scMsgs" style="height:270px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px"></div>
+      <div id="scImgPreviewRow" style="display:none;padding:6px 10px;background:#EFF6FF;border-top:1px solid #BFDBFE;font-size:11.5px;color:#1E3A8A;justify-content:space-between;align-items:center">
+        <span>📷 تم إرفاق صورة وجاهزة للإرسال</span>
+        <button type="button" id="scClearImg" class="btn-outline btn-sm" style="padding:2px 7px;font-size:11px">إلغاء</button>
+      </div>
+      <form id="scForm" style="display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #E2E8F0;align-items:center">
+        <label class="btn-outline btn-sm" style="cursor:pointer;padding:7px 9px;margin:0" title="إرفاق صورة أو لقطة شاشة">📷<input type="file" id="scImgFile" accept="image/*" style="display:none" /></label>
+        <input type="text" id="scInput" class="input" style="margin:0;flex:1" placeholder="${isStaffReply ? "اكتب ردك للعميل..." : "اكتب استفسارك للدعم الفني..."}" autocomplete="off" />
         <button type="submit" class="btn-primary btn-sm">إرسال</button>
       </form>
     </div>
@@ -827,29 +991,50 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
 
   box.querySelector("#closeActiveSupportChat")?.addEventListener("click", () => {
     cleanupChatListener();
+    activeOpenThread = null;
     box.innerHTML = "";
   });
 
-  const threadRef = doc(db, "support_chats", targetUid);
-  const msgsCol = collection(db, "support_chats", targetUid, "messages");
+  box.querySelector("#scImgFile")?.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    pendingImg = await compressImg(f, 850, 0.72);
+    const r = box.querySelector("#scImgPreviewRow");
+    if (r) r.style.display = "flex";
+    e.target.value = "";
+  });
+
+  box.querySelector("#scClearImg")?.addEventListener("click", () => {
+    pendingImg = "";
+    const r = box.querySelector("#scImgPreviewRow");
+    if (r) r.style.display = "none";
+  });
+
+  const threadRef = doc(db, "support_chats", uid);
+  const msgsCol = collection(db, "support_chats", uid, "messages");
 
   activeChatUnsub = onSnapshot(query(msgsCol, orderBy("createdAt", "asc")), (snap) => {
     const list = box.querySelector("#scMsgs");
     if (!list) return;
     if (snap.empty) {
-      list.innerHTML = `<div style="text-align:center;color:#64748B;font-size:12px;margin:auto">أهلاً بك في شات الدعم المباشر! اكتب استفسارك وسيرد عليك فريق آفاق هنا فوراً.</div>`;
+      list.innerHTML = `<div style="text-align:center;color:#64748B;font-size:12px;margin:auto">أهلاً بك في شات الدعم الفني المباشر! اكتب رسالتك أو أرفق صورة وسنتواصل معك هنا فوراً.</div>`;
       return;
     }
     list.innerHTML = snap.docs.map((d) => {
       const m = d.data();
       const mine = m.uid === user.uid;
       return `
-        <div style="align-self:${mine ? "flex-end" : "flex-start"};max-width:85%;background:${mine ? "#0B1F3A" : "#FFFFFF"};color:${mine ? "#fff" : "#0F172A"};border:1px solid ${mine ? "#0B1F3A" : "#E2E8F0"};padding:8px 11px;border-radius:12px;font-size:12.5px">
-          <div style="font-size:10.5px;opacity:0.75;margin-bottom:2px"><strong>${esc(m.name || "")}</strong> • ${fmtTime(m.createdAt)}</div>
-          <div>${esc(m.text || "")}</div>
+        <div style="align-self:${mine ? "flex-end" : "flex-start"};max-width:86%;background:${mine ? "#0B1F3A" : "#FFFFFF"};color:${mine ? "#fff" : "#0F172A"};border:1px solid ${mine ? "#0B1F3A" : "#E2E8F0"};padding:8px 11px;border-radius:12px;font-size:12.5px;line-height:1.55">
+          <div style="font-size:10.5px;opacity:0.78;margin-bottom:3px"><strong>${esc(m.name || "")}</strong> • ${fmtTime(m.createdAt)}</div>
+          ${m.text ? `<div style="white-space:pre-line">${esc(m.text)}</div>` : ""}
+          ${m.imageData ? `<img src="${esc(m.imageData)}" data-sc-zoom="${esc(m.imageData)}" style="max-width:100%;max-height:190px;border-radius:9px;margin-top:6px;cursor:pointer;display:block" />` : ""}
         </div>
       `;
     }).join("");
+
+    list.querySelectorAll("[data-sc-zoom]").forEach((im) => {
+      im.addEventListener("click", () => showZoomImg("مرفق شات الدعم", im.dataset.scZoom));
+    });
     list.scrollTop = list.scrollHeight;
   });
 
@@ -857,31 +1042,59 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
     e.preventDefault();
     const inp = box.querySelector("#scInput");
     const text = inp.value.trim();
-    if (!text) return;
+    if (!text && !pendingImg) return;
+    const imgToSend = pendingImg;
     inp.value = "";
-    await setDoc(threadRef, {
-      uid: targetUid,
-      userName: isStaffReply ? titleName : (currentUserDoc?.name || user.displayName || "عضو آفاق"),
-      userEmail: isStaffReply ? "" : (user.email || ""),
-      lastMessage: text,
-      updatedAt: serverTimestamp()
-    }, { merge: true });
+    pendingImg = "";
+    const r = box.querySelector("#scImgPreviewRow");
+    if (r) r.style.display = "none";
+
+    // تحديث بيانات المحادثة بدون مسح اسم أو إيميل العميل
+    if (isStaffReply) {
+      await setDoc(threadRef, {
+        uid,
+        lastMessage: text || "📷 صورة مرفقة",
+        lastSender: "staff",
+        unreadByUser: true,
+        unreadByAdmin: false,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    } else {
+      await setDoc(threadRef, {
+        uid,
+        userName: currentUserDoc?.name || user.displayName || (user.email ? user.email.split("@")[0] : "عضو آفاق"),
+        userEmail: user.email || "",
+        lastMessage: text || "📷 صورة مرفقة",
+        lastSender: "user",
+        unreadByAdmin: true,
+        unreadByUser: false,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    }
+
     await addDoc(msgsCol, {
       uid: user.uid,
-      name: isStaffReply ? "🛡️ دعم آفاق" : (currentUserDoc?.name || user.displayName || "عضو آفاق"),
+      name: isStaffReply ? "🛡️ دعم وإدارة آفاق" : (currentUserDoc?.name || user.displayName || "عضو آفاق"),
       isStaff: isStaffReply,
       text,
+      imageData: imgToSend,
       createdAt: serverTimestamp()
     });
   });
+
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 // فتح الشات الجماعي للكورس + زر دخول المحاضرة المباشرة
-export async function openCourseGroupChat(courseId, courseTitle = "الشات الجماعي للكورس") {
+export async function openCourseGroupChat(courseId, courseTitle = "الشات الجماعي للكورس", silentSwitch = false) {
   const user = auth.currentUser;
   if (!user) return toast("يرجى تسجيل الدخول أولاً");
 
-  document.querySelector('.bottom-nav .nav-item[data-tab="chat"]')?.click();
+  activeOpenThread = { type: "course", id: courseId, title: courseTitle };
+
+  if (!silentSwitch) {
+    document.querySelector('.bottom-nav .nav-item[data-tab="chat"]')?.click();
+  }
   if (!document.getElementById("afaqProChatHub")) {
     await renderInAppChatHub(user);
   }
@@ -891,7 +1104,7 @@ export async function openCourseGroupChat(courseId, courseTitle = "الشات ا
   cleanupChatListener();
 
   box.innerHTML = `
-    <div style="border:1.5px solid #5B21B6;border-radius:14px;overflow:hidden;margin-top:8px;background:#F8FAFC">
+    <div style="border:1.5px solid #5B21B6;border-radius:14px;overflow:hidden;margin-top:10px;background:#F8FAFC">
       <div style="background:linear-gradient(135deg,#1E1B4B,#5B21B6);color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
         <div>
           <strong style="font-size:13.5px">🎓 جروب كورس: ${esc(courseTitle)}</strong>
@@ -912,6 +1125,7 @@ export async function openCourseGroupChat(courseId, courseTitle = "الشات ا
 
   box.querySelector("#cgCloseBtn")?.addEventListener("click", () => {
     cleanupChatListener();
+    activeOpenThread = null;
     box.innerHTML = "";
   });
   box.querySelector("#cgJoinLectureBtn")?.addEventListener("click", () => enterLatestCourseLecture(courseId));
@@ -954,9 +1168,11 @@ export async function openCourseGroupChat(courseId, courseTitle = "الشات ا
       createdAt: serverTimestamp()
     });
   });
+
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// حقن زر «محادثة الدعم في شات التطبيق» داخل مساعد الذكاء الاصطناعي AI
+// حقن زر «شات الدعم داخل التطبيق» في أعلى مساعد الذكاء الاصطناعي AI
 function attachSupportChatChipToAi() {
   const chips = document.getElementById("afaqAiChips");
   if (!chips || document.getElementById("afaqAiDirectChatChip")) return;
@@ -968,14 +1184,13 @@ function attachSupportChatChipToAi() {
   btn.textContent = "💬 شات الدعم داخل التطبيق";
   btn.addEventListener("click", () => {
     document.getElementById("afaqAiDrawer")?.classList.remove("open");
-    const u = auth.currentUser;
-    openSupportChatThread(u?.uid || "");
+    openSupportChatThread(auth.currentUser?.uid || "");
   });
   chips.prepend(btn);
 }
 
-// تشغيل تلقائي عند تغير حالة المستخدم
 onAuthStateChanged(auth, async (user) => {
+  installIntegrationGuards();
   attachSupportChatChipToAi();
   await renderApprovedCoursesShowcase();
   await renderAccountStudio(user);
