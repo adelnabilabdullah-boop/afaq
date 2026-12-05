@@ -11,10 +11,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=22" />
-  <link rel="stylesheet" href="./css/step3.css?v=22" />
-  <link rel="stylesheet" href="./css/courses-cert.css?v=22" />
-  <link rel="stylesheet" href="./css/afaq-pro.css?v=22" />
+  <link rel="stylesheet" href="./css/styles.css?v=23" />
+  <link rel="stylesheet" href="./css/step3.css?v=23" />
+  <link rel="stylesheet" href="./css/courses-cert.css?v=23" />
+  <link rel="stylesheet" href="./css/afaq-pro.css?v=23" />
 </head>
 <body>
   <!-- الشريط العلوي المنسّق -->
@@ -229,7 +229,7 @@
     </div>
   </div>
 
-  <!-- قاعة المحاضرات اللايف الاحترافية (بنظام Zoom: فيديو + برزنتيشن متزامن + شات مباشر + رفع اليد + الحضور) -->
+  <!-- قاعة المحاضرات اللايف (بنظام Zoom) -->
   <div id="liveClassroomModal" class="modal hidden">
     <div id="liveClassroomShell" class="modal-box live-room-box"></div>
   </div>
@@ -252,6 +252,7 @@
       navigator.serviceWorker.register("./sw.js").catch(function () {});
     }
   </script>
-  <script type="module" src="./js/app.js?v=22"></script>
+  <script src="./js/modules/afaq-ux.js?v=23"></script>
+  <script type="module" src="./js/app.js?v=23"></script>
 </body>
 </html>
