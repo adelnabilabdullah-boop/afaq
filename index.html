@@ -6,12 +6,15 @@
   <meta name="theme-color" content="#0B1F3A" />
   <title>آفاق | Afaq</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=21" />
-  <link rel="stylesheet" href="./css/step3.css?v=21" />
-  <link rel="stylesheet" href="./css/courses-cert.css?v=21" />
+  <link rel="stylesheet" href="./css/styles.css?v=22" />
+  <link rel="stylesheet" href="./css/step3.css?v=22" />
+  <link rel="stylesheet" href="./css/courses-cert.css?v=22" />
+  <link rel="stylesheet" href="./css/afaq-pro.css?v=22" />
 </head>
 <body>
   <!-- الشريط العلوي المنسّق -->
@@ -58,7 +61,7 @@
     <!-- 2. طلباتي -->
     <section id="tab-requests" class="tab-view"></section>
 
-    <!-- شاشة عرض أقسام التيوبات -->
+    <!-- شاشة عرض أقسام التيوبات وصفحات المكاتب والمدربين -->
     <section id="tab-agencies" class="tab-view"></section>
 
     <!-- 3. الوظائف -->
@@ -226,6 +229,22 @@
     </div>
   </div>
 
+  <!-- قاعة المحاضرات اللايف الاحترافية (بنظام Zoom: فيديو + برزنتيشن متزامن + شات مباشر + رفع اليد + الحضور) -->
+  <div id="liveClassroomModal" class="modal hidden">
+    <div id="liveClassroomShell" class="modal-box live-room-box"></div>
+  </div>
+
+  <!-- عارض الصور والبرزنتيشن بملء الشاشة -->
+  <div id="afaqLightboxModal" class="modal hidden">
+    <div class="modal-box" style="max-width:680px;background:#0B1F3A;color:#fff;padding:12px">
+      <div class="modal-header" style="border-bottom-color:rgba(255,255,255,0.15)">
+        <h3 id="afaqLightboxTitle" style="color:#fff;font-size:14px">معاينة</h3>
+        <button class="close-modal" data-close="afaqLightboxModal" style="color:#fff">✕</button>
+      </div>
+      <div id="afaqLightboxBody" style="text-align:center;padding-top:10px"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -233,6 +252,6 @@
       navigator.serviceWorker.register("./sw.js").catch(function () {});
     }
   </script>
-  <script type="module" src="./js/app.js?v=21"></script>
+  <script type="module" src="./js/app.js?v=22"></script>
 </body>
 </html>
