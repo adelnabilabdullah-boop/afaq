@@ -1,4 +1,4 @@
-// ===== النواة الرئيسية الموحّدة لـ step3 (v27 — قاعة لايف موحّدة + قفل الـ 3 ساعات + عملة متغيرة + صلاحيات الموظفين + قفل غير الموثّقين) =====
+// ===== النواة الرئيسية الموحّدة لـ step3 (v28 — خصوصية البث المباشر + مجانية المكاتب والسياحة حالياً + الشركات لطلب العمالة فقط + قفل الـ 3 ساعات + عملة متغيرة) =====
 import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -27,8 +27,8 @@ import {
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
 } from "../data/catalog.js?v=15";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=27";
-import { renderAccountExtrasView } from "./account-admin.js?v=27";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=28";
+import { renderAccountExtrasView } from "./account-admin.js?v=28";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -45,7 +45,7 @@ import {
   openBrandAssetsDownloadModal,
   deductTrainerPendingBalance,
   toggleCourseFundsFreeze
-} from "./courses-system.js?v=27";
+} from "./courses-system.js?v=28";
 import {
   openSingleCVPreview as openSingleCVPreviewExtra,
   openPublicCVByUid as openPublicCVByUidExtra,
@@ -146,14 +146,16 @@ const s = {
   transferSettings: {
     ...DEFAULT_TRANSFER_SETTINGS,
     currencySymbol: "ج.م",
-    paymobEnabled: false,
+    paymobEnabled: true,
     paymobWorkerUrl: "",
+    paymobPaymentLink: "",
+    subscriptionsFreeNow: true,
     facebookUrl: "",
     freeTrialEnabled: true,
     freeTrialDays: 15,
-    subPriceAgency: 100,
-    subPriceTourism: 100,
-    subPriceService: 50,
+    subPriceAgency: 0,
+    subPriceTourism: 0,
+    subPriceService: 0,
     featuredPrice7d: 100,
     featuredPrice30d: 250,
     trainerDepositEGP: 100,
@@ -264,10 +266,16 @@ function requireVerifiedAccount() {
   return false;
 }
 
-// ===== العملة الديناميكية وقاعدة غلق الاشتراك قبل الكورس بـ 3 ساعات =====
+// ===== العملة الديناميكية + مجانية المكاتب والسياحة حالياً + قفل الـ 3 ساعات =====
 const getCurrency = () => (s.transferSettings?.currencySymbol || "").trim() || core()?.t("egp") || "ج.م";
+const isSubscriptionsFreeNow = () => s.transferSettings?.subscriptionsFreeNow !== false;
 const getTrialDays = () => (s.transferSettings.freeTrialEnabled === false ? 0 : Math.max(0, Number(s.transferSettings.freeTrialDays ?? 15)));
-const getSubscriptionPrice = (role) => role === "service" ? Math.max(0, Number(s.transferSettings.subPriceService ?? 50)) : role === "tourism" ? Math.max(0, Number(s.transferSettings.subPriceTourism ?? 100)) : role === "agency" ? Math.max(0, Number(s.transferSettings.subPriceAgency ?? 100)) : 0;
+const getSubscriptionPrice = (role) => {
+  if (isSubscriptionsFreeNow()) return 0;
+  return role === "service" ? Math.max(0, Number(s.transferSettings.subPriceService ?? 0))
+    : role === "tourism" ? Math.max(0, Number(s.transferSettings.subPriceTourism ?? 0))
+    : role === "agency" ? Math.max(0, Number(s.transferSettings.subPriceAgency ?? 0)) : 0;
+};
 const getFeaturedPlanPrice = (days) => Number(days) >= 30 ? Math.max(0, Number(s.transferSettings.featuredPrice30d ?? 250)) : Math.max(0, Number(s.transferSettings.featuredPrice7d ?? 100));
 const getTrainerDepositEGP = () => Math.max(0, Number(s.transferSettings.trainerDepositEGP ?? 100));
 const getCourseCommissionPct = () => Math.max(0, Number(s.transferSettings.courseCommissionPct ?? 15));
@@ -296,12 +304,8 @@ export function getCourseRegistrationStatus(course) {
   const closed = now >= cutoffMs;
   const hoursLeft = Math.max(0, Math.ceil((cutoffMs - now) / (60 * 60 * 1000)));
 
-  if (started) {
-    return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم — انتهى موعد الاشتراك", labelEn: "✅ Closed — Started" };
-  }
-  if (closed) {
-    return { closed: true, started: false, hoursLeft: 0, labelAr: "✅ تم — أُغلق الاشتراك (قبل البدء بـ 3 ساعات)", labelEn: "✅ Closed (3h cutoff)" };
-  }
+  if (started) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم — انتهى موعد الاشتراك", labelEn: "✅ Closed — Started" };
+  if (closed) return { closed: true, started: false, hoursLeft: 0, labelAr: "✅ تم — أُغلق الاشتراك (قبل البدء بـ 3 ساعات)", labelEn: "✅ Closed (3h cutoff)" };
   return { closed: false, started: false, hoursLeft, labelAr: "🟢 الاشتراك متاح", labelEn: "🟢 Open" };
 }
 
@@ -326,17 +330,20 @@ function formatCourseModeLine(c) {
   return isAr ? "🎥 أونلاين (قاعة آفاق اللايف)" : "🎥 Online (Afaq Live)";
 }
 
+// النشر المباشر للمكاتب: مكاتب إلحاق العمالة وشركات السياحة الموثّقة فقط (مجاني حالياً) — الشركات لا تنشر بل تطلب عمالة من آفاق فقط
 function canPostOfficeAd(targetType = "") {
   if (isSuperAdmin()) return true;
   if (!core()?.state?.userData || core()?.state?.isAccountSuspended || isUnverifiedBusiness()) return false;
   const role = core().state.userData.role;
   if (!["agency", "tourism"].includes(role)) return false;
   if (targetType && role !== targetType) return false;
+  if (isSubscriptionsFreeNow() || getSubscriptionPrice(role) <= 0) return true;
   return Boolean(core().getSubscriptionInfo(core().state.userData)?.active);
 }
 
 function isEntitySubscribed(office) {
   if (!office || office.isSeed || !SUBSCRIPTION_ROLES.includes(office.officeType)) return true;
+  if (isSubscriptionsFreeNow() || getSubscriptionPrice(office.officeType) <= 0) return true;
   const paidEnd = Number(office.subPaidEndsAtMs || 0);
   const trialEnd = Number(office.subTrialEndsAtMs || 0);
   const now = Date.now();
@@ -524,7 +531,7 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${core().t(key)}</span>`;
 }
 
-// ===== توجيه القاعة اللايف الموحّدة (live-classroom.js بلوجو آفاق الإجباري وبدون تعارض نوافذ) =====
+// ===== القاعة اللايف الموحّدة (live-classroom.js v28 بملء الشاشة ورفع PDF مباشر) =====
 async function openLiveClassroomModal(course, options = {}) {
   const user = core()?.state?.user;
   if (!user) {
@@ -533,7 +540,7 @@ async function openLiveClassroomModal(course, options = {}) {
     return;
   }
   const titleAr = core().getLocalizedText(course?.title, "ar") || core().getLocalizedText(course?.title) || "محاضرة آفاق المباشرة";
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
 
   if (options.practiceMode) {
     await mod.launchCourseLiveSession({
@@ -571,16 +578,11 @@ async function openLiveClassroomModal(course, options = {}) {
   }
 }
 
-// فتح شات الاستفسار داخل التطبيق مع رسالة جاهزة عن العنصر المختار
 function openInquiryChat(topicText = "") {
   const user = core()?.state?.user;
   if (!user) {
-    if (window.AfaqUX?.openAiSupport) {
-      window.AfaqUX.openAiSupport();
-    } else {
-      core().showToast(core().t("loginRequired"));
-      document.getElementById("authModal")?.classList.remove("hidden");
-    }
+    if (window.AfaqUX?.openAiSupport) window.AfaqUX.openAiSupport();
+    else { core().showToast(core().t("loginRequired")); document.getElementById("authModal")?.classList.remove("hidden"); }
     return;
   }
   if (window.AfaqStudios?.openSupportChatThread) {
@@ -612,7 +614,6 @@ function updateTrainerCreditPreview() {
   const typeSel = document.getElementById("inpTrType");
   const modeSel = document.getElementById("inpTrDeliveryMode");
 
-  // المدرب الفردي أونلاين فقط — الأكاديمية والمركز أونلاين أو أوفلاين أو هجين
   if (isLockedTrainer) {
     if (typeSel) { typeSel.value = "trainer"; typeSel.disabled = true; }
     if (modeSel) { modeSel.value = "online"; modeSel.disabled = true; }
@@ -652,14 +653,14 @@ function updateTrainerCreditPreview() {
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
       • يُخصم مبلغ جدية <b>${getTrainerDepositEGP()} ${cur}</b> من المحفظة عند الإرسال + عمولة آفاق <b>${getCourseCommissionPct()}%</b>.<br/>
       • <b>غلق الاشتراك:</b> يُغلق باب الاشتراك تلقائياً قبل ميعاد الكورس بـ <b>3 ساعات</b>.<br/>
-      • <b>المدربون الأفراد:</b> أونلاين فقط بلوجو آفاق الإجباري • <b>المراكز والأكاديميات:</b> أونلاين وأوفلاين وهجين.`;
+      • <b>المدربون الأفراد:</b> أونلاين فقط • <b>المراكز والأكاديميات:</b> أونلاين وأوفلاين وهجين.`;
   }
 
   const brandBox = document.getElementById("trBrandingConditionBox");
   if (brandBox) {
     brandBox.innerHTML = isOffline
       ? `<strong>📢 التزام إجباري للكورس الأوفلاين:</strong> يلتزم <b>${entityWord}</b> بطباعة وتعليق <b>بنر منصة آفاق الرسمي</b> في القاعة، ورفع <b>صور وفيديوهات</b> من المحاضرة لإدارة آفاق، وتأكيد حضور المتدربين قبل اعتماد الشهادات.`
-      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> تلقائياً على شرائح البريزنتيشن داخل القاعة، مع تسليم العرض للمراجعة قبل الموعد بـ 48 ساعة.`;
+      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> تلقائياً على شرائح البريزنتيشن والـ PDF داخل القاعة.`;
   }
 
   const lblAgree = document.getElementById("lblTrBrandingAgree");
@@ -769,7 +770,7 @@ async function confirmFeatureExistingPost() {
 
   if (!isFree && bal < price) {
     document.getElementById("featurePlanModal").classList.add("hidden");
-    showToast(`رصيد محفظتك غير كافٍ للتمييز (مطلوب ${price} ${cur}). اشحن المحفظة أولاً.`);
+    showToast(`رصيد محفظتك غير كافٍ للتمييز (مطلوب ${price} ${cur}). اشحن المحفظة أولاً عبر Paymob.`);
     openAccountWithTab("wallet");
     return;
   }
@@ -805,7 +806,7 @@ async function confirmFeatureExistingPost() {
   } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
 }
 
-// ===== حقن النوافذ (بدون تكرار liveClassroomModal الموجود في index.html) =====
+// ===== حقن النوافذ (بدون تكرار liveClassroomModal) =====
 function injectElements() {
   if (!document.getElementById("printContainer")) {
     const printDiv = document.createElement("div");
@@ -1191,7 +1192,7 @@ function getCoursesCtx() {
 function getHomeCtx() {
   return {
     core, s, isSuperAdmin, isAdminOrStaff, isTrainerOrCenter, canPostOfficeAd,
-    isUnverifiedBusiness, requireVerifiedAccount, getCurrency,
+    isUnverifiedBusiness, requireVerifiedAccount, getCurrency, isSubscriptionsFreeNow,
     getCourseRegistrationStatus, isCourseRegistrationClosed,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType, getOfficeRatingStats, getOfficeReviews,
     sortOfficesByRating, getTopRatedEntities, isEntitySubscribed, canUserRateTrainer, submitOfficeReview,
@@ -1214,7 +1215,7 @@ function getHomeCtx() {
 function getAccountAdminCtx() {
   return {
     core, s, isSuperAdmin, isAdminOrStaff, isPageOwnerAccount, isUnverifiedBusiness, requireVerifiedAccount,
-    getCurrency, getCourseRegistrationStatus, isCourseRegistrationClosed,
+    getCurrency, isSubscriptionsFreeNow, getCourseRegistrationStatus, isCourseRegistrationClosed,
     compressImageFile, loadTesseract, extractMainNumber, openImageLightbox, openSingleCVPreview, formatDateShort,
     getSubscriptionPrice, getTrialDays, getCourseCommissionPct, getHardcopyCertPrice, getFeaturedPlanPrice,
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine, formatCourseModeLine,
@@ -1242,7 +1243,7 @@ function openManpowerModal() {
   document.getElementById("btnSubmitManpower").textContent = t("sendManpowerReq");
   document.getElementById("manpowerForm").reset();
   document.getElementById("inpReqComp").value = state.userData?.name || "";
-  document.getElementById("inpReqPhone").value = state.userData?.portfolio?.phone || "";
+  document.getElementById("inpReqPhone").value = state.userData?.portfolio?.phone || state.userData?.phone || "";
   document.getElementById("manpowerModal").classList.remove("hidden");
 }
 
@@ -1594,6 +1595,8 @@ function renderJobsTab() {
   if (!tab) return;
   const { state, t, escapeHtml } = core();
   const isAr = state.lang === "ar";
+  const role = state.userData?.role || "seeker";
+  const isSeekerOrGuest = !state.user || role === "seeker" || isSuperAdmin();
   const showAts = isSuperAdmin() || canPostOfficeAd();
   if (s.jobsSubTab === "ats" && !showAts) s.jobsSubTab = "afaq";
   if (s.jobsSubTab === "companies") s.jobsSubTab = "afaq";
@@ -1605,7 +1608,7 @@ function renderJobsTab() {
       <div class="actions-row" style="margin-top:0">
         ${isSuperAdmin() ? `<button id="btnPostAfaqJob" class="btn-gold btn-sm">${t("postAfaqJobBtn")}</button>` : ""}
         ${canPostOfficeAd("agency") ? `<button id="btnPostAgencyJob" class="btn-gold btn-sm">${t("postOfficeAdBtn")}</button>` : ""}
-        <button id="btnPostSeeker" class="btn-primary btn-sm">${t("postSeekerBtn")}</button>
+        ${isSeekerOrGuest ? `<button id="btnPostSeeker" class="btn-primary btn-sm">${t("postSeekerBtn")}</button>` : ""}
       </div>
     </div>
     <div class="sub-tabs">
@@ -1777,6 +1780,15 @@ function renderJobsListContent(searchQ = "") {
 function openPostJobModal(mode, defaultOfficeType = "", defaultFeaturedDays = 0) {
   if (!requireVerifiedAccount()) return;
   const { t, state } = core();
+  const role = state.userData?.role || "seeker";
+  if (mode === "office" && !canPostOfficeAd(defaultOfficeType)) {
+    core().showToast("النشر المباشر متاح لمكاتب إلحاق العمالة وشركات السياحة الموثّقة فقط (الشركات تطلب عمالة من آفاق).");
+    return;
+  }
+  if (mode === "seeker" && role !== "seeker" && !isSuperAdmin()) {
+    core().showToast("إعلانات الباحثين عن عمل مخصصة لحسابات الأفراد والباحثين عن عمل فقط.");
+    return;
+  }
   const cur = getCurrency();
   s.postModalMode = mode;
   document.getElementById("postJobModalTitle").textContent = t(mode === "afaq" ? "postAfaqJobBtn" : mode === "office" ? "postOfficeAdBtn" : "postSeekerBtn");
@@ -1822,7 +1834,7 @@ async function handlePostJobSubmit(e) {
   const wantFeature = featDays > 0;
   const fPrice = wantFeature ? getFeaturedPlanPrice(featDays) : 0;
   const bal = Number(state.userData?.balanceEGP || 0);
-  if (wantFeature && !isSuperAdmin() && fPrice > 0 && bal < fPrice) return showToast(`رصيد محفظتك غير كافٍ للتمييز (${fPrice} ${cur}). انشر عادياً أو اشحن المحفظة أولاً.`);
+  if (wantFeature && !isSuperAdmin() && fPrice > 0 && bal < fPrice) return showToast(`رصيد محفظتك غير كافٍ للتمييز (${fPrice} ${cur}). انشر عادياً أو اشحن المحفظة أولاً عبر Paymob.`);
 
   const btn = document.getElementById("btnSubmitJob");
   btn.disabled = true;
@@ -2005,7 +2017,7 @@ function renderRequestsTab() {
 
     ${s.myApplications.length ? `<div class="section-card"><div class="section-title">${t("myAppsSection")}</div>${s.myApplications.map((a) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(a.jobTitle))}</div><div class="muted-xs">${t("postedBy")} ${escapeHtml(getLocalizedText(a.companyName))}</div></div>${getReqStatusBadge(a.status)}</div>${a.agencyNote ? `<div class="note-box"><strong>${t("interviewNoteLabel")}</strong> ${escapeHtml(a.agencyNote)}</div>` : ""}</div>`).join("")}</div>` : ""}
 
-    ${walletOps.length ? `<div class="section-card"><div class="section-title">${t("myWalletReqsSection")}</div>${walletOps.map((w) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ شحن"}: ${w.amountEGP} ${cur}</div><div class="muted-xs">${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div></div>${getReqStatusBadge(w.status)}</div></div>`).join("")}</div>` : ""}
+    ${walletOps.length ? `<div class="section-card"><div class="section-title">${t("myWalletReqsSection")}</div>${walletOps.map((w) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ إيداع"}: ${w.amountEGP} ${cur}</div><div class="muted-xs">${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div></div>${getReqStatusBadge(w.status)}</div></div>`).join("")}</div>` : ""}
 
     ${manpowerReqs.length ? `<div class="section-card"><div class="section-title">${t("myManpowerReqsSection")}</div>${manpowerReqs.map((m) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(m.neededSpec)} (×${m.count || 1})</div><div class="muted-xs">${escapeHtml(m.companyName)}</div></div>${getReqStatusBadge(m.status)}</div>${m.adminNote ? `<div class="note-box"><strong>ملاحظة إدارة آفاق:</strong> ${escapeHtml(m.adminNote)}</div>` : ""}</div>`).join("")}</div>` : ""}
 
@@ -2115,7 +2127,10 @@ async function loadAllData() {
     s.reviews = reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     if (setSnap.exists()) s.transferSettings = { ...s.transferSettings, ...setSnap.data() };
     s.banners = bannersSnap ? bannersSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
-    s.liveSessions = liveSnap ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.status === "live" || x.status === "scheduled") : [];
+    // يظهر في الرئيسية فقط البث المُعلَّم صراحة كـ «بث عام للجميع» (isPublic: true) — محاضرات الكورسات والبث الداخلي لا يظهران للعامة
+    s.liveSessions = liveSnap
+      ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => (x.status === "live" || x.status === "scheduled") && x.isPublic === true)
+      : [];
     const gSet = globalSetSnap?.exists() ? globalSetSnap.data() : {};
     s.urgentBanner = { active: Boolean(gSet.urgentBannerActive), text: String(gSet.urgentBannerText || "") };
   } catch (err) {
@@ -2138,9 +2153,7 @@ async function loadAllData() {
   s.adminReports = [];
 
   if (user) {
-    if (window.AfaqRBAC?.refresh) {
-      await window.AfaqRBAC.refresh(user).catch(() => {});
-    }
+    if (window.AfaqRBAC?.refresh) await window.AfaqRBAC.refresh(user).catch(() => {});
     try {
       const [appSnap, walSnap, agReqSnap, certSnap] = await Promise.all([
         getDocs(query(collection(db, "applications"), where("applicantId", "==", user.uid))),
