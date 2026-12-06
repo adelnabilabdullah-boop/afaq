@@ -1,4 +1,4 @@
-/* ===== Afaq Pro Full-Screen Live Classroom (v28: 100% Full Phone Screen + Zoom Floating Dock + Bottom Drawer + Live Poll + Live Reactions + Mandatory Afaq Logo) ===== */
+/* ===== Afaq Pro Full-Screen Live Classroom (v28: Direct In-Browser Stream + Direct PDF Upload + Images + Link + Mandatory Afaq Logo + Poll + Reactions) ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -38,7 +38,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(window.__liveToastT);
-  window.__liveToastT = setTimeout(() => el.classList.add("hidden"), 2500);
+  window.__liveToastT = setTimeout(() => el.classList.add("hidden"), 2600);
 }
 
 async function getOfficialOnlineLogo() {
@@ -63,8 +63,86 @@ function loadImgElement(src) {
   });
 }
 
-// دمج لوجو منصة آفاق الإجباري داخل كل شريحة Presentation قبل الحفظ
-async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1280, quality = 0.78) {
+// تحميل مكتبة PDF.js عند الحاجة لتحويل ملفات PDF مباشرة إلى شرائح
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    sc.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(window.pdfjsLib);
+      } else reject(new Error("تعذّر تحميل عارض الـ PDF"));
+    };
+    sc.onerror = () => reject(new Error("تحقق من الاتصال بالإنترنت لتحميل الـ PDF"));
+    document.head.appendChild(sc);
+  });
+}
+
+// رسم لوجو منصة آفاق الإجباري والعلامة المائية على أي Canvas (سواء صورة أو صفحة PDF)
+function stampMandatoryAfaqLogoOnCanvas(canvas, logoImg) {
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const pad = Math.max(10, Math.round(w * 0.016));
+  const badgeH = Math.max(40, Math.round(h * 0.085));
+  const logoSize = badgeH - 10;
+  const badgeW = Math.max(178, Math.round(w * 0.25));
+  const bx = w - badgeW - pad;
+  const by = pad;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 31, 58, 0.90)";
+  ctx.strokeStyle = "#D4AF37";
+  ctx.lineWidth = 2;
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(bx, by, badgeW, badgeH, 10);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillRect(bx, by, badgeW, badgeH);
+    ctx.strokeRect(bx, by, badgeW, badgeH);
+  }
+
+  if (logoImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(bx + badgeW - logoSize / 2 - 6, by + badgeH / 2, logoSize / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
+    ctx.drawImage(logoImg, bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = `800 ${Math.max(13, Math.round(badgeH * 0.34))}px Cairo, Arial, sans-serif`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const textRightX = bx + badgeW - (logoImg ? logoSize + 14 : 12);
+  ctx.fillText("منصة آفاق | Afaq", textRightX, by + badgeH * 0.38);
+
+  ctx.fillStyle = "#FDE68A";
+  ctx.font = `700 ${Math.max(10, Math.round(badgeH * 0.22))}px Arial, sans-serif`;
+  ctx.fillText("Verified Training", textRightX, by + badgeH * 0.72);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-0.35);
+  ctx.fillStyle = "#0B1F3A";
+  ctx.font = `800 ${Math.max(26, Math.round(w * 0.052))}px Cairo, Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.fillText("AFAQ TRAINING • منصة آفاق", 0, 0);
+  ctx.restore();
+}
+
+async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1240, quality = 0.76) {
   const logoUrl = await getOfficialOnlineLogo();
   const logoImg = await loadImgElement(logoUrl);
 
@@ -76,78 +154,53 @@ async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1280, quality = 0
       img.onerror = reject;
       img.onload = () => {
         const scale = Math.min(1, maxW / img.width);
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
         const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext("2d");
-
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-
-        const pad = Math.max(10, Math.round(w * 0.016));
-        const badgeH = Math.max(40, Math.round(h * 0.085));
-        const logoSize = badgeH - 10;
-        const badgeW = Math.max(175, Math.round(w * 0.24));
-        const bx = w - badgeW - pad;
-        const by = pad;
-
-        ctx.save();
-        ctx.fillStyle = "rgba(11, 31, 58, 0.88)";
-        ctx.strokeStyle = "#D4AF37";
-        ctx.lineWidth = 2;
-        if (ctx.roundRect) {
-          ctx.beginPath();
-          ctx.roundRect(bx, by, badgeW, badgeH, 10);
-          ctx.fill();
-          ctx.stroke();
-        } else {
-          ctx.fillRect(bx, by, badgeW, badgeH);
-          ctx.strokeRect(bx, by, badgeW, badgeH);
-        }
-
-        if (logoImg) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(bx + badgeW - logoSize / 2 - 6, by + badgeH / 2, logoSize / 2, 0, Math.PI * 2);
-          ctx.closePath();
-          ctx.clip();
-          ctx.fillStyle = "#FFFFFF";
-          ctx.fillRect(bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
-          ctx.drawImage(logoImg, bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
-          ctx.restore();
-        }
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 ${Math.max(13, Math.round(badgeH * 0.34))}px Cairo, Arial, sans-serif`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        const textRightX = bx + badgeW - (logoImg ? logoSize + 14 : 12);
-        ctx.fillText("منصة آفاق | Afaq", textRightX, by + badgeH * 0.38);
-
-        ctx.fillStyle = "#FDE68A";
-        ctx.font = `700 ${Math.max(10, Math.round(badgeH * 0.22))}px Arial, sans-serif`;
-        ctx.fillText("Verified Training", textRightX, by + badgeH * 0.72);
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalAlpha = 0.08;
-        ctx.translate(w / 2, h / 2);
-        ctx.rotate(-0.35);
-        ctx.fillStyle = "#0B1F3A";
-        ctx.font = `800 ${Math.max(28, Math.round(w * 0.055))}px Cairo, Arial, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.fillText("AFAQ TRAINING • منصة آفاق", 0, 0);
-        ctx.restore();
-
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        stampMandatoryAfaqLogoOnCanvas(canvas, logoImg);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });
+}
+
+// تحويل ملف PDF مباشر إلى شرائح عالية الدقة ومطبوع عليها لوجو آفاق الإجباري
+async function convertPdfFileToStampedSlides(pdfFile, onProgress) {
+  const [pdfjsLib, logoUrl] = await Promise.all([loadPdfJs(), getOfficialOnlineLogo()]);
+  const logoImg = await loadImgElement(logoUrl);
+  const arrayBuf = await pdfFile.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
+  const maxPages = Math.min(pdf.numPages, 35);
+  const slidesData = [];
+
+  for (let p = 1; p <= maxPages; p++) {
+    if (onProgress) onProgress(p, maxPages);
+    const page = await pdf.getPage(p);
+    const baseVp = page.getViewport({ scale: 1 });
+    const scale = Math.min(1.6, 1180 / baseVp.width);
+    const viewport = page.getViewport({ scale });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    stampMandatoryAfaqLogoOnCanvas(canvas, logoImg);
+    slidesData.push({
+      title: `${pdfFile.name} — صفحة ${p}`,
+      imageData: canvas.toDataURL("image/jpeg", 0.74)
+    });
+  }
+  return slidesData;
 }
 
 function injectClassroomStyles() {
@@ -162,7 +215,7 @@ function injectClassroomStyles() {
       z-index: 99999 !important;
       padding: 0 !important;
       margin: 0 !important;
-      background: #040914 !important;
+      background: #030814 !important;
       display: flex !important;
       align-items: stretch !important;
       justify-content: center !important;
@@ -174,7 +227,7 @@ function injectClassroomStyles() {
       height: 100dvh !important;
       max-height: 100dvh !important;
       border-radius: 0 !important;
-      background: #040914 !important;
+      background: #030814 !important;
       color: #F8FAFC !important;
       position: relative !important;
       overflow: hidden !important;
@@ -184,7 +237,6 @@ function injectClassroomStyles() {
       display: flex !important;
       flex-direction: column !important;
     }
-    /* المسرح الكامل — يأخذ 100% من شاشة التليفون */
     .lr-full-canvas {
       position: relative;
       flex: 1;
@@ -202,7 +254,7 @@ function injectClassroomStyles() {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: #030712;
+      background: #040914;
     }
     .lr-video-wrap iframe, .lr-embed-iframe {
       width: 100%;
@@ -214,7 +266,7 @@ function injectClassroomStyles() {
       width: 100%;
       height: 100%;
       object-fit: contain;
-      cursor: zoom-in;
+      cursor: pointer;
       background: #060D1C;
     }
     /* الشريط العلوي الزجاجي العائم */
@@ -224,14 +276,14 @@ function injectClassroomStyles() {
       inset-inline: 0;
       z-index: 50;
       padding: calc(env(safe-area-inset-top, 6px) + 8px) 10px 10px;
-      background: linear-gradient(180deg, rgba(4,9,20,0.92) 0%, rgba(4,9,20,0.58) 72%, rgba(4,9,20,0) 100%);
+      background: linear-gradient(180deg, rgba(4,9,20,0.94) 0%, rgba(4,9,20,0.62) 75%, rgba(4,9,20,0) 100%);
       display: flex;
       flex-direction: column;
       gap: 7px;
       transition: transform 0.25s ease, opacity 0.25s ease;
     }
     .live-room-box.hud-hidden .lr-float-top {
-      transform: translateY(-110%);
+      transform: translateY(-115%);
       opacity: 0;
       pointer-events: none;
     }
@@ -275,9 +327,9 @@ function injectClassroomStyles() {
     .lr-mode-bar::-webkit-scrollbar { display: none; }
     .lr-mode-chip {
       flex: 0 0 auto;
-      background: rgba(15,29,53,0.82);
+      background: rgba(15,29,53,0.86);
       color: #E2E8F0;
-      border: 1px solid rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.2);
       border-radius: 999px;
       padding: 5px 11px;
       font-family: inherit;
@@ -286,11 +338,7 @@ function injectClassroomStyles() {
       cursor: pointer;
       backdrop-filter: blur(8px);
     }
-    .lr-mode-chip.active {
-      background: #D4AF37;
-      color: #0B1F3A;
-      border-color: #D4AF37;
-    }
+    .lr-mode-chip.active { background: #D4AF37; color: #0B1F3A; border-color: #D4AF37; }
     /* لوجو آفاق الرسمي الإجباري ثابت دائماً على شاشة العرض */
     .lr-afaq-watermark {
       position: absolute;
@@ -301,83 +349,65 @@ function injectClassroomStyles() {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(11, 31, 58, 0.82);
-      border: 1.5px solid rgba(212, 175, 55, 0.85);
+      background: rgba(11, 31, 58, 0.85);
+      border: 1.5px solid rgba(212, 175, 55, 0.9);
       border-radius: 999px;
       padding: 3px 10px 3px 4px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
       backdrop-filter: blur(6px);
       transition: top 0.25s ease;
     }
     .live-room-box.hud-hidden .lr-afaq-watermark { top: 12px; }
-    .lr-afaq-watermark img {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      object-fit: cover;
-      background: #fff;
-    }
-    .lr-afaq-watermark span {
-      font-size: 10.5px;
-      font-weight: 800;
-      color: #FDE68A;
-    }
-    /* أزرار التحكم بالشرائح */
+    .lr-afaq-watermark img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
+    .lr-afaq-watermark span { font-size: 10.5px; font-weight: 800; color: #FDE68A; }
+    /* شريط تحكم الشرائح + رفع PDF / صور / لينك */
     .lr-slide-controls {
       position: absolute;
-      bottom: 84px;
-      inset-inline: 12px;
+      bottom: 92px;
+      inset-inline: 10px;
       z-index: 45;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      background: rgba(11, 21, 38, 0.88);
-      border: 1px solid rgba(255,255,255,0.18);
-      padding: 6px 10px;
+      flex-wrap: wrap;
+      background: rgba(11, 21, 38, 0.92);
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 7px 10px;
       border-radius: 14px;
       backdrop-filter: blur(8px);
       font-size: 12px;
     }
-    /* شريط التحكم السفلي الاحترافي (زي Zoom) */
+    /* الشريط السفلي الاحترافي (زي Zoom) */
     .lr-dock {
       position: absolute;
       bottom: 0;
       inset-inline: 0;
       z-index: 55;
-      padding: 8px 8px calc(env(safe-area-inset-bottom, 6px) + 8px);
-      background: linear-gradient(0deg, rgba(4,9,20,0.96) 0%, rgba(4,9,20,0.82) 75%, rgba(4,9,20,0) 100%);
+      padding: 6px 8px calc(env(safe-area-inset-bottom, 6px) + 8px);
+      background: linear-gradient(0deg, rgba(4,9,20,0.96) 0%, rgba(4,9,20,0.84) 75%, rgba(4,9,20,0) 100%);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       transition: transform 0.25s ease, opacity 0.25s ease;
     }
-    .live-room-box.hud-hidden .lr-dock {
-      transform: translateY(115%);
-      opacity: 0;
-      pointer-events: none;
-    }
-    .lr-react-strip {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-    }
+    .live-room-box.hud-hidden .lr-dock { transform: translateY(115%); opacity: 0; pointer-events: none; }
+    .lr-react-strip { display: flex; justify-content: center; gap: 8px; }
     .lr-react-btn {
-      background: rgba(255,255,255,0.12);
-      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.13);
+      border: 1px solid rgba(255,255,255,0.18);
       border-radius: 999px;
-      padding: 4px 11px;
+      padding: 3px 11px;
       font-size: 14px;
       cursor: pointer;
-      backdrop-filter: blur(6px);
     }
     .lr-dock-row {
       display: flex;
       align-items: center;
       justify-content: space-around;
       gap: 5px;
-      background: rgba(15, 29, 53, 0.92);
-      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(15, 29, 53, 0.94);
+      border: 1px solid rgba(255,255,255,0.15);
       border-radius: 16px;
       padding: 6px 5px;
       backdrop-filter: blur(10px);
@@ -400,7 +430,7 @@ function injectClassroomStyles() {
       cursor: pointer;
     }
     .lr-dock-btn .ico { font-size: 17px; line-height: 1.1; }
-    .lr-dock-btn.active { background: rgba(212,175,55,0.22); color: #FDE68A; }
+    .lr-dock-btn.active { background: rgba(212,175,55,0.24); color: #FDE68A; }
     .lr-dock-btn.hand-on { background: #F59E0B; color: #0B1F3A; }
     .lr-dock-btn.danger { background: #DC2626; color: #fff; }
     .lr-dock-badge {
@@ -418,14 +448,13 @@ function injectClassroomStyles() {
       border-radius: 999px;
       padding: 0 4px;
     }
-    /* زر إظهار الأزرار عند وضع السينما الكامل */
     .lr-restore-hud-btn {
       position: absolute;
       bottom: 16px;
       inset-inline-end: 14px;
       z-index: 60;
       display: none;
-      background: rgba(11,31,58,0.88);
+      background: rgba(11,31,58,0.9);
       color: #FDE68A;
       border: 1.5px solid #D4AF37;
       border-radius: 999px;
@@ -434,30 +463,29 @@ function injectClassroomStyles() {
       font-size: 11.5px;
       font-weight: 800;
       cursor: pointer;
-      backdrop-filter: blur(8px);
     }
     .live-room-box.hud-hidden .lr-restore-hud-btn { display: inline-flex; align-items: center; gap: 5px; }
-    /* القائمة السفلية المنزلقة (الشات / اليد / التصويت / الملفات / الحضور) */
+    /* القائمة السفلية المنزلقة */
     .lr-drawer {
       position: absolute;
       inset-inline: 0;
       bottom: 0;
       z-index: 80;
-      height: 66dvh;
-      max-height: 540px;
+      height: 68dvh;
+      max-height: 560px;
       background: #0D1A30;
-      border-top: 2px solid rgba(212,175,55,0.65);
+      border-top: 2px solid rgba(212,175,55,0.7);
       border-radius: 20px 20px 0 0;
       display: flex;
       flex-direction: column;
       transform: translateY(105%);
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: 0 -10px 35px rgba(0,0,0,0.65);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 -10px 35px rgba(0,0,0,0.68);
     }
     @media (min-width: 880px) {
       .lr-drawer {
         inset-inline-start: auto;
-        width: 400px;
+        width: 410px;
         height: 100dvh;
         max-height: 100dvh;
         border-radius: 0;
@@ -476,110 +504,25 @@ function injectClassroomStyles() {
       border-radius: 18px 18px 0 0;
       flex-shrink: 0;
     }
-    .lr-pane {
-      flex: 1;
-      overflow-y: auto;
-      padding: 11px;
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .lr-pane { flex: 1; overflow-y: auto; padding: 11px; display: none; flex-direction: column; gap: 8px; }
     .lr-pane.active { display: flex; }
-    .lr-pinned {
-      background: rgba(212,175,55,0.18);
-      border: 1px solid rgba(212,175,55,0.55);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
-      color: #FEF3C7;
-    }
-    .lr-chat-item {
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.09);
-      border-radius: 11px;
-      padding: 8px 10px;
-      font-size: 12.5px;
-      line-height: 1.5;
-    }
+    .lr-pinned { background: rgba(212,175,55,0.18); border: 1px solid rgba(212,175,55,0.55); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #FEF3C7; }
+    .lr-chat-item { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.09); border-radius: 11px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
     .lr-chat-item.is-q { border-color: #38BDF8; background: rgba(56,189,248,0.14); }
-    .lr-chat-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: #94A3B8;
-      margin-bottom: 3px;
-    }
+    .lr-chat-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94A3B8; margin-bottom: 3px; }
     .lr-badge-role { font-size: 10px; padding: 1px 6px; border-radius: 999px; font-weight: 800; margin-inline-start: 4px; }
     .lr-badge-role.host { background: #2563EB; color: #fff; }
     .lr-badge-role.admin { background: #D4AF37; color: #0B1F3A; }
-    .lr-chat-form {
-      display: flex;
-      gap: 6px;
-      padding: 9px 10px calc(env(safe-area-inset-bottom, 6px) + 9px);
-      background: #081224;
-      border-top: 1px solid rgba(255,255,255,0.12);
-      flex-shrink: 0;
-      align-items: center;
-    }
-    .lr-chat-form input[type="text"] {
-      flex: 1;
-      background: rgba(255,255,255,0.1);
-      border: 1px solid rgba(255,255,255,0.16);
-      color: #fff;
-      border-radius: 10px;
-      padding: 9px 11px;
-      font-family: inherit;
-      font-size: 13px;
-      outline: none;
-    }
-    .lr-mini-btn {
-      background: rgba(255,255,255,0.14);
-      color: #fff;
-      border: none;
-      border-radius: 9px;
-      padding: 6px 10px;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 800;
-      cursor: pointer;
-    }
+    .lr-chat-form { display: flex; gap: 6px; padding: 9px 10px calc(env(safe-area-inset-bottom, 6px) + 9px); background: #081224; border-top: 1px solid rgba(255,255,255,0.12); flex-shrink: 0; align-items: center; }
+    .lr-chat-form input[type="text"] { flex: 1; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16); color: #fff; border-radius: 10px; padding: 9px 11px; font-family: inherit; font-size: 13px; outline: none; }
+    .lr-mini-btn { background: rgba(255,255,255,0.14); color: #fff; border: none; border-radius: 9px; padding: 6px 10px; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
     .lr-mini-btn.gold { background: #D4AF37; color: #0B1F3A; }
     .lr-mini-btn.danger { background: #DC2626; color: #fff; }
     .lr-mini-btn.success { background: #16A34A; color: #fff; }
-    .lr-card-dark {
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.11);
-      border-radius: 12px;
-      padding: 10px;
-      font-size: 12.5px;
-    }
-    .lr-input-dark {
-      width: 100%;
-      box-sizing: border-box;
-      background: rgba(255,255,255,0.09);
-      border: 1px solid rgba(255,255,255,0.16);
-      color: #fff;
-      border-radius: 9px;
-      padding: 8px 10px;
-      font-family: inherit;
-      font-size: 12.5px;
-      margin-bottom: 7px;
-    }
-    /* حركة التفاعلات الطايرة على الشاشة */
-    .lr-float-emoji {
-      position: absolute;
-      bottom: 92px;
-      z-index: 65;
-      font-size: 28px;
-      pointer-events: none;
-      animation: lrFloatUp 2.1s ease-out forwards;
-    }
-    @keyframes lrFloatUp {
-      0% { transform: translateY(0) scale(0.7); opacity: 0.95; }
-      60% { opacity: 1; }
-      100% { transform: translateY(-230px) scale(1.35); opacity: 0; }
-    }
+    .lr-card-dark { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.11); border-radius: 12px; padding: 10px; font-size: 12.5px; }
+    .lr-input-dark { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.16); color: #fff; border-radius: 9px; padding: 8px 10px; font-family: inherit; font-size: 12.5px; margin-bottom: 7px; }
+    .lr-float-emoji { position: absolute; bottom: 96px; z-index: 65; font-size: 28px; pointer-events: none; animation: lrFloatUp 2.1s ease-out forwards; }
+    @keyframes lrFloatUp { 0% { transform: translateY(0) scale(0.7); opacity: 0.95; } 60% { opacity: 1; } 100% { transform: translateY(-230px) scale(1.35); opacity: 0; } }
   `;
   document.head.appendChild(st);
 }
@@ -597,9 +540,7 @@ function cleanupRoom() {
   if (attendanceTimer) { clearInterval(attendanceTimer); attendanceTimer = null; }
   currentState = null;
   toggleAiFabVisibility(false);
-  if (document.fullscreenElement) {
-    document.exitFullscreen?.().catch(() => {});
-  }
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 }
 
 export function closeLiveClassroom() {
@@ -643,7 +584,7 @@ export async function launchCourseLiveSession({
   const user = auth.currentUser;
   if (!user) { toast("يرجى تسجيل الدخول أولاً"); return null; }
   const id = sessionId || `afaq_${courseId || "gen"}_lec${lectureNumber}_${Date.now()}`;
-  const roomKey = `AfaqPlatformRoom_${id.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const roomKey = `AfaqRoom${id.replace(/[^a-zA-Z0-9]/g, "").slice(-16)}`;
   const ref = doc(db, "live_sessions", id);
   const snap = await getDoc(ref);
   const finalStatus = status === "test" ? "test" : status;
@@ -665,6 +606,29 @@ export async function launchCourseLiveSession({
   }
   await openLiveClassroom(id, { mode: "host" });
   return id;
+}
+
+// توليد رابط البث المباشر بدون أي برنامج خارجي وبدون تسجيل دخول (VDO.Ninja WebRTC)
+function buildLiveStreamIframeUrl({ roomKey, displayName, isHost, isSilentMonitor, hostStreamType = "cam", isSpeakingStudent = false }) {
+  const cleanRoom = encodeURIComponent(String(roomKey || "AfaqLive").replace(/[^a-zA-Z0-9]/g, "").slice(0, 24));
+  const streamId = `${cleanRoom}HOST`;
+  const label = encodeURIComponent(displayName || "Afaq");
+
+  // المحاضر أو الإدارة المتدخلة: بث كاميرا ومايك أو مشاركة شاشة مباشرة داخل المتصفح
+  if (isHost && !isSilentMonitor) {
+    if (hostStreamType === "screen") {
+      return `https://vdo.ninja/?room=${cleanRoom}&push=${streamId}&label=${label}&screenshare&autostart&cleanoutput&noheader&quality=2`;
+    }
+    return `https://vdo.ninja/?room=${cleanRoom}&push=${streamId}&label=${label}&webcam&autostart&cleanoutput&noheader&quality=2`;
+  }
+
+  // متدرب أُذن له بالتحدث صوتياً
+  if (isSpeakingStudent) {
+    return `https://vdo.ninja/?room=${cleanRoom}&push=${cleanRoom}S${Date.now().toString().slice(-4)}&view=${streamId}&label=${label}&novideo&autostart&autoplay&cleanoutput&noheader`;
+  }
+
+  // المتدرب أو المراقبة الصامتة: مشاهدة واستماع مباشر بملء الشاشة فوراً
+  return `https://vdo.ninja/?room=${cleanRoom}&view=${streamId}&solo&autoplay&cleanoutput&noheader&controls`;
 }
 
 export async function openLiveClassroom(sessionId, options = {}) {
@@ -693,12 +657,14 @@ export async function openLiveClassroom(sessionId, options = {}) {
   const isSilentMonitor = options.mode === "admin_monitor";
   const isHost = initialData.trainerUid === user.uid || isAdminMode;
   const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "عضو آفاق");
+  const roomKey = initialData.roomKey || `AfaqLive${sessionId.replace(/[^a-zA-Z0-9]/g, "").slice(-14)}`;
 
   toggleAiFabVisibility(true);
   lastReactionTsSeen = Number(initialData.lastReaction?.ts || Date.now());
 
   currentState = {
     sessionId,
+    roomKey,
     session: initialData,
     slides: [],
     messages: [],
@@ -706,7 +672,9 @@ export async function openLiveClassroom(sessionId, options = {}) {
     attendance: [],
     files: [],
     stageMode: "video",
-    activeDrawer: null, // null | chat | hands | poll | files | people
+    hostStreamType: "cam",
+    wasSpeaking: false,
+    activeDrawer: null,
     unreadChat: 0,
     lastMsgCount: 0,
     onlyQuestions: false,
@@ -720,22 +688,13 @@ export async function openLiveClassroom(sessionId, options = {}) {
 
   modal.classList.remove("hidden");
 
-  // رابط Jitsi محسن للموبايل: يلغي شاشة How do you want to join ويدخل مباشرة في المتصفح بملء الشاشة
-  const jitsiRoom = encodeURIComponent(initialData.roomKey || `AfaqLive_${sessionId}`);
-  const jitsiName = encodeURIComponent(isSilentMonitor ? "مراقبة جودة آفاق" : displayName);
-  const jitsiParams = [
-    `userInfo.displayName="${jitsiName}"`,
-    `config.prejoinPageEnabled=false`,
-    `config.disableDeepLinking=true`,
-    `config.enableWelcomePage=false`,
-    `config.startWithAudioMuted=${isSilentMonitor || !isHost ? "true" : "false"}`,
-    `config.startWithVideoMuted=${isSilentMonitor || !isHost ? "true" : "false"}`,
-    `interfaceConfig.MOBILE_APP_PROMO=false`,
-    `interfaceConfig.SHOW_JITSI_WATERMARK=false`,
-    `interfaceConfig.SHOW_WATERMARK_FOR_GUESTS=false`,
-    `interfaceConfig.HIDE_INVITE_MORE_HEADER=true`
-  ].join("&");
-  const jitsiUrl = `https://meet.jit.si/${jitsiRoom}#${jitsiParams}`;
+  const initialIframeUrl = buildLiveStreamIframeUrl({
+    roomKey,
+    displayName: isSilentMonitor ? "مراقبة جودة آفاق" : displayName,
+    isHost,
+    isSilentMonitor,
+    hostStreamType: "cam"
+  });
 
   shell.innerHTML = `
     <div class="lr-full-canvas" id="lrCanvasRoot">
@@ -760,10 +719,11 @@ export async function openLiveClassroom(sessionId, options = {}) {
         </div>
 
         <div class="lr-mode-bar">
-          <button type="button" class="lr-mode-chip active" data-stage="video">🎥 البث المباشر (فيديو/شاشة)</button>
+          <button type="button" class="lr-mode-chip active" data-stage="video">🎥 البث المباشر</button>
+          ${isHost && !isSilentMonitor ? `<button type="button" class="lr-mode-chip" id="lrSwitchScreenBtn">🖥️ مشاركة الشاشة</button>` : ""}
           <button type="button" class="lr-mode-chip" data-stage="slides">📊 البرزنتيشن (<span id="lrSlidesCount">0</span>)</button>
-          <button type="button" class="lr-mode-chip" data-stage="embed">📄 عرض PDF / شرائح</button>
-          <button type="button" class="lr-mode-chip" id="lrToggleHudBtn">👁️ وضع السينما الكامل</button>
+          <button type="button" class="lr-mode-chip" data-stage="embed">🔗 عرض رابط</button>
+          <button type="button" class="lr-mode-chip" id="lrToggleHudBtn">👁️ وضع السينما</button>
           ${initialData.externalMeetingUrl ? `<a href="${esc(initialData.externalMeetingUrl)}" target="_blank" rel="noopener" class="lr-mode-chip" style="text-decoration:none">🔗 رابط خارجي</a>` : ""}
         </div>
       </div>
@@ -774,46 +734,47 @@ export async function openLiveClassroom(sessionId, options = {}) {
         <span>منصة آفاق | Afaq</span>
       </div>
 
-      <!-- 1. الفيديو المباشر بملء الشاشة -->
+      <!-- 1. البث المباشر بملء شاشة التليفون (شغال مباشرة جوه المتصفح بدون تنزيل برنامج) -->
       <div class="lr-video-wrap" id="lrVideoWrap">
         <iframe
           id="lrVideoFrame"
-          src="${jitsiUrl}"
+          src="${initialIframeUrl}"
           allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
           allowfullscreen
         ></iframe>
       </div>
 
-      <!-- 2. شرائح البرزنتيشن المتزامنة بملء الشاشة -->
+      <!-- 2. شرائح البرزنتيشن المتزامنة (يدعم رفع PDF مباشر + رفع صور + لينك) -->
       <div class="lr-slides-wrap" id="lrSlidesWrap" style="display:none">
         <div id="lrSlideStageInner" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94A3B8;font-size:13.5px;padding:18px;text-align:center">
           لا توجد شرائح Presentation مرفوعة بعد.
         </div>
         <div class="lr-slide-controls">
-          <div style="display:flex;gap:6px;align-items:center">
+          <div style="display:flex;gap:5px;align-items:center">
             <button type="button" id="lrPrevSlide" class="lr-mini-btn">السابق</button>
             <span id="lrSlideIndicator" style="font-weight:800;font-size:12px">0 / 0</span>
             <button type="button" id="lrNextSlide" class="lr-mini-btn">التالي</button>
           </div>
-          <div>
-            ${isHost
-              ? `<label class="lr-mini-btn gold" style="cursor:pointer">+ رفع شرائح (بلوجو آفاق)<input type="file" id="lrSlideFileInput" accept="image/*" multiple style="display:none" /></label>`
-              : `<button type="button" id="lrSyncToggle" class="lr-mini-btn gold">🔄 متزامن</button>`}
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            ${isHost ? `
+              <label class="lr-mini-btn gold" style="cursor:pointer" title="رفع ملف PDF كامل يتحوّل لشرائح بلوجو آفاق">📄 رفع PDF<input type="file" id="lrPdfFileInput" accept="application/pdf,.pdf" style="display:none" /></label>
+              <label class="lr-mini-btn success" style="cursor:pointer" title="رفع صور شرائح بلوجو آفاق">🖼️ رفع صور<input type="file" id="lrSlideFileInput" accept="image/*" multiple style="display:none" /></label>
+              <button type="button" id="lrQuickEmbedLinkBtn" class="lr-mini-btn">🔗 لينك</button>
+            ` : `<button type="button" id="lrSyncToggle" class="lr-mini-btn gold">🔄 متزامن</button>`}
           </div>
         </div>
       </div>
 
-      <!-- 3. عرض PDF / Google Slides بملء الشاشة -->
+      <!-- 3. عرض رابط PDF / Google Slides بملء الشاشة -->
       <div class="lr-slides-wrap" id="lrEmbedWrap" style="display:none;padding-top:90px;padding-bottom:84px">
         <div id="lrEmbedContent" style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94A3B8;font-size:13px;text-align:center;padding:14px">
-          لم يتم إضافة رابط عرض PDF أو Google Slides بعد.
+          لم يتم إضافة رابط عرض بعد.
         </div>
       </div>
 
-      <!-- زر استرجاع الأزرار في وضع السينما الكامل -->
       <button type="button" id="lrRestoreHudBtn" class="lr-restore-hud-btn">☰ إظهار أدوات القاعة</button>
 
-      <!-- الشريط السفلي الاحترافي (زي Zoom) -->
+      <!-- الشريط السفلي الاحترافي -->
       <div class="lr-dock">
         <div class="lr-react-strip">
           <button type="button" class="lr-react-btn" data-react="👍">👍</button>
@@ -847,7 +808,7 @@ export async function openLiveClassroom(sessionId, options = {}) {
         </div>
       </div>
 
-      <!-- القائمة السفلية المنزلقة (الشات / رفع اليد / التصويت المباشر / الملفات / الحضور) -->
+      <!-- القائمة السفلية المنزلقة -->
       <div class="lr-drawer" id="lrDrawer">
         <div class="lr-drawer-head">
           <strong id="lrDrawerTitle" style="font-size:14px;color:#FDE68A">💬 شات المحاضرة</strong>
@@ -857,7 +818,6 @@ export async function openLiveClassroom(sessionId, options = {}) {
           </div>
         </div>
 
-        <!-- 1. الشات -->
         <div class="lr-pane" id="lrPane-chat">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
             <button type="button" id="lrFilterQBtn" class="lr-mini-btn">❓ الأسئلة فقط</button>
@@ -867,48 +827,51 @@ export async function openLiveClassroom(sessionId, options = {}) {
           <div id="lrChatList" style="display:flex;flex-direction:column;gap:7px"></div>
         </div>
 
-        <!-- 2. طابور رفع اليد -->
         <div class="lr-pane" id="lrPane-hands">
           <div style="font-size:12px;color:#CBD5E1">قائمة المتدربين الرافعين أيديهم بالترتيب:</div>
           <div id="lrHandsList" style="display:flex;flex-direction:column;gap:7px"></div>
         </div>
 
-        <!-- 3. استفتاء وتصويت مباشر داخل المحاضرة (Live Poll) -->
         <div class="lr-pane" id="lrPane-poll">
           ${isHost ? `
             <div class="lr-card-dark" style="border-color:rgba(212,175,55,0.45)">
-              <div style="font-weight:800;font-size:12.5px;color:#FDE68A;margin-bottom:7px">📊 إطلاق استفتاء سريع للمتدربين الآن</div>
-              <input type="text" id="lrPollQ" class="lr-input-dark" placeholder="سؤال الاستفتاء (مثلاً: هل النقطة السابقة واضحة؟)" />
-              <input type="text" id="lrPollOpts" class="lr-input-dark" value="نعم واضحة تماماً، أحتاج إعادة سريعة، لدي سؤال" placeholder="الخيارات مفصولة بفاصلة (،)" />
+              <div style="font-weight:800;font-size:12.5px;color:#FDE68A;margin-bottom:7px">📊 إطلاق استفتاء سريع للمتدربين</div>
+              <input type="text" id="lrPollQ" class="lr-input-dark" placeholder="سؤال الاستفتاء" />
+              <input type="text" id="lrPollOpts" class="lr-input-dark" value="نعم واضحة تماماً، أحتاج إعادة سريعة، لدي سؤال" placeholder="الخيارات مفصولة بفاصلة" />
               <button type="button" id="lrLaunchPollBtn" class="lr-mini-btn gold" style="width:100%">🚀 إطلاق التصويت للجميع</button>
             </div>
           ` : ""}
           <div id="lrPollBox"></div>
         </div>
 
-        <!-- 4. الملفات وعرض PDF -->
+        <!-- خيارات البريزنتيشن الكاملة (رفع PDF مباشر + رفع صور + لينك) -->
         <div class="lr-pane" id="lrPane-files">
           ${isHost ? `
-            <div class="lr-card-dark">
-              <div style="font-weight:800;font-size:12px;color:#FDE68A;margin-bottom:7px">➕ إضافة ملف / رابط PDF أو Google Slides</div>
-              <input type="text" id="lrFileTitle" class="lr-input-dark" placeholder="عنوان الملف" />
-              <input type="url" id="lrFileUrl" class="lr-input-dark" placeholder="رابط Google Drive / PDF / Google Slides" />
-              <div style="display:flex;gap:6px">
-                <button type="button" id="lrAddFileBtn" class="lr-mini-btn gold" style="flex:1">حفظ بالملفات</button>
-                <button type="button" id="lrSetEmbedBtn" class="lr-mini-btn" style="flex:1">عرضه بملء الشاشة</button>
+            <div class="lr-card-dark" style="border-color:rgba(212,175,55,0.45)">
+              <div style="font-weight:800;font-size:12.5px;color:#FDE68A;margin-bottom:8px">📊 رفع البريزنتيشن (كل الخيارات متاحة — يُدمج لوجو آفاق تلقائياً):</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px">
+                <label class="lr-mini-btn gold" style="cursor:pointer;text-align:center">📄 رفع ملف PDF مباشر<input type="file" id="lrDrawerPdfInput" accept="application/pdf,.pdf" style="display:none" /></label>
+                <label class="lr-mini-btn success" style="cursor:pointer;text-align:center">🖼️ رفع صور الشرائح<input type="file" id="lrDrawerImgInput" accept="image/*" multiple style="display:none" /></label>
+              </div>
+              <div style="border-top:1px dashed rgba(255,255,255,0.16);padding-top:8px">
+                <div style="font-size:11.5px;color:#CBD5E1;margin-bottom:5px">أو أضف رابط ملف / Google Slides / PDF:</div>
+                <input type="text" id="lrFileTitle" class="lr-input-dark" placeholder="عنوان الملف أو العرض" />
+                <input type="url" id="lrFileUrl" class="lr-input-dark" placeholder="رابط Google Drive / PDF / Google Slides" />
+                <div style="display:flex;gap:6px">
+                  <button type="button" id="lrAddFileBtn" class="lr-mini-btn gold" style="flex:1">حفظ بالملفات</button>
+                  <button type="button" id="lrSetEmbedBtn" class="lr-mini-btn" style="flex:1">عرضه على المسرح</button>
+                </div>
               </div>
             </div>
           ` : ""}
           <div id="lrFilesList" style="display:flex;flex-direction:column;gap:7px"></div>
         </div>
 
-        <!-- 5. الحضور التلقائي -->
         <div class="lr-pane" id="lrPane-people">
           <div style="font-size:12px;color:#94A3B8">يتم تسجيل حضور المتدربين ومزامنة الدقايق تلقائياً لاعتماد شهادة آفاق.</div>
           <div id="lrPeopleList" style="display:flex;flex-direction:column;gap:6px"></div>
         </div>
 
-        <!-- نموذج كتابة رسالة في الشات (يظهر عند فتح الشات) -->
         <form class="lr-chat-form" id="lrChatForm" style="display:none">
           <label style="display:flex;align-items:center;gap:3px;font-size:11px;color:#CBD5E1;cursor:pointer;flex-shrink:0" title="تمييز كسؤال">
             <input type="checkbox" id="lrIsQuestion" />
@@ -946,7 +909,6 @@ export async function openLiveClassroom(sessionId, options = {}) {
     }, 60000);
   }
 
-  // === وظائف واجهة ملء الشاشة ===
   const drawerEl = shell.querySelector("#lrDrawer");
   const drawerTitleEl = shell.querySelector("#lrDrawerTitle");
   const chatFormEl = shell.querySelector("#lrChatForm");
@@ -954,15 +916,12 @@ export async function openLiveClassroom(sessionId, options = {}) {
     chat: "💬 شات المحاضرة المباشر",
     hands: "✋ طابور رفع اليد",
     poll: "📊 التصويت والاستفتاء المباشر",
-    files: "📁 ملفات وعروض المحاضرة",
+    files: "📁 رفع البريزنتيشن (PDF / صور / لينك)",
     people: "👥 كشف الحضور التلقائي"
   };
 
   function openDrawer(paneKey) {
-    if (currentState.activeDrawer === paneKey) {
-      closeDrawer();
-      return;
-    }
+    if (currentState.activeDrawer === paneKey) { closeDrawer(); return; }
     currentState.activeDrawer = paneKey;
     drawerEl.classList.add("open");
     drawerTitleEl.textContent = DRAWER_TITLES[paneKey] || "";
@@ -1001,6 +960,50 @@ export async function openLiveClassroom(sessionId, options = {}) {
     setTimeout(() => sp.remove(), 2200);
   }
 
+  // معالجة رفع PDF مباشر وتحويله لشرائح بلوجو آفاق
+  async function handlePdfUpload(file) {
+    if (!file) return;
+    closeDrawer();
+    switchStage("slides");
+    toast("جاري تحويل صفحات الـ PDF ودمج لوجو آفاق الرسمي... ⏳");
+    try {
+      const converted = await convertPdfFileToStampedSlides(file, (p, total) => {
+        toast(`جاري تجهيز صفحة ${p} من ${total} بلوجو آفاق...`);
+      });
+      let baseOrder = currentState.slides.length;
+      for (const sl of converted) {
+        await addDoc(collection(db, "live_sessions", sessionId, "slides"), {
+          order: ++baseOrder,
+          title: sl.title,
+          imageData: sl.imageData,
+          hasMandatoryAfaqLogo: true,
+          createdAt: serverTimestamp()
+        });
+      }
+      toast(`تم رفع ${converted.length} صفحة من ملف الـ PDF بلوجو آفاق ✅`);
+    } catch (err) {
+      toast(err.message || "تعذّر قراءة ملف الـ PDF");
+    }
+  }
+
+  // معالجة رفع الصور وتحويلها لشرائح بلوجو آفاق
+  async function handleImageSlidesUpload(files) {
+    if (!files || !files.length) return;
+    closeDrawer();
+    switchStage("slides");
+    toast(`جاري دمج لوجو آفاق ورفع ${files.length} شريحة...`);
+    let baseOrder = currentState.slides.length;
+    for (const file of files) {
+      try {
+        const imageData = await compressSlideWithMandatoryAfaqLogo(file);
+        await addDoc(collection(db, "live_sessions", sessionId, "slides"), {
+          order: ++baseOrder, title: file.name, imageData, hasMandatoryAfaqLogo: true, createdAt: serverTimestamp()
+        });
+      } catch (_) {}
+    }
+    toast("تم رفع الشرائح بلوجو آفاق الرسمي ✅");
+  }
+
   function renderSlides() {
     const slides = currentState.slides;
     const countEl = shell.querySelector("#lrSlidesCount");
@@ -1010,7 +1013,7 @@ export async function openLiveClassroom(sessionId, options = {}) {
 
     if (!slides.length) {
       if (indEl) indEl.textContent = "0 / 0";
-      if (inner) inner.innerHTML = `لا توجد شرائح Presentation بعد.<br/>${isHost ? "اضغط «+ رفع شرائح» وسيُدمج لوجو آفاق تلقائياً على كل شريحة." : "بانتظار رفع المدرب لشرائح العرض."}`;
+      if (inner) inner.innerHTML = `لا توجد شرائح Presentation بعد.<br/>${isHost ? "يمكنك رفع <b>ملف PDF مباشر</b> أو <b>صور</b> أو <b>لينك</b> من الأزرار بالأسفل — ويُدمج لوجو آفاق تلقائياً." : "بانتظار رفع المدرب لشرائح العرض."}`;
       return;
     }
 
@@ -1029,7 +1032,7 @@ export async function openLiveClassroom(sessionId, options = {}) {
     const box = shell.querySelector("#lrEmbedContent");
     if (!box) return;
     if (!url) {
-      box.innerHTML = `لم يتم إضافة رابط PDF أو Google Slides بعد.${isHost ? "<br/>أضفه من زر «📁 الملفات» بالأسفل واضغط «عرضه بملء الشاشة»." : ""}`;
+      box.innerHTML = `لم يتم إضافة رابط عرض بعد.${isHost ? "<br/>أضف رابط PDF أو Google Slides من زر «📁 الملفات» بالأسفل." : ""}`;
       return;
     }
     const embedSrc = url.includes("drive.google.com") && url.includes("/view") ? url.replace("/view", "/preview") : url;
@@ -1057,13 +1060,8 @@ export async function openLiveClassroom(sessionId, options = {}) {
           const pct = total ? Math.round((count / total) * 100) : 0;
           return `
             <button type="button" class="lr-mini-btn" data-vote-idx="${idx}" style="width:100%;text-align:start;margin-bottom:6px;padding:8px 10px;background:${myVote === idx ? "rgba(212,175,55,0.28)" : "rgba(255,255,255,0.08)"};border:1px solid ${myVote === idx ? "#D4AF37" : "rgba(255,255,255,0.12)"}">
-              <div style="display:flex;justify-content:space-between;font-size:12px">
-                <span>${myVote === idx ? "✅ " : ""}${esc(opt)}</span>
-                <span>${pct}% (${count})</span>
-              </div>
-              <div style="height:4px;background:rgba(255,255,255,0.12);border-radius:99px;margin-top:5px;overflow:hidden">
-                <div style="height:100%;width:${pct}%;background:#D4AF37"></div>
-              </div>
+              <div style="display:flex;justify-content:space-between;font-size:12px"><span>${myVote === idx ? "✅ " : ""}${esc(opt)}</span><span>${pct}% (${count})</span></div>
+              <div style="height:4px;background:rgba(255,255,255,0.12);border-radius:99px;margin-top:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#D4AF37"></div></div>
             </button>
           `;
         }).join("")}
@@ -1098,9 +1096,7 @@ export async function openLiveClassroom(sessionId, options = {}) {
     }
 
     list.innerHTML = filtered.map((m) => {
-      const roleTag = m.roleBadge === "admin"
-        ? `<span class="lr-badge-role admin">إدارة آفاق</span>`
-        : m.roleBadge === "host" ? `<span class="lr-badge-role host">المحاضر</span>` : "";
+      const roleTag = m.roleBadge === "admin" ? `<span class="lr-badge-role admin">إدارة آفاق</span>` : m.roleBadge === "host" ? `<span class="lr-badge-role host">المحاضر</span>` : "";
       return `
         <div class="lr-chat-item ${m.isQuestion ? "is-q" : ""}">
           <div class="lr-chat-meta">
@@ -1133,15 +1129,22 @@ export async function openLiveClassroom(sessionId, options = {}) {
     const btn = shell.querySelector("#lrRaiseHandBtn");
     const lbl = shell.querySelector("#lrRaiseHandLbl");
     if (cnt) cnt.textContent = String(hands.length);
-    if (badge) {
-      badge.textContent = String(hands.length);
-      badge.style.display = hands.length ? "inline-block" : "none";
-    }
+    if (badge) { badge.textContent = String(hands.length); badge.style.display = hands.length ? "inline-block" : "none"; }
 
     const myHand = hands.find((h) => h.uid === user.uid);
+    const amSpeaking = Boolean(myHand && myHand.status === "speaking");
+    if (!isHost && amSpeaking !== currentState.wasSpeaking) {
+      currentState.wasSpeaking = amSpeaking;
+      const frame = shell.querySelector("#lrVideoFrame");
+      if (frame) {
+        frame.src = buildLiveStreamIframeUrl({ roomKey, displayName, isHost: false, isSilentMonitor: false, isSpeakingStudent: amSpeaking });
+      }
+      if (amSpeaking) toast("🎤 تم فتح المايك لك للتحدث مع المحاضر!");
+    }
+
     if (btn && lbl) {
       btn.classList.toggle("hand-on", !!myHand);
-      lbl.textContent = myHand ? (myHand.status === "speaking" ? "دورك 🎤" : "إنزال") : "رفع اليد";
+      lbl.textContent = myHand ? (amSpeaking ? "دورك 🎤" : "إنزال") : "رفع اليد";
     }
 
     if (!box) return;
@@ -1167,7 +1170,7 @@ export async function openLiveClassroom(sessionId, options = {}) {
     const box = shell.querySelector("#lrFilesList");
     if (!box) return;
     if (!currentState.files.length) {
-      box.innerHTML = `<div style="color:#64748B;font-size:12px;text-align:center;padding:16px 0">لا توجد ملفات مرفقة بعد.</div>`;
+      box.innerHTML = `<div style="color:#64748B;font-size:12px;text-align:center;padding:16px 0">لا توجد روابط ملفات مرفقة بعد.</div>`;
       return;
     }
     box.innerHTML = currentState.files.map((f) => `
@@ -1205,23 +1208,27 @@ export async function openLiveClassroom(sessionId, options = {}) {
   shell.querySelectorAll("[data-open-drawer]").forEach((b) => b.addEventListener("click", () => openDrawer(b.dataset.openDrawer)));
   shell.querySelectorAll(".lr-mode-chip[data-stage]").forEach((b) => b.addEventListener("click", () => switchStage(b.dataset.stage)));
 
-  shell.querySelector("#lrToggleHudBtn")?.addEventListener("click", () => {
-    closeDrawer();
-    shell.classList.add("hud-hidden");
+  // تبديل المحاضر بين الكاميرا ومشاركة الشاشة
+  shell.querySelector("#lrSwitchScreenBtn")?.addEventListener("click", (e) => {
+    currentState.hostStreamType = currentState.hostStreamType === "cam" ? "screen" : "cam";
+    const isScr = currentState.hostStreamType === "screen";
+    e.currentTarget.textContent = isScr ? "🎥 العودة للكاميرا" : "🖥️ مشاركة الشاشة";
+    e.currentTarget.classList.toggle("active", isScr);
+    const frame = shell.querySelector("#lrVideoFrame");
+    if (frame) {
+      frame.src = buildLiveStreamIframeUrl({ roomKey, displayName, isHost: true, isSilentMonitor: false, hostStreamType: currentState.hostStreamType });
+    }
+    switchStage("video");
   });
+
+  shell.querySelector("#lrToggleHudBtn")?.addEventListener("click", () => { closeDrawer(); shell.classList.add("hud-hidden"); });
   shell.querySelector("#lrRestoreHudBtn")?.addEventListener("click", () => shell.classList.remove("hud-hidden"));
 
   shell.querySelector("#lrFullscreenBtn")?.addEventListener("click", () => {
-    if (!document.fullscreenElement) {
-      modal.requestFullscreen?.().catch(() => {
-        shell.classList.toggle("hud-hidden");
-      });
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
+    if (!document.fullscreenElement) modal.requestFullscreen?.().catch(() => shell.classList.toggle("hud-hidden"));
+    else document.exitFullscreen?.().catch(() => {});
   });
 
-  // تفاعلات لايف طايرة للجميع
   shell.querySelectorAll("[data-react]").forEach((b) => {
     b.addEventListener("click", () => {
       const emoji = b.dataset.react;
@@ -1230,7 +1237,6 @@ export async function openLiveClassroom(sessionId, options = {}) {
     });
   });
 
-  // إطلاق استفتاء مباشر
   shell.querySelector("#lrLaunchPollBtn")?.addEventListener("click", async () => {
     const q = shell.querySelector("#lrPollQ")?.value.trim();
     const opts = (shell.querySelector("#lrPollOpts")?.value || "").split(/[،,]/).map((x) => x.trim()).filter(Boolean);
@@ -1255,23 +1261,12 @@ export async function openLiveClassroom(sessionId, options = {}) {
     renderSlides();
   });
 
-  shell.querySelector("#lrSlideFileInput")?.addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    toast(`جاري دمج لوجو آفاق الإجباري ورفع ${files.length} شريحة...`);
-    let baseOrder = currentState.slides.length;
-    for (const file of files) {
-      try {
-        const imageData = await compressSlideWithMandatoryAfaqLogo(file);
-        await addDoc(collection(db, "live_sessions", sessionId, "slides"), {
-          order: ++baseOrder, title: file.name, imageData, hasMandatoryAfaqLogo: true, createdAt: serverTimestamp()
-        });
-      } catch (_) {}
-    }
-    e.target.value = "";
-    toast("تم رفع الشرائح بلوجو آفاق الرسمي ✅");
-    switchStage("slides");
-  });
+  // ربط رفع PDF والصور واللينك من المسرح ومن القائمة السفلية
+  shell.querySelector("#lrPdfFileInput")?.addEventListener("change", (e) => { handlePdfUpload(e.target.files?.[0]); e.target.value = ""; });
+  shell.querySelector("#lrDrawerPdfInput")?.addEventListener("change", (e) => { handlePdfUpload(e.target.files?.[0]); e.target.value = ""; });
+  shell.querySelector("#lrSlideFileInput")?.addEventListener("change", (e) => { handleImageSlidesUpload(Array.from(e.target.files || [])); e.target.value = ""; });
+  shell.querySelector("#lrDrawerImgInput")?.addEventListener("change", (e) => { handleImageSlidesUpload(Array.from(e.target.files || [])); e.target.value = ""; });
+  shell.querySelector("#lrQuickEmbedLinkBtn")?.addEventListener("click", () => openDrawer("files"));
 
   shell.querySelector("#lrAddFileBtn")?.addEventListener("click", async () => {
     const title = shell.querySelector("#lrFileTitle")?.value.trim();
