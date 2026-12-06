@@ -1,4 +1,4 @@
-const CACHE_NAME = "afaq-pro-v25";
+const CACHE_NAME = "afaq-pro-v27";
 const CORE_ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -19,7 +19,6 @@ self.addEventListener("fetch", (event) => {
   const url = event.request.url;
   if (!url.startsWith(self.location.origin)) return;
 
-  // Network-First: يجلب أحدث ملفات دائماً، ويستخدم الكاش فقط لو مفيش نت
   event.respondWith(
     fetch(event.request)
       .then((res) => {
