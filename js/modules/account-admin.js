@@ -1,4 +1,4 @@
-// ===== وحدة حسابي الموحّدة (v26): فصل البروفايلات، قفل غير الموثّقين، استوديو التدريب والأوفلاين، ولوحة الإدارة الواحدة بصلاحيات الموظفين =====
+// ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v27): تمييز إعلان الباحث + تغيير العملة والرسوم + اعتماد الكورسات بالجدول + صلاحيات الموظفين =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -20,8 +20,9 @@ import {
   openCertificateA4Modal as openCertA4Direct,
   releaseCoursePendingFunds,
   toggleCourseFundsFreeze,
-  approveAndIssueCertificateFromBooking
-} from "./courses-system.js?v=26";
+  approveAndIssueCertificateFromBooking,
+  ensureCourseGroupAndJoin
+} from "./courses-system.js?v=27";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -48,11 +49,24 @@ const ROLE_LABELS_AR = {
   center: "مركز تدريب / أكاديمية"
 };
 
+const CURRENCY_PRESETS = [
+  { val: "ج.م", label: "جنيه مصري (ج.م)" },
+  { val: "ر.س", label: "ريال سعودي (ر.س)" },
+  { val: "د.إ", label: "درهم إماراتي (د.إ)" },
+  { val: "د.ك", label: "دينار كويتي (د.ك)" },
+  { val: "ر.ق", label: "ريال قطري (ر.ق)" },
+  { val: "$", label: "دولار أمريكي ($)" }
+];
+
 const BUSINESS_ROLES = ["company", "agency", "tourism", "service"];
 const TRAINING_ROLES = ["trainer", "center"];
 
 let lastRenderedCtx = null;
 let rbacListenerBound = false;
+
+function getCur(ctx) {
+  return ctx?.getCurrency?.() || ctx?.s?.transferSettings?.currencySymbol || ctx?.core?.()?.t?.("egp") || "ج.م";
+}
 
 function getAccessState(ctx) {
   const rbac = window.AfaqRBAC;
@@ -95,7 +109,6 @@ export function renderAccountExtrasView(ctx) {
   const isVerifiedAccount = Boolean(state.userData?.verified) || access.isStaff || isSeeker;
   const needsVerifyLock = !isVerifiedAccount || Boolean(isUnverifiedBusiness && isUnverifiedBusiness() && !access.isStaff);
 
-  // تحديد التبويب الافتراضي حسب نوع الحساب
   const primaryTabId = isBusiness ? "business_studio" : isTraining ? "training_studio" : "portfolio";
   const validTabs = [primaryTabId, "wallet", "settings"];
   if (showVerifyTab) validTabs.push("verify");
@@ -148,7 +161,7 @@ export function renderAccountExtrasView(ctx) {
   else if (s.accountSubTab === "admin" && access.isStaff) renderAdminPanelSection(body, ctx, access);
 }
 
-// ===== 1-أ. استوديو المكاتب والشركات والسياحة (بديل البورتفوليو الشخصي — مقفول للنشر حتى التوثيق) =====
+// ===== 1-أ. استوديو المكاتب والشركات والسياحة (بديل البورتفوليو الشخصي — مقفول حتى التوثيق) =====
 function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
   const { core, s, compressImageFile, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast } = core();
@@ -173,7 +186,7 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
 
       ${needsVerifyLock ? `
         <div class="note-box" style="background:#FEF2F2;border-color:#FCA5A5;color:#991B1B;margin-bottom:10px">
-          ⛔ <b>النشر والتعامل متوقفان لحين التوثيق:</b> يمكنك تجهيز بيانات صفحتك الآن كمسوّدة، ولكن لن تظهر صفحتك للجمهور ولن تتمكن من نشر أي منشور أو طلب عمالة إلا بعد موافقة الإدارة على أوراقك في تبويب «التوثيق».
+          ⛔ <b>النشر والتعامل متوقفان لحين التوثيق:</b> يمكنك تجهيز بيانات صفحتك الآن كمسوّدة، ولكن لن تظهر للجمهور ولن تتمكن من نشر أي منشور أو طلب عمالة إلا بعد موافقة الإدارة.
         </div>
       ` : ""}
 
@@ -188,7 +201,7 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
 
       <form id="bsPageForm">
         <input type="text" id="bsName" class="input" required value="${escapeHtml(getLocalizedText(myPage.name) || u.name || "")}" placeholder="الاسم الرسمي للمكتب أو الشركة *" />
-        <input type="text" id="bsTagline" class="input" value="${escapeHtml(u.tagline || "")}" placeholder="شعار مختصر جذاب (مثلاً: ترخيص وزارة العمل رقم ...)" />
+        <input type="text" id="bsTagline" class="input" value="${escapeHtml(u.tagline || "")}" placeholder="شعار مختصر جذاب" />
         <textarea id="bsBio" class="textarea" rows="2" placeholder="نبذة رسمية عن المكتب/الشركة والخدمات...">${escapeHtml(u.bio || getLocalizedText(myPage.about) || "")}</textarea>
         <div class="form-row">
           <input type="text" id="bsCity" class="input" value="${escapeHtml(u.city || getLocalizedText(myPage.city) || "")}" placeholder="المحافظة / المدينة" />
@@ -207,14 +220,8 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
     </div>
   `;
 
-  body.querySelector("#bsGoVerifyBtn")?.addEventListener("click", () => {
-    s.accountSubTab = "verify";
-    renderAccountExtrasView(ctx);
-  });
-
-  body.querySelector("#bsOpenFbPageBtn")?.addEventListener("click", () => {
-    window.AfaqProHome?.openEntityPage(state.user.uid);
-  });
+  body.querySelector("#bsGoVerifyBtn")?.addEventListener("click", () => { s.accountSubTab = "verify"; renderAccountExtrasView(ctx); });
+  body.querySelector("#bsOpenFbPageBtn")?.addEventListener("click", () => window.AfaqProHome?.openEntityPage(state.user.uid));
 
   body.querySelector("#bsCoverFile")?.addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
@@ -256,52 +263,27 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
       ]);
 
       const userPatch = {
-        name: nameVal,
-        companyName: nameBi,
-        tagline: body.querySelector("#bsTagline").value.trim(),
-        bio: bioVal,
-        city: cityVal,
-        address: addrVal,
-        phone: body.querySelector("#bsPhone").value.trim(),
-        whatsapp: body.querySelector("#bsWa").value.trim(),
-        workingHours: hoursVal,
-        licenseNumber: body.querySelector("#bsLicense").value.trim(),
-        services: servicesArr,
-        countries: countriesArr,
-        coverData,
-        logoData,
-        updatedAtMs: Date.now()
+        name: nameVal, companyName: nameBi, tagline: body.querySelector("#bsTagline").value.trim(),
+        bio: bioVal, city: cityVal, address: addrVal,
+        phone: body.querySelector("#bsPhone").value.trim(), whatsapp: body.querySelector("#bsWa").value.trim(),
+        workingHours: hoursVal, licenseNumber: body.querySelector("#bsLicense").value.trim(),
+        services: servicesArr, countries: countriesArr, coverData, logoData, updatedAtMs: Date.now()
       };
 
       await setDoc(doc(db, "users", state.user.uid), userPatch, { merge: true });
       await setDoc(doc(db, "agency_pages", state.user.uid), {
-        ownerId: state.user.uid,
-        officeType: role,
-        verified: Boolean(u.verified),
-        activated: Boolean(u.verified),
-        name: nameBi,
-        city: cityBi,
-        address: addrBi,
-        workingHours: hoursBi,
-        phone: userPatch.phone,
-        license: userPatch.licenseNumber,
-        about: bioBi,
-        logoBase64: logoData,
-        coverData,
+        ownerId: state.user.uid, officeType: role, verified: Boolean(u.verified), activated: Boolean(u.verified),
+        name: nameBi, city: cityBi, address: addrBi, workingHours: hoursBi,
+        phone: userPatch.phone, license: userPatch.licenseNumber, about: bioBi,
+        logoBase64: logoData, coverData,
         services: servicesArr.map((sv) => ({ title: sv, price: "", desc: "" })),
-        countries: countriesArr,
-        updatedAtMs: Date.now()
+        countries: countriesArr, updatedAtMs: Date.now()
       }, { merge: true });
 
       Object.assign(state.userData, userPatch);
       showToast("تم حفظ بيانات صفحتك الرسمية بنجاح ✓");
-      window.AfaqProHome?.refreshHomeWidgets();
       await loadAllData();
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      btn.disabled = false;
-    }
+    } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
   });
 }
 
@@ -312,7 +294,7 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
   const u = state.userData;
   const role = u.role || "trainer";
   const isCenter = role === "center";
-  const myCourses = (s.homePosts || []).filter((c) => c.category === "courses" && c.trainerId === state.user.uid);
+  const myCourses = (s.homePosts || []).filter((c) => (c.type === "course" || c.category === "courses") && c.trainerId === state.user.uid);
 
   body.innerHTML = `
     <div class="section-card" style="margin-top:0;border-inline-start:4px solid #c89d3c">
@@ -342,10 +324,8 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
         <button type="button" id="tsGoVerifyBtn" class="btn-primary">الانتقال لرفع أوراق التوثيق الآن ←</button>
       </div>
     ` : `
-      <!-- فورم إنشاء كورس بالجدول التلقائي (المدرب أونلاين فقط / المركز أونلاين وأوفلاين بإقرار المراقب) -->
       <div id="tsCourseBuilderMount"></div>
 
-      <!-- كورساتي الحالية + داشبورد الحضور + رفع صور وفيديو الأوفلاين -->
       <div class="section-card">
         <div class="section-title">📚 كورساتي وداشبورد الحضور (${myCourses.length})</div>
         ${myCourses.length ? myCourses.map((c) => {
@@ -378,16 +358,9 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
     `}
   `;
 
-  body.querySelector("#tsBrandKitBtn")?.addEventListener("click", () => {
-    openBrandAssetsDownloadModal(getCoursesCtx ? getCoursesCtx() : ctx);
-  });
-  body.querySelector("#tsOpenMyPageBtn")?.addEventListener("click", () => {
-    window.AfaqProHome?.openEntityPage(state.user.uid);
-  });
-  body.querySelector("#tsGoVerifyBtn")?.addEventListener("click", () => {
-    s.accountSubTab = "verify";
-    renderAccountExtrasView(ctx);
-  });
+  body.querySelector("#tsBrandKitBtn")?.addEventListener("click", () => openBrandAssetsDownloadModal(getCoursesCtx ? getCoursesCtx() : ctx));
+  body.querySelector("#tsOpenMyPageBtn")?.addEventListener("click", () => window.AfaqProHome?.openEntityPage(state.user.uid));
+  body.querySelector("#tsGoVerifyBtn")?.addEventListener("click", () => { s.accountSubTab = "verify"; renderAccountExtrasView(ctx); });
 
   if (!needsVerifyLock) {
     const mountEl = body.querySelector("#tsCourseBuilderMount");
@@ -406,27 +379,33 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
     });
 
     body.querySelectorAll(".btn-ts-off-media").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: false });
-      });
+      btn.addEventListener("click", () => window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: false }));
     });
   }
 }
 
-// ===== 1-ج. السيرة الذاتية والبورتفوليو الفردي (للباحث عن عمل فقط) + شهادات آفاق =====
+// ===== 1-ج. البورتفوليو الفردي للباحث عن عمل + كارت الإعلان المميز للباحثين + الشهادات A4 =====
 function renderPortfolioSection(body, ctx) {
   const {
     core, s, compressImageFile, openSingleCVPreview,
     mergeUserCertificates, getCoursesCtx, openCertificateA4Modal,
-    openHardcopyCertModal, getHardcopyCertPrice
+    openHardcopyCertModal, getHardcopyCertPrice, getFeaturedPlanPrice,
+    openFeaturePlanModal, openPostJobModal, formatDateShort
   } = ctx;
   const { state, t, escapeHtml, getLocalizedText } = core();
+  const cur = getCur(ctx);
   const u = state.userData;
   const p = u.portfolio || {};
   const afaqCerts = mergeUserCertificates
     ? mergeUserCertificates(u.afaqCertificates || [])
     : (Array.isArray(u.afaqCertificates) ? u.afaqCertificates : []);
   const hcPrice = getHardcopyCertPrice ? getHardcopyCertPrice() : 300;
+  const p7 = getFeaturedPlanPrice ? getFeaturedPlanPrice(7) : 100;
+  const p30 = getFeaturedPlanPrice ? getFeaturedPlanPrice(30) : 250;
+
+  const mySeekerAds = (s.jobs || []).filter((j) => j.category === "seeker" && j.posterId === state.user.uid);
+  const activeFeaturedAd = mySeekerAds.find((j) => j.featured && (!j.featuredUntilMs || Number(j.featuredUntilMs) > Date.now()));
+  const latestNormalAd = mySeekerAds.find((j) => !j.featured || (j.featuredUntilMs && Number(j.featuredUntilMs) <= Date.now()));
 
   s.tempPhotoBase64 = p.photoBase64 || "";
   s.draftExperiences = Array.isArray(p.experiences) ? [...p.experiences] : [];
@@ -441,12 +420,7 @@ function renderPortfolioSection(body, ctx) {
         <button type="button" class="btn-danger-outline btn-rem-exp" data-i="${i}">${t("deleteBtn")}</button>
       </div>
     `).join("");
-    box.querySelectorAll(".btn-rem-exp").forEach((b) =>
-      b.addEventListener("click", () => {
-        s.draftExperiences.splice(Number(b.dataset.i), 1);
-        drawExps();
-      })
-    );
+    box.querySelectorAll(".btn-rem-exp").forEach((b) => b.addEventListener("click", () => { s.draftExperiences.splice(Number(b.dataset.i), 1); drawExps(); }));
   };
 
   const drawCerts = () => {
@@ -458,16 +432,26 @@ function renderPortfolioSection(body, ctx) {
         <button type="button" class="btn-danger-outline btn-rem-cert" data-i="${i}">${t("deleteBtn")}</button>
       </div>
     `).join("");
-    box.querySelectorAll(".btn-rem-cert").forEach((b) =>
-      b.addEventListener("click", () => {
-        s.draftCertificates.splice(Number(b.dataset.i), 1);
-        drawCerts();
-      })
-    );
+    box.querySelectorAll(".btn-rem-cert").forEach((b) => b.addEventListener("click", () => { s.draftCertificates.splice(Number(b.dataset.i), 1); drawCerts(); }));
   };
 
   body.innerHTML = `
-    <div class="section-card" style="margin-top:0">
+    <!-- كارت الإعلان المميز للباحثين عن عمل -->
+    <div class="section-card" style="margin-top:0;border:1.5px solid #D4AF37;background:linear-gradient(135deg,#FFFDF5,#FFFBEB)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <div class="section-title" style="margin:0;color:#92400E">⭐ الإعلان المميز للباحثين عن عمل</div>
+        ${activeFeaturedAd ? `<span class="featured-ribbon">⭐ مميز حتى ${formatDateShort(activeFeaturedAd.featuredUntilMs)}</span>` : `<span class="status-badge status-new">7 أيام: ${p7} ${cur} • شهر: ${p30} ${cur}</span>`}
+      </div>
+      <p class="muted-xs" style="color:#78350F;line-height:1.65;margin-bottom:9px">
+        اجعل إعلانك وملف الـ CV الخاص بك يظهران بشارة ذهبية في <b>الشاشة الرئيسية</b> وفي <b>أول قائمة البحث</b> أمام الشركات ومكاتب إلحاق العمالة المعتمدة.
+      </p>
+      <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
+        ${latestNormalAd ? `<button type="button" id="btnPfBoostExistingAd" class="btn-gold btn-sm">⭐ ميّز إعلانك المنشور الآن</button>` : ""}
+        <button type="button" id="btnPfCreateFeaturedAd" class="btn-primary btn-sm">🚀 نشر إعلان باحث مميز الآن (7 أيام / شهر)</button>
+      </div>
+    </div>
+
+    <div class="section-card">
       <div class="section-title">${t("portfolioTitle")}</div>
       <p class="muted-sm">${t("portfolioSubtitle")}</p>
 
@@ -483,7 +467,7 @@ function renderPortfolioSection(body, ctx) {
               </div>
               <div class="actions-row" style="margin-top:8px">
                 <button type="button" class="btn-primary btn-sm btn-pf-view-cert" data-cidx="${idx}">🏅 عرض وطباعة الشهادة (A4)</button>
-                <button type="button" class="btn-gold btn-sm btn-pf-hardcopy-cert" data-cidx="${idx}">📦 طلبها ورقياً (${hcPrice} ج.م)</button>
+                <button type="button" class="btn-gold btn-sm btn-pf-hardcopy-cert" data-cidx="${idx}">📦 طلبها ورقياً (${hcPrice} ${cur})</button>
               </div>
             </div>
           `).join("")}
@@ -549,13 +533,17 @@ function renderPortfolioSection(body, ctx) {
   drawExps();
   drawCerts();
 
+  document.getElementById("btnPfBoostExistingAd")?.addEventListener("click", () => {
+    if (latestNormalAd && openFeaturePlanModal) openFeaturePlanModal("jobs", latestNormalAd.id, getLocalizedText(latestNormalAd.title));
+  });
+  document.getElementById("btnPfCreateFeaturedAd")?.addEventListener("click", () => {
+    if (openPostJobModal) openPostJobModal("seeker", "", 7);
+  });
+
   body.querySelectorAll(".btn-pf-view-cert").forEach((b) =>
     b.addEventListener("click", () => {
       const cert = afaqCerts[Number(b.dataset.cidx)];
-      if (cert) {
-        const fn = openCertA4Direct || openCertificateA4Modal;
-        if (fn) fn(cert, getCoursesCtx());
-      }
+      if (cert) { const fn = openCertA4Direct || openCertificateA4Modal; if (fn) fn(cert, getCoursesCtx()); }
     })
   );
   body.querySelectorAll(".btn-pf-hardcopy-cert").forEach((b) =>
@@ -628,11 +616,12 @@ function renderPortfolioSection(body, ctx) {
   );
 }
 
-// ===== 2. المحفظة (الرصيد القابل للسحب + المعلّق + Paymob + الشحن اليدوي + السحب) =====
+// ===== 2. المحفظة (العملة المتغيرة + Paymob + الشحن اليدوي + السحب) =====
 function renderWalletSection(body, ctx) {
   const { core, s, compressImageFile, loadAllData, getCourseCommissionPct } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
   const isAr = state.lang === "ar";
+  const cur = getCur(ctx);
   const role = state.userData?.role || "seeker";
   const isTrainingProvider = TRAINING_ROLES.includes(role);
   const canWithdraw = isTrainingProvider || ctx.isSuperAdmin?.();
@@ -646,53 +635,34 @@ function renderWalletSection(body, ctx) {
   body.innerHTML = `
     <div class="section-card" style="margin-top:0">
       <div class="wallet-box" style="margin-bottom:8px">
-        <span>${isAr ? "💳 الرصيد المتاح / القابل للسحب" : "💳 Available / Withdrawable Balance"}</span>
-        <span class="wallet-amount">${availableBal} ${t("egp")}</span>
+        <span>${isAr ? "💳 الرصيد المتاح / القابل للسحب" : "💳 Available Balance"}</span>
+        <span class="wallet-amount">${availableBal} ${cur}</span>
       </div>
 
       ${(isTrainingProvider || pendingBal > 0 || ctx.isSuperAdmin?.()) ? `
         <div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-bottom:10px">
           <div>
-            <div style="font-weight:800;color:#92400E">⏳ ${isAr ? "الرصيد المعلّق (مستحقات الكورسات الجارية)" : "Pending Balance (Active Courses)"}</div>
-            <div class="muted-xs" style="color:#78350F">
-              ${isAr
-                ? `صافي مستحقاتك بعد عمولة آفاق (${commPct}%) — ينتقل للرصيد القابل للسحب بعد انتهاء الكورس بالكامل.`
-                : `Net earnings after ${commPct}% Afaq fee — unlocks after course completion.`}
-            </div>
+            <div style="font-weight:800;color:#92400E">⏳ الرصيد المعلّق (مستحقات الكورسات الجارية)</div>
+            <div class="muted-xs" style="color:#78350F">صافي مستحقاتك بعد عمولة آفاق (${commPct}%) — يُتاح للسحب بعد انتهاء الكورس.</div>
           </div>
-          <span class="wallet-amount" style="color:#B45309">${pendingBal} ${t("egp")}</span>
+          <span class="wallet-amount" style="color:#B45309">${pendingBal} ${cur}</span>
         </div>
       ` : ""}
 
       ${paymobReady ? `
         <div class="doc-capture-box" style="background:#F0FDF4;border-color:#22C55E;margin-bottom:14px">
-          <div class="section-title" style="color:#15803D;margin-bottom:4px">⚡ ${isAr ? "شحن فوري أوتوماتيك (Paymob — فيزا / محفظة إلكترونية)" : "Instant Auto Top-Up (Paymob)"}</div>
+          <div class="section-title" style="color:#15803D;margin-bottom:4px">⚡ شحن فوري أوتوماتيك (Paymob)</div>
           <form id="paymobAutoForm">
             <div class="form-row">
-              <div class="form-group">
-                <label class="form-label">${t("topUpAmount")} (${t("egp")})</label>
-                <input type="number" id="inpPaymobAmount" class="input" min="20" required placeholder="500" />
-              </div>
-              <div class="form-group">
-                <label class="form-label">${isAr ? "وسيلة الدفع" : "Payment Method"}</label>
-                <select id="inpPaymobMethod" class="select-input">
-                  <option value="card">💳 Visa / Mastercard</option>
-                  <option value="wallet">📱 ${isAr ? "محفظة إلكترونية" : "Mobile E-Wallet"}</option>
-                </select>
-              </div>
+              <div class="form-group"><label class="form-label">${t("topUpAmount")} (${cur})</label><input type="number" id="inpPaymobAmount" class="input" min="20" required placeholder="500" /></div>
+              <div class="form-group"><label class="form-label">وسيلة الدفع</label><select id="inpPaymobMethod" class="select-input"><option value="card">💳 Visa / Mastercard</option><option value="wallet">📱 محفظة إلكترونية</option></select></div>
             </div>
-            <div id="paymobWalletPhoneWrap" class="form-group hidden">
-              <label class="form-label">${isAr ? "رقم المحفظة الإلكترونية *" : "E-Wallet Phone *"}</label>
-              <input type="tel" id="inpPaymobPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || "")}" />
-            </div>
-            <button type="submit" id="btnPaymobPayNow" class="btn-success full-width">⚡ ${isAr ? "ادفع واشحن رصيدك فوراً الآن" : "Pay & Credit Instantly"}</button>
+            <div id="paymobWalletPhoneWrap" class="form-group hidden"><label class="form-label">رقم المحفظة الإلكترونية *</label><input type="tel" id="inpPaymobPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || "")}" /></div>
+            <button type="submit" id="btnPaymobPayNow" class="btn-success full-width">⚡ ادفع واشحن رصيدك فوراً الآن</button>
           </form>
         </div>
       ` : `
-        <div class="note-box" style="margin-top:0;margin-bottom:12px">
-          ⚡ <b>${isAr ? "الشحن الفوري بالفيزا والمحافظ (Paymob):" : "Instant Card / E-Wallet:"}</b>
-          ${isAr ? "سيتم تفعيله قريباً — يمكنك حالياً الشحن بالتحويل المباشر أدناه وتتم المراجعة فوراً." : "Activating soon — use direct transfer below for now."}
-        </div>
+        <div class="note-box" style="margin-top:0;margin-bottom:12px">⚡ <b>الشحن الفوري (Paymob):</b> سيتم تفعيله قريباً — يمكنك حالياً الشحن بالتحويل المباشر أدناه.</div>
       `}
 
       <div class="section-title">${t("topUpTitle")}</div>
@@ -705,7 +675,7 @@ function renderWalletSection(body, ctx) {
 
       <form id="topUpForm">
         <div class="form-row">
-          <div class="form-group"><label class="form-label">${t("topUpAmount")}</label><input type="number" id="inpTopUpAmount" class="input" min="50" required placeholder="500" /></div>
+          <div class="form-group"><label class="form-label">${t("topUpAmount")} (${cur})</label><input type="number" id="inpTopUpAmount" class="input" min="10" required placeholder="500" /></div>
           <div class="form-group"><label class="form-label">${t("topUpMethod")}</label><select id="inpTopUpMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
         </div>
         <div id="walletDynamicFields"></div>
@@ -721,20 +691,16 @@ function renderWalletSection(body, ctx) {
     <div class="section-card">
       <div class="section-title">⬇️ ${t("withdrawTitle")}</div>
       <div class="note-box" style="margin-top:8px;margin-bottom:10px">
-        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> من الرصيد القابل للسحب (أو استرداد الرصيد في حالة إلغاء كورس).<br/>
-        • يُشترط تطابق اسم صاحب الحساب مع الاسم المسجّل على آفاق (<b>${escapeHtml(state.userData?.name || "")}</b>).
+        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> من الرصيد القابل للسحب (أو استرداد الرصيد في حالة إلغاء كورس).
       </div>
       ${canWithdraw || availableBal > 0 ? `
         <form id="withdrawForm" style="margin-top:8px">
           <div class="form-row">
-            <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")}</label><input type="number" id="inpWithdrawAmount" class="input" min="50" required placeholder="200" /></div>
+            <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")} (${cur})</label><input type="number" id="inpWithdrawAmount" class="input" min="10" required placeholder="200" /></div>
             <div class="form-group"><label class="form-label">${t("withdrawMethodLabel")}</label><select id="inpWithdrawMethod" class="select-input"><option value="bank">${t("methodBank")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="instapay">${t("methodInstaPay")}</option></select></div>
           </div>
-          <div class="form-group">
-            <label class="form-label">اسم صاحب الحساب البنكي / المحفظة *</label>
-            <input type="text" id="inpWithdrawHolderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" />
-          </div>
-          <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="مثال: البنك الأهلي - 123456789 / 01xxxxxxxxx" /></div>
+          <div class="form-group"><label class="form-label">اسم صاحب الحساب البنكي / المحفظة *</label><input type="text" id="inpWithdrawHolderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" /></div>
+          <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="اسم البنك + رقم الحساب / المحفظة" /></div>
           <button type="submit" id="btnSendWithdraw" class="btn-outline full-width">${t("sendWithdrawBtn")}</button>
         </form>
       ` : `<p class="muted-sm">لا يوجد رصيد قابل للسحب حالياً.</p>`}
@@ -750,13 +716,11 @@ function renderWalletSection(body, ctx) {
       const amountEGP = Number(document.getElementById("inpPaymobAmount")?.value || 0);
       const method = methodSel?.value || "card";
       const phone = (document.getElementById("inpPaymobPhone")?.value || state.userData?.portfolio?.phone || "01000000000").trim();
-      if (amountEGP < 20) return showToast("الحد الأدنى للشحن 20 ج.م.");
       const btn = document.getElementById("btnPaymobPayNow");
       btn.disabled = true;
       try {
         const res = await fetch(`${paymobUrl}/create-payment`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ amountEGP, method, phone, userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "Afaq User" })
         });
         const data = await res.json();
@@ -770,13 +734,9 @@ function renderWalletSection(body, ctx) {
   const renderMethodInputs = () => {
     const method = document.getElementById("inpTopUpMethod").value;
     const dyn = document.getElementById("walletDynamicFields");
-    if (method === "instapay") {
-      dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderInstaLabel")}</label><input type="text" id="inpSenderAccount" class="input" required placeholder="name@instapay" /></div>`;
-    } else if (method === "ewallet") {
-      dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderWalletLabel")}</label><input type="tel" id="inpSenderPhone" class="input" required placeholder="01xxxxxxxxx" /></div>`;
-    } else {
-      dyn.innerHTML = `<div class="form-row"><div class="form-group"><label class="form-label">${t("senderBankAccountLabel")}</label><input type="text" id="inpSenderAccount" class="input" /></div><div class="form-group"><label class="form-label">${t("bankRefLabel")}</label><input type="text" id="inpBankRef" class="input" /></div></div>`;
-    }
+    if (method === "instapay") dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderInstaLabel")}</label><input type="text" id="inpSenderAccount" class="input" required placeholder="name@instapay" /></div>`;
+    else if (method === "ewallet") dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderWalletLabel")}</label><input type="tel" id="inpSenderPhone" class="input" required placeholder="01xxxxxxxxx" /></div>`;
+    else dyn.innerHTML = `<div class="form-row"><div class="form-group"><label class="form-label">${t("senderBankAccountLabel")}</label><input type="text" id="inpSenderAccount" class="input" /></div><div class="form-group"><label class="form-label">${t("bankRefLabel")}</label><input type="text" id="inpBankRef" class="input" /></div></div>`;
   };
   document.getElementById("inpTopUpMethod").addEventListener("change", renderMethodInputs);
   renderMethodInputs();
@@ -806,12 +766,7 @@ function renderWalletSection(body, ctx) {
         reference: [senderInfo, bankRef].filter(Boolean).join(" • ") || "Screenshot",
         proofBase64: s.tempWalletProofBase64, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      sendNotification({
-        userId: "ADMIN", type: "wallet_topup",
-        titleAr: "طلب شحن محفظة جديد", titleEn: "New Wallet Top-Up Request",
-        bodyAr: `${state.userData?.name || state.user.email} طلب شحن ${amount} ج.م عبر ${method}`,
-        bodyEn: `${state.userData?.name || state.user.email} requested ${amount} EGP top-up`
-      });
+      sendNotification({ userId: "ADMIN", type: "wallet_topup", titleAr: "طلب شحن محفظة جديد", titleEn: "New Top-Up", bodyAr: `${state.userData?.name || state.user.email} طلب شحن ${amount} ${cur}`, bodyEn: `Requested ${amount}` });
       showToast(t("topUpSent"));
       document.getElementById("topUpForm").reset();
       s.tempWalletProofBase64 = "";
@@ -836,12 +791,7 @@ function renderWalletSection(body, ctx) {
         accountHolderName: holderName, amountEGP: amount, method, destination: dest,
         reference: `${holderName} — ${dest}`, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      sendNotification({
-        userId: "ADMIN", type: "wallet_withdrawal",
-        titleAr: "طلب سحب رصيد جديد", titleEn: "New Withdrawal Request",
-        bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ج.م إلى (${dest})`,
-        bodyEn: `${state.userData?.name || state.user.email} requested ${amount} EGP payout`
-      });
+      sendNotification({ userId: "ADMIN", type: "wallet_withdrawal", titleAr: "طلب سحب رصيد جديد", titleEn: "New Withdrawal", bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ${cur} إلى (${dest})`, bodyEn: `Requested ${amount}` });
       showToast(t("withdrawSent"));
       document.getElementById("withdrawForm").reset();
       await loadAllData();
@@ -849,38 +799,16 @@ function renderWalletSection(body, ctx) {
   });
 }
 
-// ===== 3. التوثيق الديناميكي الإلزامي (للشركات والمكاتب والمدربين والمراكز فقط) =====
+// ===== 3. التوثيق الديناميكي الإلزامي =====
 function getRequiredDocsForRole(role, companyScope) {
   if (role === "company") {
-    if (companyScope === "outside_egypt") {
-      return [{ key: "foreignProof", title: "📄 ما يثبت تسجيل/ملكية الشركة خارج مصر", fieldLabel: "رقم تسجيل الشركة بالخارج" }];
-    }
-    return [
-      { key: "cr", title: "📑 السجل التجاري للشركة (داخل مصر)", fieldLabel: "رقم السجل التجاري" },
-      { key: "tax", title: "🧾 البطاقة الضريبية للشركة", fieldLabel: "رقم التسجيل الضريبي" }
-    ];
+    if (companyScope === "outside_egypt") return [{ key: "foreignProof", title: "📄 ما يثبت تسجيل/ملكية الشركة خارج مصر", fieldLabel: "رقم تسجيل الشركة بالخارج" }];
+    return [{ key: "cr", title: "📑 السجل التجاري للشركة (داخل مصر)", fieldLabel: "رقم السجل التجاري" }, { key: "tax", title: "🧾 البطاقة الضريبية للشركة", fieldLabel: "رقم التسجيل الضريبي" }];
   }
-  if (role === "tourism") {
-    return [
-      { key: "cr", title: "📑 السجل التجاري لشركة السياحة", fieldLabel: "رقم السجل التجاري" },
-      { key: "license", title: "🏝️ ترخيص وزارة السياحة أو ما يثبت النشاط", fieldLabel: "رقم ترخيص السياحة" }
-    ];
-  }
-  if (role === "service") {
-    return [
-      { key: "cr", title: "📄 إثبات مكتب خدمات السفر والترجمة", fieldLabel: "رقم السجل أو الترخيص" },
-      { key: "tax", title: "🧾 البطاقة الضريبية أو إثبات المقر", fieldLabel: "رقم التسجيل" }
-    ];
-  }
-  if (role === "center") {
-    return [
-      { key: "cr", title: "🏫 مستند تسجيل المركز / الأكاديمية", fieldLabel: "رقم تسجيل المركز" },
-      { key: "license", title: "📜 ترخيص مزاولة التدريب / إثبات النشاط", fieldLabel: "رقم التصريح" }
-    ];
-  }
-  if (role === "trainer") {
-    return [{ key: "idCard", title: "🪪 صورة البطاقة الشخصية للمدرب (إلزامي للاعتماد)", fieldLabel: "الرقم القومي" }];
-  }
+  if (role === "tourism") return [{ key: "cr", title: "📑 السجل التجاري لشركة السياحة", fieldLabel: "رقم السجل التجاري" }, { key: "license", title: "🏝️ ترخيص وزارة السياحة", fieldLabel: "رقم ترخيص السياحة" }];
+  if (role === "service") return [{ key: "cr", title: "📄 إثبات مكتب خدمات السفر والترجمة", fieldLabel: "رقم السجل أو الترخيص" }, { key: "tax", title: "🧾 البطاقة الضريبية أو إثبات المقر", fieldLabel: "رقم التسجيل" }];
+  if (role === "center") return [{ key: "cr", title: "🏫 مستند تسجيل المركز / الأكاديمية", fieldLabel: "رقم تسجيل المركز" }, { key: "license", title: "📜 ترخيص مزاولة التدريب", fieldLabel: "رقم التصريح" }];
+  if (role === "trainer") return [{ key: "idCard", title: "🪪 صورة البطاقة الشخصية للمدرب (إلزامي للاعتماد)", fieldLabel: "الرقم القومي" }];
   return [
     { key: "idCard", title: "🪪 البطاقة الشخصية لصاحب المكتب", fieldLabel: "الرقم القومي" },
     { key: "cr", title: "📑 السجل التجاري", fieldLabel: "رقم السجل التجاري" },
@@ -896,6 +824,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     isPageOwnerAccount, loadAllData
   } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
+  const cur = getCur(ctx);
   const role = state.userData?.role || "seeker";
   const sub = core().getSubscriptionInfo(state.userData);
   const subPrice = getSubscriptionPrice(role);
@@ -903,28 +832,22 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
   const docsConfig = getRequiredDocsForRole(role, s.verifyCompanyScope || "inside_egypt");
 
   docsConfig.forEach((d) => {
-    if (!s.verifyDocs[d.key]) {
-      s.verifyDocs[d.key] = { img: "", ocrRaw: "", ocrNum: "", val: "", edited: false };
-    }
+    if (!s.verifyDocs[d.key]) s.verifyDocs[d.key] = { img: "", ocrRaw: "", ocrNum: "", val: "", edited: false };
   });
 
   const subCardHtml = sub.needed ? `
     <div class="sub-card ${sub.status === "active" ? "active" : sub.status === "trial" ? "trial" : sub.status === "expired" ? "expired" : ""}">
-      <div class="sub-title">⭐ اشتراك الحساب الشهري (${subPrice} ${t("egp")} / شهر)</div>
-      <div class="sub-meta">
-        ${trialDays > 0 ? `• يشمل <b>${trialDays} يوم مجاني</b> عند التوثيق الأول، وبعدها اشتراك شهري <b>${subPrice} ${t("egp")}</b>.<br/>` : `• الاشتراك الشهري الحالي: <b>${subPrice} ${t("egp")}</b>.<br/>`}
-      </div>
+      <div class="sub-title">⭐ اشتراك الحساب الشهري (${subPrice} ${cur} / شهر)</div>
+      <div class="sub-meta">${trialDays > 0 ? `• يشمل <b>${trialDays} يوم مجاني</b> عند التوثيق الأول، وبعدها اشتراك شهري <b>${subPrice} ${cur}</b>.` : `• الاشتراك الشهري الحالي: <b>${subPrice} ${cur}</b>.`}</div>
       <div class="sub-meta" style="margin-top:6px;font-weight:800">
         ${sub.status === "trial" ? `${t("subStatusTrial")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
           : sub.status === "active" ? `${t("subStatusActive")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
           : sub.status === "expired" ? "⛔ الاشتراك منتهي — حالتك الآن «غير مسجل من آفاق»"
           : t("subStatusPending")}
       </div>
-      ${state.userData?.verified ? `<button id="btnRenewOfficeSub" class="btn-primary btn-sm" style="margin-top:10px">تجديد الاشتراك لمدة 30 يوماً (${subPrice} ${t("egp")})</button>` : ""}
+      ${state.userData?.verified ? `<button id="btnRenewOfficeSub" class="btn-primary btn-sm" style="margin-top:10px">تجديد الاشتراك 30 يوماً (${subPrice} ${cur})</button>` : ""}
     </div>
-  ` : (role === "company"
-    ? `<div class="company-info-banner">🏬 <b>حساب الشركات مجاني بالكامل</b> — بعد التوثيق تظهر صفحتك في الدليل وتطلب عمالة من آفاق مجاناً.</div>`
-    : "");
+  ` : (role === "company" ? `<div class="company-info-banner">🏬 <b>حساب الشركات مجاني بالكامل</b> — بعد التوثيق تظهر صفحتك وتطلب عمالة من آفاق مجاناً.</div>` : "");
 
   const isRenewal = Boolean(state.userData?.verified);
 
@@ -936,10 +859,10 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
 
       ${role === "company" ? `
         <div class="form-group" style="margin-top:10px">
-          <label class="form-label">نطاق الشركة / Location</label>
+          <label class="form-label">نطاق الشركة</label>
           <select id="selVerifyCompanyScope" class="select-input">
-            <option value="inside_egypt" ${s.verifyCompanyScope !== "outside_egypt" ? "selected" : ""}>شركة داخل مصر (السجل التجاري + البطاقة الضريبية)</option>
-            <option value="outside_egypt" ${s.verifyCompanyScope === "outside_egypt" ? "selected" : ""}>شركة خارج مصر (ما يثبت تسجيل/ملكية الشركة)</option>
+            <option value="inside_egypt" ${s.verifyCompanyScope !== "outside_egypt" ? "selected" : ""}>شركة داخل مصر</option>
+            <option value="outside_egypt" ${s.verifyCompanyScope === "outside_egypt" ? "selected" : ""}>شركة خارج مصر</option>
           </select>
         </div>
       ` : ""}
@@ -950,24 +873,16 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
       </div>
 
       ${role !== "trainer" ? `
-        <div class="form-group">
-          <label class="form-label">📅 تاريخ انتهاء التصريح / السجل التجاري</label>
-          <input type="date" id="inpVerifyDocExpiry" class="input" value="${escapeHtml(s.verifyDocExpiry || state.userData?.docExpiryDate || state.userData?.commercialRegisterExpiry || "")}" />
-        </div>
+        <div class="form-group"><label class="form-label">📅 تاريخ انتهاء التصريح / السجل التجاري</label><input type="date" id="inpVerifyDocExpiry" class="input" value="${escapeHtml(s.verifyDocExpiry || state.userData?.docExpiryDate || state.userData?.commercialRegisterExpiry || "")}" /></div>
       ` : `
-        <div class="form-group">
-          <label class="form-label">اللقب المفضّل للمدرب</label>
-          <select id="inpVerifyTrainerTitle" class="select-input">
-            ${TRAINER_TITLE_OPTIONS.map((o) => `<option value="${o}" ${s.verifyTrainerTitle === o ? "selected" : ""}>${o}</option>`).join("")}
-          </select>
-        </div>
+        <div class="form-group"><label class="form-label">اللقب</label><select id="inpVerifyTrainerTitle" class="select-input">${TRAINER_TITLE_OPTIONS.map((o) => `<option value="${o}" ${s.verifyTrainerTitle === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
         <div class="form-group"><label class="form-label">🏫 الأماكن التي درّبت فيها سابقاً</label><textarea id="inpVerifyPlacesTaught" class="textarea">${escapeHtml(s.verifyPlacesTaught || "")}</textarea></div>
         <div class="form-group"><label class="form-label">📚 أين تدرّبت وتأهّلت؟</label><textarea id="inpVerifyPlacesTrained" class="textarea">${escapeHtml(s.verifyPlacesTrained || "")}</textarea></div>
-        <div class="form-group"><label class="form-label">✨ وصف مجالات عملك وخبراتك التدريبية</label><textarea id="inpVerifyTrainerBio" class="textarea">${escapeHtml(s.verifyTrainerBio || "")}</textarea></div>
+        <div class="form-group"><label class="form-label">✨ وصف خبراتك التدريبية</label><textarea id="inpVerifyTrainerBio" class="textarea">${escapeHtml(s.verifyTrainerBio || "")}</textarea></div>
       `}
 
       ${docsConfig.map((d) => {
-        const cur = s.verifyDocs[d.key];
+        const curDoc = s.verifyDocs[d.key];
         return `
           <div class="doc-capture-box">
             <div class="doc-capture-head">
@@ -977,14 +892,14 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
                 <label class="btn-upload-file">📁 رفع ملف<input type="file" accept="image/*" class="hidden doc-file-input" data-dockey="${d.key}" /></label>
               </div>
             </div>
-            <div id="ocrStatus-${d.key}" class="ocr-status">${cur.img ? t("ocrDone") : ""}</div>
-            ${cur.img ? `<img src="${cur.img}" class="doc-preview-img btn-zoom-img" alt="${d.key}" />` : ""}
+            <div id="ocrStatus-${d.key}" class="ocr-status">${curDoc.img ? t("ocrDone") : ""}</div>
+            ${curDoc.img ? `<img src="${curDoc.img}" class="doc-preview-img btn-zoom-img" alt="${d.key}" />` : ""}
             <div class="form-group" style="margin-bottom:4px">
               <label class="form-label">${d.fieldLabel}</label>
-              <input type="text" class="input ocr-val-input" style="margin-bottom:0" data-dockey="${d.key}" value="${escapeHtml(cur.val)}" />
+              <input type="text" class="input ocr-val-input" style="margin-bottom:0" data-dockey="${d.key}" value="${escapeHtml(curDoc.val)}" />
             </div>
-            ${cur.ocrNum ? `<div class="ocr-original-hint">${t("ocrOriginalLabel")} <b>${escapeHtml(cur.ocrNum)}</b></div>` : ""}
-            <div id="ocrWarn-${d.key}" class="ocr-edit-alert ${cur.edited ? "" : "hidden"}">${t("ocrEditedWarn")}</div>
+            ${curDoc.ocrNum ? `<div class="ocr-original-hint">${t("ocrOriginalLabel")} <b>${escapeHtml(curDoc.ocrNum)}</b></div>` : ""}
+            <div id="ocrWarn-${d.key}" class="ocr-edit-alert ${curDoc.edited ? "" : "hidden"}">${t("ocrEditedWarn")}</div>
           </div>
         `;
       }).join("")}
@@ -1009,9 +924,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
         </div>
       ` : ""}
 
-      <button id="btnSubmitVerifyDocs" class="btn-primary full-width">
-        ${isRenewal ? "إرسال الأوراق المجددة للاعتماد ✓" : t("submitVerifyBtn")}
-      </button>
+      <button id="btnSubmitVerifyDocs" class="btn-primary full-width">${isRenewal ? "إرسال الأوراق المجددة للاعتماد ✓" : t("submitVerifyBtn")}</button>
     </div>
   `;
 
@@ -1026,7 +939,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
   document.getElementById("btnRenewOfficeSub")?.addEventListener("click", async () => {
     const bal = Number(state.userData?.balanceEGP || 0);
     if (bal < subPrice) { showToast(t("withdrawInsufficient")); s.accountSubTab = "wallet"; renderAccountExtrasView(ctx); return; }
-    const ok = await core().showConfirm({ title: `تجديد الاشتراك (${subPrice} ${t("egp")})`, bodyHtml: `سيتم خصم <b>${subPrice} ${t("egp")}</b> من محفظتك وتفعيل اشتراكك لمدة 30 يوماً.` });
+    const ok = await core().showConfirm({ title: `تجديد الاشتراك (${subPrice} ${cur})`, bodyHtml: `سيتم خصم <b>${subPrice} ${cur}</b> من محفظتك وتفعيل اشتراكك لمدة 30 يوماً.` });
     if (!ok) return;
     try {
       const base = Math.max(Date.now(), Number(state.userData?.subPaidEndsAtMs || 0), Number(state.userData?.subTrialEndsAtMs || 0));
@@ -1105,10 +1018,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     const activeKeys = docsConfig.map((d) => d.key);
     const submittedDocs = {};
     let hasAnyImage = false;
-    activeKeys.forEach((k) => {
-      submittedDocs[k] = s.verifyDocs[k];
-      if (s.verifyDocs[k]?.img) hasAnyImage = true;
-    });
+    activeKeys.forEach((k) => { submittedDocs[k] = s.verifyDocs[k]; if (s.verifyDocs[k]?.img) hasAnyImage = true; });
     if (!hasAnyImage) return showToast("يرجى تصوير أو رفع صورة المستند المطلوب أولاً.");
     const docExpiry = document.getElementById("inpVerifyDocExpiry")?.value || "";
     if (role !== "trainer" && !docExpiry) return showToast("يرجى إدخال تاريخ انتهاء التصريح أو السجل التجاري.");
@@ -1142,7 +1052,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
         titleAr: `طلب ${isRenewal ? "تجديد مستندات" : "توثيق حساب"} جديد (${ROLE_LABELS_AR[reqRole] || reqRole})`,
         titleEn: `New Verification Request (${reqRole})`,
         bodyAr: `${officeName} أرسل الأوراق المطلوبة للمراجعة والاعتماد.`,
-        bodyEn: `${officeName} submitted documents for verification.`
+        bodyEn: `${officeName} submitted documents.`
       });
       showToast(t("verifyReqSent"));
       await loadAllData();
@@ -1160,7 +1070,7 @@ function renderAccountSettingsSection(body, ctx) {
   body.innerHTML = `
     <div class="section-card" style="margin-top:0">
       <div class="section-title">⚙️ ${t("changeRoleTitle")}</div>
-      <p class="muted-sm">حساب «باحث عن عمل» لا يتطلب توثيق، أما باقي الحسابات (الشركات، المكاتب، السياحة، المدربين، المراكز) فتُقفل تلقائياً لحين التوثيق من الإدارة.</p>
+      <p class="muted-sm">حساب «باحث عن عمل» لا يتطلب توثيق، أما باقي الحسابات فتُقفل تلقائياً لحين التوثيق من الإدارة.</p>
       <div class="form-group" style="margin-top:8px">
         <select id="selectNewRole" class="select-input">
           <option value="seeker" ${curRole === "seeker" ? "selected" : ""}>${t("roleSeeker")} (بدون توثيق)</option>
@@ -1180,17 +1090,13 @@ function renderAccountSettingsSection(body, ctx) {
     const newRole = document.getElementById("selectNewRole").value;
     try {
       const access = getAccessState(ctx);
-      // عند تغيير النوع لحساب تجاري/تدريبي جديد يتم قفل التوثيق لحين مراجعة أوراق النشاط الجديد
       const resetVerify = newRole !== "seeker" && newRole !== curRole && !access.isSuper;
       const patch = resetVerify ? { role: newRole, verified: false } : { role: newRole };
       await updateDoc(doc(db, "users", state.user.uid), patch);
       Object.assign(state.userData, patch);
       showToast(t("roleUpdatedMsg"));
-      if (newRole !== "seeker" && !state.userData.verified && !access.isStaff) {
-        s.accountSubTab = "verify";
-      } else {
-        s.accountSubTab = BUSINESS_ROLES.includes(newRole) ? "business_studio" : TRAINING_ROLES.includes(newRole) ? "training_studio" : "portfolio";
-      }
+      if (newRole !== "seeker" && !state.userData.verified && !access.isStaff) s.accountSubTab = "verify";
+      else s.accountSubTab = BUSINESS_ROLES.includes(newRole) ? "business_studio" : TRAINING_ROLES.includes(newRole) ? "training_studio" : "portfolio";
       core().refreshAccountUI();
       renderHomeTab();
       renderAgenciesTab();
@@ -1200,10 +1106,9 @@ function renderAccountSettingsSection(body, ctx) {
   });
 }
 
-// ===== 5. لوحة الإدارة الواحدة الموحّدة (للمدير العام + الموظفين بالصلاحيات بالإيميل) =====
+// ===== 5. لوحة الإدارة الواحدة الموحّدة =====
 async function ensureStaffCollectionsLoaded(s, isSuper) {
-  if (isSuper) return;
-  if (s.__staffHydrated) return;
+  if (isSuper || s.__staffHydrated) return;
   s.__staffHydrated = true;
   try {
     const [uSnap, reqSnap, walSnap, repSnap, hpSnap] = await Promise.all([
@@ -1217,7 +1122,7 @@ async function ensureStaffCollectionsLoaded(s, isSuper) {
     if (reqSnap) {
       const allReqs = reqSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       if (!s.adminVerifyReqs?.length) s.adminVerifyReqs = allReqs.filter((r) => r.requestType === "office_verify");
-      if (!s.adminManpowerReqs?.length) s.adminManpowerReqs = allReqs.filter((r) => r.requestType === "manpower_request" || r.neededSpec);
+      if (!s.adminManpowerReqs?.length) s.adminManpowerReqs = allReqs.filter((r) => r.requestType === "manpower" || r.requestType === "manpower_request" || r.neededSpec);
       if (!s.adminCourseChangeReqs?.length) s.adminCourseChangeReqs = allReqs.filter((r) => ["course_postpone_req", "course_cancel_req"].includes(r.requestType));
     }
     if (walSnap) {
@@ -1229,7 +1134,7 @@ async function ensureStaffCollectionsLoaded(s, isSuper) {
     if (hpSnap) {
       const posts = hpSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       if (!s.homePosts?.length) s.homePosts = posts;
-      if (!s.adminPendingCourses?.length) s.adminPendingCourses = posts.filter((c) => c.category === "courses" && c.approvalStatus === "pending");
+      if (!s.adminPendingCourses?.length) s.adminPendingCourses = posts.filter((c) => (c.type === "course" || c.category === "courses") && c.approvalStatus === "pending");
     }
   } catch (_) {}
 }
@@ -1243,6 +1148,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     openTrainerAttendanceDashboard, handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone
   } = ctx;
   const { t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
+  const cur = getCur(ctx);
 
   await ensureStaffCollectionsLoaded(s, access.isSuper);
 
@@ -1268,19 +1174,17 @@ async function renderAdminPanelSection(body, ctx, access) {
     { id: "reports", label: `🚩 البلاغات (${pendingReportsCount})` },
     { id: "wallet", label: `${t("adminTabWallet")} (${pendingWalletCount})` },
     { id: "manpower", label: `${t("adminTabManpower")} (${(s.adminManpowerReqs || []).length})` },
-    { id: "notifs", label: "⚙️ الأسعار والإشعارات" },
+    { id: "notifs", label: "💱 الرسوم والعملات والإشعارات" },
     { id: "staff", label: "👥 الموظفين والصلاحيات" },
     { id: "audit", label: "🕵️ سجل المراقبة" }
   ].filter((tb) => access.can(tb.id));
 
-  if (!tabs.some((tb) => tb.id === s.adminSubTab)) {
-    s.adminSubTab = tabs[0]?.id || "live";
-  }
+  if (!tabs.some((tb) => tb.id === s.adminSubTab)) s.adminSubTab = tabs[0]?.id || "live";
 
   body.innerHTML = `
     <div style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;border-radius:14px;padding:11px 13px;margin-bottom:10px;border:1px solid rgba(212,175,55,0.45)">
       <div style="font-weight:800;font-size:14.5px">🛡️ لوحة الإدارة الموحّدة — منصة آفاق</div>
-      <div style="font-size:11.5px;color:#FDE68A;margin-top:2px">${escapeHtml(access.dept)}</div>
+      <div style="font-size:11.5px;color:#FDE68A;margin-top:2px">${escapeHtml(access.dept)} • العملة النشطة: <b>${escapeHtml(cur)}</b></div>
     </div>
 
     <div class="sub-tabs" style="margin-top:0">
@@ -1290,22 +1194,18 @@ async function renderAdminPanelSection(body, ctx, access) {
   `;
 
   body.querySelectorAll("[data-admtab]").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      s.adminSubTab = btn.dataset.admtab;
-      renderAdminPanelSection(body, ctx, access);
-    })
+    btn.addEventListener("click", () => { s.adminSubTab = btn.dataset.admtab; renderAdminPanelSection(body, ctx, access); })
   );
 
   const sub = document.getElementById("adminSubContent");
 
-  // التبويبات الموحّدة الجديدة من admin-panel.js
   if (s.adminSubTab === "live") return window.AfaqAdminTabs?.renderLive(sub);
   if (s.adminSubTab === "banners") return window.AfaqAdminTabs?.renderBanners(sub);
   if (s.adminSubTab === "support_chat") return window.AfaqAdminTabs?.renderSupport(sub);
   if (s.adminSubTab === "staff") return window.AfaqAdminTabs?.renderStaff(sub);
   if (s.adminSubTab === "audit") return window.AfaqAdminTabs?.renderAudit(sub);
 
-  // 1. تبويب الأعضاء
+  // 1. الأعضاء
   if (s.adminSubTab === "users") {
     const users = s.adminUsers || [];
     sub.innerHTML = `
@@ -1358,7 +1258,7 @@ async function renderAdminPanelSection(body, ctx, access) {
               <div>
                 <div style="font-weight:800;color:var(--navy)">${escapeHtml(u.name || u.email)} ${isVer ? `<span class="blue-check">✓</span>` : ""}</div>
                 <div class="muted-xs">${escapeHtml(u.email || "")} • <b>${escapeHtml(roleLabel)}</b></div>
-                <div class="muted-xs" style="margin-top:3px">💳 متاح: <b>${Number(u.balanceEGP || 0)} ج.م</b>${Number(u.pendingBalanceEGP || 0) > 0 ? ` • ⏳ معلّق: <b style="color:#b45309">${Number(u.pendingBalanceEGP || 0)} ج.م</b>` : ""}${warns > 0 ? ` • ⚠️ إنذارات: <b style="color:#dc2626">${warns}/3</b>` : ""}</div>
+                <div class="muted-xs" style="margin-top:3px">💳 متاح: <b>${Number(u.balanceEGP || 0)} ${cur}</b>${Number(u.pendingBalanceEGP || 0) > 0 ? ` • ⏳ معلّق: <b style="color:#b45309">${Number(u.pendingBalanceEGP || 0)} ${cur}</b>` : ""}${warns > 0 ? ` • ⚠️ إنذارات: <b style="color:#dc2626">${warns}/3</b>` : ""}</div>
               </div>
               ${isSusp ? `<span class="status-badge status-rejected">⛔ محظور</span>` : (isVer ? `<span class="status-badge status-approved">موثّق ✓</span>` : (u.role && u.role !== "seeker" ? `<span class="status-badge status-pending">🔒 غير موثّق</span>` : `<span class="status-badge status-new">فرد</span>`))}
             </div>
@@ -1388,7 +1288,7 @@ async function renderAdminPanelSection(body, ctx, access) {
               await setDoc(doc(db, "agency_pages", u.id), { ownerId: u.id, officeType: u.role || "agency", name: nameBi, verified: nextVer, activated: nextVer, subTrialEndsAtMs: trialEnd, updatedAtMs: Date.now() }, { merge: true });
             } catch (_) {}
             window.AfaqRBAC?.logAction(nextVer ? "توثيق حساب يدوياً" : "سحب توثيق حساب", u.email || u.id);
-            sendNotification({ userId: u.id, type: nextVer ? "office_verified" : "office_rejected", titleAr: nextVer ? "تم توثيق وتفعيل حسابك على آفاق ✓" : "تم سحب توثيق حسابك مؤقتاً", titleEn: nextVer ? "Account Verified ✓" : "Verification Removed", bodyAr: nextVer ? "تم اعتماد حسابك وفتح جميع صلاحيات النشر والتعامل على منصة آفاق." : "يرجى التواصل مع الإدارة." });
+            sendNotification({ userId: u.id, type: nextVer ? "office_verified" : "office_rejected", titleAr: nextVer ? "تم توثيق وتفعيل حسابك على آفاق ✓" : "تم سحب توثيق حسابك مؤقتاً", titleEn: nextVer ? "Account Verified ✓" : "Verification Removed", bodyAr: nextVer ? "تم اعتماد حسابك وفتح جميع صلاحيات النشر والتعامل." : "يرجى التواصل مع الإدارة." });
             showToast(nextVer ? "تم التوثيق بنجاح ✓" : "تم سحب التوثيق.");
             await loadAllData();
           } catch (err) { showToast(err.message); }
@@ -1416,7 +1316,7 @@ async function renderAdminPanelSection(body, ctx, access) {
         btn.addEventListener("click", async () => {
           const u = users.find((x) => x.id === btn.dataset.uid);
           if (!u) return;
-          const deltaRaw = prompt(`الرصيد الحالي لـ (${u.name || u.email}) هو ${Number(u.balanceEGP || 0)} ج.م.\nأدخل المبلغ (+ للإضافة أو - للخصم):`);
+          const deltaRaw = prompt(`الرصيد الحالي لـ (${u.name || u.email}) هو ${Number(u.balanceEGP || 0)} ${cur}.\nأدخل المبلغ (+ للإضافة أو - للخصم):`);
           if (deltaRaw === null) return;
           const delta = Math.round(Number(deltaRaw));
           if (!delta || Number.isNaN(delta)) return showToast("أدخل رقماً صحيحاً.");
@@ -1429,8 +1329,8 @@ async function renderAdminPanelSection(body, ctx, access) {
               amountEGP: Math.abs(delta), method: "admin_manual", reference: `تعديل إداري: ${reason}`, status: "approved",
               createdAt: serverTimestamp(), createdAtMs: Date.now()
             });
-            window.AfaqRBAC?.logAction("تعديل رصيد عضو", u.email || u.id, `${delta} ج.م — ${reason}`);
-            showToast(`تم تحديث الرصيد إلى ${newBal} ج.م ✓`);
+            window.AfaqRBAC?.logAction("تعديل رصيد عضو", u.email || u.id, `${delta} ${cur} — ${reason}`);
+            showToast(`تم تحديث الرصيد إلى ${newBal} ${cur} ✓`);
             await loadAllData();
           } catch (err) { showToast(err.message); }
         })
@@ -1447,7 +1347,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 2. تبويب التوثيق
+  // 2. التوثيق
   if (s.adminSubTab === "verify") {
     if (!s.adminVerifyReqs?.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
     sub.innerHTML = s.adminVerifyReqs.map((r) => {
@@ -1526,7 +1426,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 3. تبويب البلاغات
+  // 3. البلاغات
   if (s.adminSubTab === "reports") {
     const reps = s.adminReports || [];
     if (!reps.length) { sub.innerHTML = `<div class="card empty-state"><p>لا توجد بلاغات واردة حالياً.</p></div>`; return; }
@@ -1608,7 +1508,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 4. تبويب المحفظة والشهادات الورقية
+  // 4. المحفظة والشهادات الورقية
   if (s.adminSubTab === "wallet") {
     const hardcopies = s.adminHardcopyReqs || [];
     const ops = (s.adminWalletReqs || []).filter((w) => !["course_booking", "cert_hardcopy"].includes(w.requestType));
@@ -1622,7 +1522,7 @@ async function renderAdminPanelSection(body, ctx, access) {
             <div class="applicant-head">
               <div>
                 <div style="font-weight:800;color:var(--navy)">🏅 ${escapeHtml(h.courseTitle)} (${escapeHtml(h.certCode)})</div>
-                <div class="muted-xs">👤 ${escapeHtml(h.userName)} • 📍 ${escapeHtml(h.city)} — ${escapeHtml(h.address)} • 📞 ${escapeHtml(h.phone)}</div>
+                <div class="muted-xs">👤 ${escapeHtml(h.userName)} • 📍 ${escapeHtml(h.city)} — ${escapeHtml(h.address)} • 📞 ${escapeHtml(h.phone)} • 💰 ${h.amountEGP} ${cur}</div>
               </div>
               ${h.shippingStatus === "shipped" ? `<span class="status-badge status-approved">تم الشحن ✓</span>` : h.status === "approved" ? `<span class="status-badge status-interview">مدفوع — تجهيز</span>` : `<span class="status-badge status-pending">انتظار الدفع</span>`}
             </div>
@@ -1641,7 +1541,7 @@ async function renderAdminPanelSection(body, ctx, access) {
           <div class="admin-audit-card">
             <div class="applicant-head">
               <div>
-                <div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "subscription_payment" ? "⭐ اشتراك" : "⬆️ شحن"}: ${w.amountEGP} ${t("egp")}</div>
+                <div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ شحن"}: ${w.amountEGP} ${cur}</div>
                 <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
               </div>
               ${getReqStatusBadge(w.status)}
@@ -1685,7 +1585,7 @@ async function renderAdminPanelSection(body, ctx, access) {
           await updateDoc(doc(db, "users", w.userId), { balanceEGP: curBal + amt });
         }
         await updateDoc(doc(db, "wallet_requests", w.id), { status: "approved" });
-        window.AfaqRBAC?.logAction("اعتماد معاملة محفظة", w.userName || w.userEmail, `${w.requestType} ${amt} ج.م`);
+        window.AfaqRBAC?.logAction("اعتماد معاملة محفظة", w.userName || w.userEmail, `${w.requestType} ${amt} ${cur}`);
         showToast(t("reqStatusApproved"));
         await loadAllData();
       })
@@ -1701,7 +1601,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 5. تبويب الكورسات + اللوجو وبنر الأوفلاين + صور القاعة ومراقب الجودة
+  // 5. الكورسات + اعتماد فوري بالجدول + صور الأوفلاين ومراقب الجودة
   if (s.adminSubTab === "courses") {
     const commPct = getCourseCommissionPct();
     const changeReqs = s.adminCourseChangeReqs || [];
@@ -1757,15 +1657,16 @@ async function renderAdminPanelSection(body, ctx, access) {
                     <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
                     <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • ${escapeHtml(formatCourseModeLine ? formatCourseModeLine(c) : "")}</div>
                     <div class="muted-xs">📅 ${escapeHtml(c.startDate || "")} ${c.endDate ? `← ${escapeHtml(c.endDate)}` : ""} ${c.days?.length ? `• 🗓️ ${escapeHtml(Array.isArray(c.days) ? c.days.join("، ") : c.days)}` : ""} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)} - ${escapeHtml(c.timeTo || "")}` : ""}</div>
-                    <div class="muted-xs">💰 ${price} ${t("egp")} (عمولة ${commPct}%)${c.location ? ` • 📍 ${escapeHtml(c.location)}` : ""}</div>
+                    <div class="muted-xs">💰 ${price} ${cur} (عمولة ${commPct}%)${c.location ? ` • 📍 ${escapeHtml(c.location)}` : ""}</div>
                   </div>
                   ${getReqStatusBadge("pending")}
                 </div>
                 ${isOff && c.offlineObserverAgreed ? `<div class="admin-audit-ok" style="margin:6px 0">🛡️ موافق على حضور مراقب جودة من آفاق + تعليق البنر + رفع صور المحاضرة</div>` : ""}
                 <div class="job-desc">${escapeHtml(getLocalizedText(c.body))}</div>
-                <div class="actions-row">
-                  <button class="btn-success btn-adm-edit-approve-crs" data-id="${c.id}">موافقة ونشر باسم آفاق ✓</button>
-                  <button class="btn-danger-outline btn-adm-reject-crs" data-id="${c.id}">رفض</button>
+                <div class="actions-row" style="flex-wrap:wrap">
+                  <button class="btn-success btn-sm btn-adm-fast-approve-crs" data-id="${c.id}">✅ اعتماد ونشر فوري بالجدول باسم آفاق</button>
+                  <button class="btn-outline btn-sm btn-adm-edit-approve-crs" data-id="${c.id}">✏️ تعديل ثم اعتماد</button>
+                  <button class="btn-danger-outline btn-sm btn-adm-reject-crs" data-id="${c.id}">رفض</button>
                 </div>
               </div>
             `;
@@ -1783,7 +1684,7 @@ async function renderAdminPanelSection(body, ctx, access) {
               <div class="applicant-head">
                 <div>
                   <div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(c.title))}</div>
-                  <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")} ${isOff ? `• 📸 صور أوفلاين: <b>${Number(c.offlineMediaCount || 0)}</b>` : ""}</div>
+                  <div class="muted-xs">👨‍🏫 ${escapeHtml(formatCourseProviderLine(c))} • 📅 ${escapeHtml(c.startDate || "-")} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)}` : ""} ${isOff ? `• 📸 صور أوفلاين: <b>${Number(c.offlineMediaCount || 0)}</b>` : ""}</div>
                   ${obsSt ? `<div class="muted-xs" style="color:${obsSt === "passed" ? "#15803D" : obsSt === "issues" ? "#DC2626" : "#B45309"};font-weight:700">🕵️ مراقب الجودة (${escapeHtml(c.offlineObserverReport.observerName || "مراقب")}): ${obsSt === "passed" ? "مطابق ✅" : obsSt === "issues" ? "توجد ملاحظات ⚠️" : "مجدولة 🕒"}</div>` : ""}
                 </div>
               </div>
@@ -1803,6 +1704,38 @@ async function renderAdminPanelSection(body, ctx, access) {
     sub.querySelectorAll(".btn-adm-off-media").forEach((btn) =>
       btn.addEventListener("click", () => window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: true }))
     );
+
+    // اعتماد فوري للكورس مع الحفاظ الكامل على جدول المحاضرات والأيام والساعات
+    sub.querySelectorAll(".btn-adm-fast-approve-crs").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id);
+        if (!c) return;
+        btn.disabled = true;
+        try {
+          await updateDoc(doc(db, "home_posts", c.id), {
+            type: "course",
+            category: "courses",
+            approvalStatus: "approved",
+            cancelled: false,
+            publishedBy: "آفاق للتدريب | Afaq",
+            approvedAtMs: Date.now()
+          });
+          await ensureCourseGroupAndJoin(c, c.trainerId || core().state.user.uid, c.providerName || "مدرب آفاق", true);
+          if (c.trainerId) {
+            sendNotification({
+              userId: c.trainerId, type: "trainer_course_approved",
+              titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
+              bodyAr: `تم اعتماد ونشر كورس (${getLocalizedText(c.title)}) بكامل جدوله وإنشاء الشات الجماعي الخاص به.`,
+              bodyEn: `Course (${getLocalizedText(c.title)}) is now live.`
+            });
+          }
+          window.AfaqRBAC?.logAction("اعتماد ونشر كورس بالجدول", getLocalizedText(c.title));
+          showToast("تم اعتماد الكورس ونشره رسمياً باسم آفاق ✓");
+          await loadAllData();
+        } catch (err) { showToast(err.message); btn.disabled = false; }
+      })
+    );
+
     sub.querySelectorAll(".btn-adm-approve-crs-chg").forEach((btn) =>
       btn.addEventListener("click", async () => {
         const r = changeReqs.find((x) => x.id === btn.dataset.id);
@@ -1813,17 +1746,10 @@ async function renderAdminPanelSection(body, ctx, access) {
       })
     );
     sub.querySelectorAll(".btn-adm-reject-crs-chg").forEach((btn) =>
-      btn.addEventListener("click", async () => {
-        await updateDoc(doc(db, "agency_requests", btn.dataset.id), { status: "rejected" });
-        showToast("تم رفض الطلب.");
-        await loadAllData();
-      })
+      btn.addEventListener("click", async () => { await updateDoc(doc(db, "agency_requests", btn.dataset.id), { status: "rejected" }); showToast("تم رفض الطلب."); await loadAllData(); })
     );
     sub.querySelectorAll(".btn-adm-edit-approve-crs").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id);
-        if (c) openAdminEditCourseModal(c, true);
-      })
+      btn.addEventListener("click", () => { const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id); if (c) openAdminEditCourseModal(c, true); })
     );
     sub.querySelectorAll(".btn-adm-reject-crs").forEach((btn) =>
       btn.addEventListener("click", async () => {
@@ -1836,27 +1762,18 @@ async function renderAdminPanelSection(body, ctx, access) {
       })
     );
     sub.querySelectorAll(".btn-adm-open-crs-dash").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const c = activeCourses.find((x) => x.id === btn.dataset.cid);
-        if (c && openTrainerAttendanceDashboard) openTrainerAttendanceDashboard(c, getCoursesCtx());
-      })
+      btn.addEventListener("click", () => { const c = activeCourses.find((x) => x.id === btn.dataset.cid); if (c && openTrainerAttendanceDashboard) openTrainerAttendanceDashboard(c, getCoursesCtx()); })
     );
     sub.querySelectorAll(".btn-adm-release-crs").forEach((btn) =>
-      btn.addEventListener("click", async () => {
-        const c = activeCourses.find((x) => x.id === btn.dataset.cid);
-        if (c) await releaseCoursePendingFunds(c, getCoursesCtx());
-      })
+      btn.addEventListener("click", async () => { const c = activeCourses.find((x) => x.id === btn.dataset.cid); if (c) await releaseCoursePendingFunds(c, getCoursesCtx()); })
     );
     sub.querySelectorAll(".btn-adm-freeze-crs").forEach((btn) =>
-      btn.addEventListener("click", async () => {
-        await toggleCourseFundsFreeze(btn.dataset.cid, btn.dataset.frozen !== "1", "تجميد إداري للمراجعة", getCoursesCtx());
-        await loadAllData();
-      })
+      btn.addEventListener("click", async () => { await toggleCourseFundsFreeze(btn.dataset.cid, btn.dataset.frozen !== "1", "تجميد إداري للمراجعة", getCoursesCtx()); await loadAllData(); })
     );
     return;
   }
 
-  // 6. تبويب خلاصة طلبات العمالة (مع بحث + نجوم المختارين Shortlist + تصدير CSV)
+  // 6. خلاصة طلبات العمالة (بحث + ترشيح المختارين + CSV)
   if (s.adminSubTab === "manpower") {
     const allMp = s.adminManpowerReqs || [];
     if (!allMp.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
@@ -1868,7 +1785,7 @@ async function renderAdminPanelSection(body, ctx, access) {
           <button type="button" id="btnExportMpCsv" class="btn-outline btn-sm">📥 تصدير المختارين CSV</button>
         </div>
         <div class="form-row">
-          <input type="text" id="mpSearchInp" class="input" style="margin-bottom:6px" placeholder="فلتر بالمهنة أو الشركة أو الدولة..." />
+          <input type="text" id="mpSearchInp" class="input" style="margin-bottom:6px" placeholder="فلتر بالمهنة أو الشركة..." />
           <select id="mpFilterSel" class="select-input" style="margin-bottom:6px">
             <option value="all">الكل (${allMp.length})</option>
             <option value="shortlisted">⭐ المختارين فقط</option>
@@ -1936,7 +1853,7 @@ async function renderAdminPanelSection(body, ctx, access) {
           const adminNote = (box.querySelector(`.mp-note-inp[data-id="${m.id}"]`)?.value || "").trim();
           await updateDoc(doc(db, "agency_requests", m.id), { status: newStatus, adminNote, updatedAtMs: Date.now() });
           window.AfaqRBAC?.logAction("تحديث طلب عمالة", m.neededSpec, newStatus);
-          sendNotification({ userId: m.userId, type: "application_status", titleAr: `تحديث على طلب العمالة (${m.neededSpec})`, titleEn: "Manpower Request Update", bodyAr: `الحالة: ${newStatus}${adminNote ? ` — ${adminNote}` : ""}`, bodyEn: newStatus, route: { tab: "requests" } });
+          sendNotification({ userId: m.userId, type: "application_status", titleAr: `تحديث على طلب العمالة (${m.neededSpec})`, titleEn: "Manpower Update", bodyAr: `الحالة: ${newStatus}${adminNote ? ` — ${adminNote}` : ""}`, bodyEn: newStatus, route: { tab: "requests" } });
           showToast("تم التحديث ✓");
           await loadAllData();
         })
@@ -1946,7 +1863,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     document.getElementById("mpSearchInp")?.addEventListener("input", drawMp);
     document.getElementById("mpFilterSel")?.addEventListener("change", drawMp);
     document.getElementById("btnExportMpCsv")?.addEventListener("click", () => {
-      const sel = allMp.filter((m) => m.shortlisted) || allMp;
+      const sel = allMp.filter((m) => m.shortlisted);
       const rows = sel.length ? sel : allMp;
       const csv = ["الجهة,التخصص,العدد,الهاتف,الحالة"].concat(rows.map((m) => `"${(m.companyName || "").replace(/"/g, '""')}","${(m.neededSpec || "").replace(/"/g, '""')}","${m.count || 1}","${m.phone || ""}","${m.status || ""}"`)).join("\n");
       const a = document.createElement("a");
@@ -1958,7 +1875,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 7. تبويب اعتماد الشهادات بعد تأكيد الحضور + إصدار يدوي + لوجو وبنر الأوفلاين
+  // 7. اعتماد الشهادات بعد الحضور + إصدار يدوي + لوجو وبنر الأوفلاين
   if (s.adminSubTab === "certs") {
     sub.innerHTML = `
       <div class="section-card" style="margin-top:0;margin-bottom:12px;border:1.5px solid #16A34A;background:#F0FDF4">
@@ -2009,10 +1926,7 @@ async function renderAdminPanelSection(body, ctx, access) {
         try {
           await approveAndIssueCertificateFromBooking(b, null, getCoursesCtx());
           renderAdminPanelSection(body, ctx, access);
-        } catch (err) {
-          showToast(err.message);
-          btn.disabled = false;
-        }
+        } catch (err) { showToast(err.message); btn.disabled = false; }
       })
     );
 
@@ -2062,10 +1976,11 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 8. تبويب الإعدادات والأسعار وPaymob والشريط العاجل والإشعارات
+  // 8. تبويب الرسوم والعملات (تغيير في ثانية) + Paymob + الشريط العاجل + الإشعارات
   const ts = s.transferSettings || {};
   const globalSnap = await getDoc(doc(db, "app_settings", "global")).catch(() => null);
   const gSet = globalSnap?.exists() ? globalSnap.data() : {};
+  const currentCurrency = ts.currencySymbol || "ج.م";
 
   sub.innerHTML = `
     <div class="section-card" style="margin-top:0">
@@ -2076,45 +1991,59 @@ async function renderAdminPanelSection(body, ctx, access) {
     </div>
 
     <div class="section-card">
-      <div class="section-title">💰 الأسعار، الاشتراكات، Paymob، والعمولات</div>
+      <div class="section-title">💱 التحكم في العملة الأساسية وكل الرسوم والأسعار في ثانية</div>
+      <p class="muted-xs" style="margin-bottom:8px">أي تعديل للعملة أو الأسعار هنا يتطبق فوراً في كل شاشات التطبيق بدون تعديل كود.</p>
       <div style="margin:10px 0">
         <button type="button" id="btnAdmBrandAssetsSettings" class="btn-gold full-width">🎨 إدارة لوجو الأونلاين وبنر قاعات الأوفلاين</button>
       </div>
       <form id="transferSettingsForm" style="margin-top:10px">
+        <div class="doc-capture-box" style="background:#EFF6FF;border-color:#2563EB">
+          <div class="form-label" style="color:#1E3A8A">💱 العملة الرسمية للتطبيق</div>
+          <div class="form-row">
+            <select id="selCurrencyPreset" class="select-input">
+              ${CURRENCY_PRESETS.map((c) => `<option value="${c.val}" ${currentCurrency === c.val ? "selected" : ""}>${c.label}</option>`).join("")}
+              <option value="__custom__" ${!CURRENCY_PRESETS.some((c) => c.val === currentCurrency) ? "selected" : ""}>عملة أخرى (كتابة يدوية)</option>
+            </select>
+            <input type="text" id="inpCurrencySymbol" class="input" value="${escapeHtml(currentCurrency)}" placeholder="رمز العملة (مثلاً ج.م / ر.س / $)" required />
+          </div>
+        </div>
+
         <div class="doc-capture-box" style="background:#F0FDF4;border-color:#22C55E">
           <div class="form-label" style="color:#15803D">⚡ الدفع الأوتوماتيك (Paymob)</div>
           <label class="checkbox-row"><input type="checkbox" id="chkSetPaymobOn" ${ts.paymobEnabled ? "checked" : ""} /><span>تفعيل زر الشحن الأوتوماتيك (Paymob)</span></label>
           <input type="url" id="inpSetPaymobUrl" class="input" dir="ltr" style="margin-bottom:0" placeholder="https://afaq-paymob.yourname.workers.dev" value="${escapeHtml(ts.paymobWorkerUrl || "")}" />
         </div>
+
         <div class="doc-capture-box">
-          <div class="form-label">🎁 الفترة المجانية والاشتراكات (ج.م)</div>
+          <div class="form-label">💰 رسوم الاشتراكات، تمييز الباحثين والمكاتب، والكورسات (${escapeHtml(currentCurrency)})</div>
           <label class="checkbox-row"><input type="checkbox" id="chkSetTrialOn" ${ts.freeTrialEnabled !== false ? "checked" : ""} /><span>تفعيل الفترة المجانية عند التوثيق الأول</span></label>
           <div class="form-row">
             <div class="form-group"><label class="form-label">أيام المجاني</label><input type="number" id="inpSetTrialDays" class="input" min="0" value="${Number(ts.freeTrialDays ?? 15)}" /></div>
             <div class="form-group"><label class="form-label">عمولة الكورسات (%)</label><input type="number" id="inpSetCourseComm" class="input" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">إلحاق عمالة</label><input type="number" id="inpSetSubAgency" class="input" min="0" value="${Number(ts.subPriceAgency ?? 100)}" /></div>
-            <div class="form-group"><label class="form-label">سياحة</label><input type="number" id="inpSetSubTourism" class="input" min="0" value="${Number(ts.subPriceTourism ?? 100)}" /></div>
+            <div class="form-group"><label class="form-label">اشتراك إلحاق عمالة</label><input type="number" id="inpSetSubAgency" class="input" min="0" value="${Number(ts.subPriceAgency ?? 100)}" /></div>
+            <div class="form-group"><label class="form-label">اشتراك السياحة</label><input type="number" id="inpSetSubTourism" class="input" min="0" value="${Number(ts.subPriceTourism ?? 100)}" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">خدمات سفر</label><input type="number" id="inpSetSubService" class="input" min="0" value="${Number(ts.subPriceService ?? 50)}" /></div>
-            <div class="form-group"><label class="form-label">شهادة ورقية</label><input type="number" id="inpSetHardcopyPrice" class="input" min="0" value="${Number(ts.hardcopyCertPriceEGP ?? 300)}" /></div>
+            <div class="form-group"><label class="form-label">اشتراك خدمات السفر</label><input type="number" id="inpSetSubService" class="input" min="0" value="${Number(ts.subPriceService ?? 50)}" /></div>
+            <div class="form-group"><label class="form-label">الشهادة الورقية والشحن</label><input type="number" id="inpSetHardcopyPrice" class="input" min="0" value="${Number(ts.hardcopyCertPriceEGP ?? 300)}" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">تمييز 7 أيام</label><input type="number" id="inpSetFeat7" class="input" min="0" value="${Number(ts.featuredPrice7d ?? 100)}" /></div>
-            <div class="form-group"><label class="form-label">تمييز 30 يوم</label><input type="number" id="inpSetFeat30" class="input" min="0" value="${Number(ts.featuredPrice30d ?? 250)}" /></div>
+            <div class="form-group"><label class="form-label">⭐ تمييز إعلان 7 أيام (باحث/مكتب)</label><input type="number" id="inpSetFeat7" class="input" min="0" value="${Number(ts.featuredPrice7d ?? 100)}" /></div>
+            <div class="form-group"><label class="form-label">👑 تمييز إعلان 30 يوم (باحث/مكتب)</label><input type="number" id="inpSetFeat30" class="input" min="0" value="${Number(ts.featuredPrice30d ?? 250)}" /></div>
           </div>
           <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس (مدرب/مركز)</label><input type="number" id="inpSetTrDeposit" class="input" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
         </div>
+
         <div class="doc-capture-box">
-          <div class="form-label">🏦 حسابات التحويل</div>
+          <div class="form-label">🏦 حسابات التحويل ورابط الفيسبوك</div>
           <input type="text" id="inpSetInsta" class="input" placeholder="InstaPay" value="${escapeHtml(ts.instapay || "")}" required />
           <input type="text" id="inpSetWallet" class="input" placeholder="محفظة إلكترونية" value="${escapeHtml(ts.ewallet || "")}" required />
           <input type="text" id="inpSetBank" class="input" placeholder="الحساب البنكي" value="${escapeHtml(ts.bank || "")}" required />
           <input type="url" id="inpSetFb" class="input" style="margin-bottom:0" placeholder="رابط صفحة فيسبوك آفاق" value="${escapeHtml(ts.facebookUrl || "")}" />
         </div>
-        <button type="submit" id="btnSaveTransferSettings" class="btn-gold full-width">حفظ كل الإعدادات والأسعار ✓</button>
+        <button type="submit" id="btnSaveTransferSettings" class="btn-gold full-width">💾 حفظ العملة والرسوم وتطبيقها فوراً ✓</button>
       </form>
     </div>
 
@@ -2140,6 +2069,12 @@ async function renderAdminPanelSection(body, ctx, access) {
     </div>
   `;
 
+  document.getElementById("selCurrencyPreset")?.addEventListener("change", (e) => {
+    if (e.target.value !== "__custom__") {
+      document.getElementById("inpCurrencySymbol").value = e.target.value;
+    }
+  });
+
   document.getElementById("btnSaveUrgentBanner")?.addEventListener("click", async () => {
     await setDoc(doc(db, "app_settings", "global"), {
       urgentBannerText: document.getElementById("inpUrgentBannerTxt").value.trim(),
@@ -2147,8 +2082,8 @@ async function renderAdminPanelSection(body, ctx, access) {
       updatedAt: serverTimestamp()
     }, { merge: true });
     window.AfaqRBAC?.logAction("تحديث الشريط العاجل", "global");
-    window.AfaqProHome?.refreshHomeWidgets();
     showToast("تم حفظ الشريط العاجل ✓");
+    await loadAllData();
   });
 
   document.getElementById("btnAdmBrandAssetsSettings")?.addEventListener("click", () => openAdminBrandAssetsUploadModal(getCoursesCtx ? getCoursesCtx() : ctx));
@@ -2157,6 +2092,7 @@ async function renderAdminPanelSection(body, ctx, access) {
   document.getElementById("transferSettingsForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const updated = {
+      currencySymbol: document.getElementById("inpCurrencySymbol").value.trim() || "ج.م",
       paymobEnabled: document.getElementById("chkSetPaymobOn").checked,
       paymobWorkerUrl: document.getElementById("inpSetPaymobUrl").value.trim(),
       instapay: document.getElementById("inpSetInsta").value.trim(),
@@ -2177,9 +2113,9 @@ async function renderAdminPanelSection(body, ctx, access) {
     };
     await setDoc(doc(db, "settings", "transfer_accounts"), updated, { merge: true });
     s.transferSettings = { ...s.transferSettings, ...updated };
-    window.AfaqRBAC?.logAction("تعديل الأسعار وإعدادات Paymob", "settings/transfer_accounts");
-    showToast("تم حفظ الإعدادات والأسعار ✓");
-    renderHomeTab();
+    window.AfaqRBAC?.logAction("تعديل العملة والأسعار", updated.currencySymbol);
+    showToast(`تم حفظ العملة (${updated.currencySymbol}) وكل الرسوم بنجاح ✓`);
+    await loadAllData();
   });
 
   document.getElementById("adminSendNotifForm").addEventListener("submit", async (e) => {
