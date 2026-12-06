@@ -1,5 +1,5 @@
-/* ===== Afaq Unified Studios + Course Schedule Builder (Trainer=Online Only, Center=Online/Offline + Observer Consent) + Real-Time Support & Course Chat Hub ===== */
-import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
+/* ===== Afaq Unified Studios (v27): Course Builder (type:"course" + Trainer Online Only + Center Offline/Observer) + Pre-filled Inquiry Support Chat ===== */
+import { db, auth } from "../config/firebase.js?v=15";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -41,6 +41,10 @@ function esc(v) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function getCur() {
+  return window.AfaqStep3?.getCurrency?.() || "ج.م";
 }
 
 function toast(msg) {
@@ -134,7 +138,7 @@ export function generateCourseSchedule(startDateStr, weeks, selectedDayIndices, 
   return { schedule, endDate };
 }
 
-// ===== حراس الترابط (حماية شات الدعم + قفل الكاميرا مع زر الرجوع) =====
+// ===== حراس الترابط (حماية شات الدعم + إغلاق الكاميرا تلقائياً مع زر الرجوع) =====
 function installIntegrationGuards() {
   if (guardsInstalled) return;
   guardsInstalled = true;
@@ -178,13 +182,13 @@ function installIntegrationGuards() {
   });
 }
 
-// ===== 1. أداة إنشاء كورس بجدول تفصيلي (تُركّب جوه استوديو المدرب/الأكاديمية في account-admin.js) =====
-// المدرب الفردي = أونلاين فقط | المركز والأكاديمية = أونلاين + أوفلاين + هجين مع إقرار حضور مراقب من آفاق
+// ===== 1. منشئ الكورسات بالجدول التلقائي (المدرب أونلاين فقط / المركز أونلاين وأوفلاين بإقرار المراقب) =====
 export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmitted) {
   if (!containerEl || !user) return;
   const role = userData?.role || "trainer";
   const isCenter = role === "center";
   const isTrainerOnly = role === "trainer";
+  const cur = getCur();
 
   containerEl.innerHTML = `
     <div class="section-card" style="margin-top:0;border:1.5px solid #5B21B6">
@@ -195,6 +199,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
             ${isTrainerOnly
               ? "🎥 نظام المدرب الفردي: <b>محاضرات أونلاين فقط</b> داخل قاعة آفاق اللايف (بلوجو آفاق الإجباري)."
               : "🏫 نظام المراكز والأكاديميات: يمكنك إنشاء كورسات <b>أونلاين أو أوفلاين أو هجين</b>."}
+            • ⏰ يُغلق باب الاشتراك تلقائياً قبل البداية بـ <b>3 ساعات</b>.
           </div>
         </div>
         <button type="button" id="ucbTestBroadcastBtn" class="btn-gold btn-sm">🧪 تجربة البث والبرزنتيشن (تجريبي)</button>
@@ -204,7 +209,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
       <textarea id="ucbDesc" class="textarea" rows="2" placeholder="محاور الكورس ومخرجات التدريب..."></textarea>
 
       <div class="form-row">
-        <input type="number" id="ucbPrice" class="input" min="0" placeholder="سعر الكورس (ج.م) — 0 للمجاني" />
+        <input type="number" id="ucbPrice" class="input" min="0" placeholder="سعر الكورس (${esc(cur)}) — 0 للمجاني" />
         ${isTrainerOnly ? `
           <select id="ucbMode" class="select-input" disabled style="background:#F1F5F9;font-weight:800;color:#1E3A8A">
             <option value="online" selected>🎥 أونلاين فقط (قاعة آفاق اللايف)</option>
@@ -219,7 +224,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
       </div>
 
       <!-- قسم الأوفلاين: العنوان + شرط حضور مراقب جودة من آفاق + رفع صور وفيديوهات المحاضرة -->
-      <div id="ucbOfflineFields" class="${isCenter ? "hidden" : "hidden"}" style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px;margin-bottom:10px">
+      <div id="ucbOfflineFields" class="hidden" style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px;margin-bottom:10px">
         <div class="form-label" style="color:#92400E">📍 بيانات قاعة الأوفلاين وشروط الرقابة الميدانية:</div>
         <input type="text" id="ucbCity" class="input" placeholder="المحافظة / المدينة (مثلاً: القاهرة - مدينة نصر)" />
         <input type="text" id="ucbLocation" class="input" placeholder="العنوان التفصيلي لقاعة التدريب + رابط لوكيشن اختياري" />
@@ -310,7 +315,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   drawPreview();
 
   containerEl.querySelector("#ucbTestBroadcastBtn")?.addEventListener("click", async () => {
-    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=26"));
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
     toast("جاري فتح قاعة البث التجريبية الخاصة بك... 🧪");
     await mod.launchCourseLiveSession({
       sessionId: `test_rehearsal_${user.uid}`,
@@ -327,7 +332,6 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
     const desc = containerEl.querySelector("#ucbDesc").value.trim();
     if (!title) return toast("اكتب عنوان الكورس أولاً");
 
-    // فرض أونلاين فقط للمدرب الفردي برمجياً أيضاً
     const finalMode = isTrainerOnly ? "online" : (modeSel?.value || "online");
     const isOfflineOrHybrid = finalMode === "offline" || finalMode === "hybrid";
     const city = containerEl.querySelector("#ucbCity")?.value.trim() || "";
@@ -358,10 +362,13 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
     btn.disabled = true;
     try {
       const providerName = userData?.companyName?.ar || userData?.name || user.displayName || "مدرب آفاق";
-      // الحفظ مباشرة في home_posts (المجموعة الموحّدة للتطبيق كله)
+      const locBi = { ar: location, en: location };
+      // الحفظ الموحّد مع type:"course" و category:"courses" ليظهر في كل الشاشات بدون تعارض
       const docRef = await addDoc(collection(db, "home_posts"), {
+        type: "course",
         category: "courses",
         approvalStatus: "pending",
+        cancelled: false,
         title: { ar: title, en: title },
         body: { ar: desc || title, en: desc || title },
         duration: { ar: `${durationText} (${schedule.length} محاضرة)`, en: `${weeks} weeks (${schedule.length} lectures)` },
@@ -369,6 +376,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         deliveryMode: finalMode,
         city: city || (finalMode === "online" ? "أونلاين" : "مصر"),
         location,
+        trainingLocation: locBi,
         startDate: start,
         endDate,
         weeks,
@@ -380,7 +388,13 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         trainerEmail: user.email || "",
         providerType: isCenter ? "center" : "trainer",
         providerName,
+        providerDisplay: "",
         offlineObserverAgreed: isOfflineOrHybrid,
+        brandingTermsAccepted: true,
+        depositPaidEGP: 0,
+        depositRefunded: false,
+        fundsFrozen: false,
+        payoutCompleted: false,
         brandingTermText: isOfflineOrHybrid
           ? "ملتزم بتعليق بنر آفاق + رفع صور وفيديوهات المحاضرة + السماح بحضور مراقب جودة من منصة آفاق."
           : "ملتزم بوضع لوجو منصة آفاق الإجباري في شرائح البريزنتيشن والقاعة الأونلاين.",
@@ -391,7 +405,6 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
       const enrichedSched = schedule.map((lec) => ({ ...lec, sessionId: `course_${docRef.id}_lec_${lec.number}` }));
       await updateDoc(docRef, { schedule: enrichedSched });
 
-      // إشعار للإدارة
       await addDoc(collection(db, "notifications"), {
         userId: "ADMIN",
         type: "trainer_course_pending",
@@ -416,7 +429,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   });
 }
 
-// ===== 2. شات الدعم الفني المباشر (ثنائي الاتجاه لحظي + صور) داخل تبويب «الدردشة» =====
+// ===== 2. شات الدعم الفني المباشر والاستفسار (ثنائي الاتجاه لحظي + صور + تعبئة موضوع الاستفسار تلقائياً) =====
 function cleanupChatListener() {
   if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
 }
@@ -447,7 +460,6 @@ async function renderInAppChatHub(user) {
     const access = window.AfaqRBAC ? await window.AfaqRBAC.refresh(user) : { isSuper: false, isStaff: false, perms: [] };
     const isSupportStaff = access.isSuper || access.perms.includes("support_chat");
 
-    // جلب جروبات الكورسات المسجّل فيها المستخدم من مجموعة chats الأصلية الموحّدة
     const chatsSnap = await getDocs(query(collection(db, "chats"), where("participants", "array-contains", user.uid))).catch(() => null);
     const courseGroups = chatsSnap
       ? chatsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.isCourseGroup)
@@ -455,7 +467,7 @@ async function renderInAppChatHub(user) {
 
     hub.innerHTML = `
       <div class="card" style="border:1.5px solid #0B1F3A;margin-bottom:12px">
-        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني المباشر ومجموعات الكورسات</div>
+        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني والاستفسار ومجموعات الكورسات</div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
           <button type="button" id="chatOpenLiveSupportBtn" class="btn-primary btn-sm">
@@ -465,7 +477,7 @@ async function renderInAppChatHub(user) {
         </div>
 
         ${courseGroups.length ? `
-          <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 جروبات كورساتك (${courseGroups.length}):</div>
+          <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 قاعات كورساتك اللايف (${courseGroups.length}):</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
             ${courseGroups.map((g) => `
               <button type="button" class="btn-outline btn-sm" data-enter-course-live="${esc(g.courseId || "")}" data-course-title="${esc(g.courseTitle || "كورس آفاق")}">
@@ -503,7 +515,7 @@ async function renderInAppChatHub(user) {
         const firstLec = Array.isArray(c?.schedule) && c.schedule.length ? c.schedule[0] : {};
         const sid = firstLec.sessionId || `course_${cid}_lec_1`;
         const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
-        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=26"));
+        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
         if (sSnap?.exists()) {
           await mod.openLiveClassroom(sid);
         } else if (c && (c.trainerId === user.uid || access.isSuper)) {
@@ -556,14 +568,14 @@ async function renderInAppChatHub(user) {
     }
 
     if (activeOpenThread?.type === "support") {
-      openSupportChatThread(activeOpenThread.id, activeOpenThread.title, true);
+      openSupportChatThread(activeOpenThread.id, activeOpenThread.title, true, activeOpenThread.prefill || "");
     }
   } finally {
     setTimeout(() => { isMountingChatHub = false; }, 100);
   }
 }
 
-export async function openSupportChatThread(targetUid, titleName = "الدعم الفني المباشر — آفاق", silentSwitch = false) {
+export async function openSupportChatThread(targetUid, titleName = "الدعم الفني المباشر — آفاق", silentSwitch = false, prefillTopic = "") {
   const user = auth.currentUser;
   if (!user) {
     toast("يرجى تسجيل الدخول لفتح شات الدعم الفني");
@@ -572,7 +584,7 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
   }
 
   const uid = targetUid || user.uid;
-  activeOpenThread = { type: "support", id: uid, title: titleName };
+  activeOpenThread = { type: "support", id: uid, title: titleName, prefill: prefillTopic || "" };
 
   if (!silentSwitch) {
     document.querySelector('.bottom-nav .nav-item[data-tab="chat"]')?.click();
@@ -593,11 +605,16 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
     <div style="border:1.5px solid #1E3A8A;border-radius:14px;overflow:hidden;margin-top:10px;background:#F8FAFC">
       <div style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <strong style="font-size:13.5px">🎧 ${isStaffReply ? `تواصل مع العميل: ${esc(titleName)}` : "شات الدعم الفني المباشر — منصة آفاق"}</strong>
+          <strong style="font-size:13.5px">🎧 ${isStaffReply ? `تواصل مع العميل: ${esc(titleName)}` : "شات الدعم الفني والاستفسار — منصة آفاق"}</strong>
           <div style="font-size:11px;color:#CBD5E1">${isStaffReply ? "ردك يصل فوراً للعميل في شات التطبيق" : "رد مباشر من فريق خدمة عملاء وإدارة آفاق"}</div>
         </div>
         <button type="button" id="closeActiveSupportChat" class="btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:3px 8px">✕</button>
       </div>
+      ${prefillTopic && !isStaffReply ? `
+        <div style="background:#EFF6FF;border-bottom:1px solid #BFDBFE;padding:7px 10px;font-size:11.5px;color:#1E3A8A;font-weight:700">
+          📌 موضوع الاستفسار: ${esc(prefillTopic)} — اضغط إرسال أو أضف سؤالك بالأسفل.
+        </div>
+      ` : ""}
       <div id="scMsgs" style="height:265px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px"></div>
       <div id="scImgPreviewRow" style="display:none;padding:6px 10px;background:#EFF6FF;border-top:1px solid #BFDBFE;font-size:11.5px;color:#1E3A8A;justify-content:space-between;align-items:center">
         <span>📷 تم إرفاق صورة وجاهزة للإرسال</span>
@@ -605,7 +622,7 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
       </div>
       <form id="scForm" style="display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #E2E8F0;align-items:center">
         <label class="btn-outline btn-sm" style="cursor:pointer;padding:7px 9px;margin:0" title="إرفاق صورة">📷<input type="file" id="scImgFile" accept="image/*" style="display:none" /></label>
-        <input type="text" id="scInput" class="input" style="margin:0;flex:1" placeholder="${isStaffReply ? "اكتب ردك للعميل..." : "اكتب استفسارك للدعم الفني..."}" autocomplete="off" />
+        <input type="text" id="scInput" class="input" style="margin:0;flex:1" value="${esc(prefillTopic ? `${prefillTopic} — ` : "")}" placeholder="${isStaffReply ? "اكتب ردك للعميل..." : "اكتب استفسارك للدعم الفني..."}" autocomplete="off" />
         <button type="submit" class="btn-primary btn-sm">إرسال</button>
       </form>
     </div>
@@ -668,6 +685,7 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
     const imgToSend = pendingImg;
     inp.value = "";
     pendingImg = "";
+    if (activeOpenThread) activeOpenThread.prefill = "";
     const r = box.querySelector("#scImgPreviewRow");
     if (r) r.style.display = "none";
 
@@ -704,6 +722,7 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
   });
 
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (prefillTopic) box.querySelector("#scInput")?.focus();
 }
 
 function attachSupportChatChipToAi() {
