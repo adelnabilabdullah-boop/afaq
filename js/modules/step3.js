@@ -1,4 +1,4 @@
-// ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
+// ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + الـ 25 وظيفة المنتهية + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
 import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=29";
 import {
   doc,
@@ -647,7 +647,6 @@ async function openLiveClassroomModal(course, options = {}) {
     return;
   }
 
-  // للطلاب: تُفتح القاعة أوتوماتيك قبل المحاضرة بـ 3 ساعات أو فور فتح المدرب لها
   const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
   const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
   if (canAutoOpen) {
@@ -1395,7 +1394,6 @@ async function handleManpowerSubmit(e) {
     };
     const docRef = await addDoc(collection(db, "agency_requests"), payload);
 
-    // إنشاء وفتح شات متابعة مباشر مربوط بالطلب بين الجهة وإدارة آفاق
     const chatId = await openOrCreateManpowerChat({ id: docRef.id, ...payload }, true);
 
     sendNotification({
@@ -1740,7 +1738,10 @@ function renderOfficePostsList(container, posts, emptyMsg) {
 }
 
 function getJobsDatasetForSubTab(subTab) {
-  if (subTab === "afaq") return [...s.jobs.filter((j) => j.category === "afaq"), ...SEED_AFAQ_JOBS];
+  if (subTab === "afaq") {
+    const liveAfaq = s.jobs.filter((j) => j.category === "afaq");
+    return isDemoCatalogEnabled() ? [...liveAfaq, ...SEED_AFAQ_JOBS] : liveAfaq;
+  }
   if (subTab === "agency") return [...s.agencyPosts.filter((p) => (p.officeType || "agency") === "agency"), ...SEED_AGENCY_POSTS];
   if (subTab === "seekers") {
     const liveSeekers = s.jobs.filter((j) => j.category === "seeker");
@@ -1854,35 +1855,53 @@ function renderJobsListContent(searchQ = "") {
     return;
   }
 
-  const visibleList = filtered.slice(0, s.jobsPageLimit);
-  const countLineHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي النتائج: <b>${filtered.length}</b> (معروض ${visibleList.length})</div>`;
-  const loadMoreHtml = filtered.length > visibleList.length
-    ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, filtered.length - visibleList.length)}) — متبقي ${filtered.length - visibleList.length}</button></div>`
-    : "";
-
   if (s.jobsSubTab === "afaq") {
-    listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((job) => {
+    const orderedAfaq = [
+      ...filtered.filter((j) => !(j.isClosed || j.closedDemo)),
+      ...filtered.filter((j) => Boolean(j.isClosed || j.closedDemo))
+    ];
+    const visibleAfaq = orderedAfaq.slice(0, s.jobsPageLimit);
+    const afaqCountHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي الوظائف: <b>${orderedAfaq.length}</b> (معروض ${visibleAfaq.length})</div>`;
+    const afaqLoadMoreHtml = orderedAfaq.length > visibleAfaq.length
+      ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, orderedAfaq.length - visibleAfaq.length)}) — متبقي ${orderedAfaq.length - visibleAfaq.length}</button></div>`
+      : "";
+
+    listEl.innerHTML = specHeaderHtml + afaqCountHtml + visibleAfaq.map((job) => {
       const applied = s.appliedJobIds.has(job.id);
       const featured = isFeaturedActive(job);
+      const isClosed = Boolean(job.isClosed || job.closedDemo);
       const timeStr = job.createdAtMs ? relTime(job.createdAtMs, state.lang) : "";
       const titleStr = getLocalizedText(job.title);
+      const salaryStr = getLocalizedText(job.salary).trim();
       return `
-        <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
+        <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : isClosed ? "opacity:0.94;background:#F8FAFC" : ""}">
           <div class="job-card-head">
-            <div>${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}<div class="job-title">${escapeHtml(titleStr)}</div><div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div></div>
+            <div>
+              ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+              ${isClosed ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم التوظيف — أُغلق التقديم" : "Filled — Closed"}</span>` : ""}
+              <div class="job-title">${escapeHtml(titleStr)}</div>
+              <div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div>
+            </div>
             ${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}
           </div>
-          <div class="job-tags"><span class="job-tag afaq-badge">آفاق | Afaq</span><span class="job-tag">${escapeHtml(t(job.specialty || "specOther"))}</span><span class="job-tag">📍 ${escapeHtml(getLocalizedText(job.country))}</span><span class="job-tag salary">💰 ${escapeHtml(getLocalizedText(job.salary))}</span></div>
+          <div class="job-tags">
+            <span class="job-tag afaq-badge">آفاق | Afaq</span>
+            <span class="job-tag">${escapeHtml(t(job.specialty || "specOther"))}</span>
+            <span class="job-tag">🌍 ${escapeHtml(getLocalizedText(job.country))}</span>
+            ${salaryStr ? `<span class="job-tag salary">💰 ${escapeHtml(salaryStr)}</span>` : ""}
+          </div>
           <div class="job-desc">${escapeHtml(getLocalizedText(job.requirements))}</div>
           <div class="actions-row">
-            ${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-afaq" data-id="${job.id}">${t("applyNow")}</button>`}
-            <button class="btn-report-sm btn-rep-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}" data-owner="${job.posterId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>
-            ${isSuperAdmin() && !job.isSeed && !featured ? `<button class="btn-gold btn-sm btn-feat-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
+            ${isClosed
+              ? `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم استيفاء العدد وإغلاق هذه الوظيفة بنجاح" : "Position successfully filled"}</span>`
+              : `${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-afaq" data-id="${job.id}">${t("applyNow")}</button>`}
+                 <button class="btn-report-sm btn-rep-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}" data-owner="${job.posterId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>`}
+            ${isSuperAdmin() && !job.isSeed && !featured && !isClosed ? `<button class="btn-gold btn-sm btn-feat-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
             ${isSuperAdmin() && !job.isSeed ? `<button class="btn-danger-outline btn-del-job" data-id="${job.id}">${t("deleteBtn")}</button>` : ""}
           </div>
         </div>
       `;
-    }).join("") + loadMoreHtml;
+    }).join("") + afaqLoadMoreHtml;
 
     document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
     document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
@@ -1899,7 +1918,13 @@ function renderJobsListContent(searchQ = "") {
     return;
   }
 
-  // تبويب الباحثون عن عمل (مفتوح للجميع — أي شركة موثّقة أو غير موثّقة تشوف الـ CV وأرقام التواصل عادي + تحميل تدريجي 25)
+  const visibleList = filtered.slice(0, s.jobsPageLimit);
+  const countLineHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي النتائج: <b>${filtered.length}</b> (معروض ${visibleList.length})</div>`;
+  const loadMoreHtml = filtered.length > visibleList.length
+    ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, filtered.length - visibleList.length)}) — متبقي ${filtered.length - visibleList.length}</button></div>`
+    : "";
+
+  // تبويب الباحثون عن عمل (مفتوح للجميع + تحميل تدريجي 25)
   listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((sk, idx) => {
     const pf = sk.portfolio || {};
     const name = escapeHtml(getLocalizedText(pf.fullName) || getLocalizedText(sk.posterName));
