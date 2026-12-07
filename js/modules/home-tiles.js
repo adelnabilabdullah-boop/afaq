@@ -1,4 +1,4 @@
-// ===== وحدة الرئيسية الموحّدة (v27): البنرات المصوّرة، اللايف، الاستفسار، الـ 12 أيقونة، قاعدة الـ 3 ساعات، صور الأوفلاين، وصفحات المكاتب بنظام الفيسبوك =====
+// ===== وحدة الرئيسية الموحّدة (v28): البنرات المصوّرة، خصوصية البث، الـ 12 أيقونة، قفل الـ 3 ساعات، صور الأوفلاين، ومجانية المكاتب والسياحة =====
 import { db } from "../config/firebase.js?v=15";
 import {
   addDoc,
@@ -30,7 +30,7 @@ const DEFAULT_BANNERS = [
   },
   {
     id: "def-2",
-    badge: "🎥 قاعة محاضرات لايف بلوجو آفاق",
+    badge: "🎥 قاعة محاضرات لايف بملء الشاشة",
     title: "كورسات وتدريبات معتمدة بجدول مواعيد وشهادة QR",
     subtitle: "احضر أونلاين بالبرزنتيشن والشات المباشر أو أوفلاين في مراكز معتمدة ومُراقَبة.",
     ctaText: "استكشف الكورسات الآن ←",
@@ -39,9 +39,9 @@ const DEFAULT_BANNERS = [
   },
   {
     id: "def-3",
-    badge: "⭐ ميّز إعلانك كـ باحث عن عمل",
-    title: "اجعل ملفك والـ CV في أول الصفحة أمام الشركات والمكاتب",
-    subtitle: "فعّل الإعلان المميز لزيادة فرص وصولك للشركات المعتمدة داخل وخارج مصر.",
+    badge: "⭐ ميّز إعلانك الآن",
+    title: "اجعل إعلانك أو الـ CV في أول الصفحة أمام الجميع",
+    subtitle: "متاح للباحثين عن عمل ومكاتب إلحاق العمالة والسياحة لتصدّر نتائج البحث والرئيسية.",
     ctaText: "تصفّح الوظائف والباحثين ←",
     targetTab: "jobs",
     gradient: "linear-gradient(135deg, #064E3B 0%, #0F766E 55%, #D4AF37 145%)"
@@ -125,7 +125,7 @@ const DIRECTORY_META = {
     servicesHeadingAr: "🏢 مجالات عمل الشركة", servicesHeadingEn: "🏢 Company Specialties",
     postsAr: "الشركات المعتمدة", postsEn: "Approved Companies",
     pagesAr: "الشركات (الأعلى تقييماً)", pagesEn: "Companies (Top Rated)",
-    emptyPostsAr: "الشركات المعتمدة تطلب عمالة من آفاق فقط بدون نشر مباشر.",
+    emptyPostsAr: "الشركات المعتمدة تطلب احتياجاتها من العمالة عبر منصة آفاق فقط.",
     emptyPagesAr: "لا توجد شركات معتمدة حالياً.",
     allowPostsTab: false
   },
@@ -231,7 +231,7 @@ function findUserApprovedBookingForCourse(courseId, s) {
   ) || null;
 }
 
-// ===== نافذة عرض صور وفيديوهات المحاضرة الأوفلاين للزوار + زر «استفسار عن أي حاجة» =====
+// ===== نافذة عرض صور وفيديوهات المحاضرة الأوفلاين للزوار + زر التواصل للاستفسار =====
 async function openPublicOfflineGalleryModal(course, ctx) {
   const { core, openImageLightbox, openInquiryChat } = ctx;
   const { escapeHtml, getLocalizedText } = core();
@@ -282,9 +282,9 @@ async function openPublicOfflineGalleryModal(course, ctx) {
             </div>
           `).join("")}
         </div>
-      ` : `<div class="card" style="text-align:center;color:#64748B;margin-bottom:12px">لم تُرفع صور من القاعة بعد — يمكنك الاستفسار مباشرة عن الكورس وموعده ومكانه أدناه.</div>`}
+      ` : `<div class="card" style="text-align:center;color:#64748B;margin-bottom:12px">لم تُرفع صور من القاعة بعد — يمكنك التواصل معنا في الشات للاستفسار عن تفاصيل الكورس.</div>`}
 
-      <button type="button" id="btnPubOffInquire" class="btn-primary full-width">💬 استفسار عن أي حاجة تخص هذا الكورس في الشات</button>
+      <button type="button" id="btnPubOffInquire" class="btn-primary full-width">💬 تواصل مع دعم آفاق للاستفسار عن هذا الكورس</button>
     `;
 
     body.querySelectorAll(".btn-pub-off-zoom").forEach((img) => img.addEventListener("click", () => openImageLightbox?.(img.src)));
@@ -371,7 +371,7 @@ function setupBannerSlider(root, count, ctx) {
   });
 }
 
-// ===== 1. رسم الصفحة الرئيسية المطوّرة والاحترافية =====
+// ===== 1. رسم الصفحة الرئيسية المطوّرة والمنظّمة =====
 export function renderHomeTilesView(ctx) {
   lastHomeCtx = ctx;
   const container = document.getElementById("homeDynamicContent");
@@ -399,7 +399,6 @@ export function renderHomeTilesView(ctx) {
   const topRated = getTopRated(10);
   const fbUrl = (s.transferSettings?.facebookUrl || "").trim();
 
-  // فلترة البنرات النشطة وغير المنتهية
   const now = Date.now();
   const activeBanners = (s.banners || []).filter((b) => {
     if (b.active === false) return false;
@@ -411,11 +410,13 @@ export function renderHomeTilesView(ctx) {
   });
   const bannersToShow = activeBanners.length ? activeBanners : DEFAULT_BANNERS;
 
-  const liveSessions = (s.liveSessions || []).filter((ls) => ls.status === "live" || ls.status === "scheduled");
-  const liveNowCount = liveSessions.filter((ls) => ls.status === "live").length;
+  // لا يظهر في الرئيسية إلا الندوات العامة المعلنة صراحة (isPublic: true) — محاضرات الكورسات والبث الداخلي مخفية تماماً عن العامة
+  const publicLiveSessions = (s.liveSessions || []).filter(
+    (ls) => ls.isPublic === true && (ls.status === "live" || ls.status === "scheduled")
+  );
 
   container.innerHTML = `
-    <!-- 0. شريط الإعلان العاجل (يُفعّل من الإدارة) -->
+    <!-- 0. شريط الإعلان العاجل (يظهر فقط عند تفعيله من الإدارة) -->
     ${s.urgentBanner?.active && s.urgentBanner?.text ? `
       <div style="background:linear-gradient(90deg,#991B1B,#DC2626);color:#fff;padding:9px 13px;border-radius:12px;font-size:12.5px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 12px rgba(220,38,38,0.22)">
         <span>📢</span><span>${escapeHtml(s.urgentBanner.text)}</span>
@@ -454,25 +455,15 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 2. شريط الاختصارات السريع: استفسار عن أي حاجة + اللايف الآن -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-      <button type="button" id="btnHomeQuickInquiry" class="btn-primary btn-sm" style="padding:10px 8px;border-radius:13px;font-size:12.5px">
-        💬 ${isAr ? "استفسار عن أي حاجة" : "Ask Anything (Support)"}
-      </button>
-      <button type="button" id="btnHomeQuickLive" class="btn-gold btn-sm" style="padding:10px 8px;border-radius:13px;font-size:12.5px;${liveNowCount ? "background:#DC2626;color:#fff;border-color:#DC2626" : ""}">
-        ${liveNowCount ? `🔴 لايف الآن (${liveNowCount})` : `🎥 ${isAr ? "المحاضرات اللايف" : "Live Lectures"}`}
-      </button>
-    </div>
-
-    <!-- 3. شريط المحاضرات اللايف والمجدولة الآن -->
-    ${liveSessions.length ? `
+    <!-- 2. شريط الندوات العامة المفتوحة (يظهر فقط لو الإدارة فتحت ندوة عامة للجميع) -->
+    ${publicLiveSessions.length ? `
       <div class="home-block" id="homeLiveStripBlock">
         <div class="home-block-title">
-          <span>🔴 ${isAr ? "محاضرات لايف ومجدولة" : "Live & Scheduled Lectures"}</span>
-          <span class="muted-xs">${liveSessions.length}</span>
+          <span>🔴 ${isAr ? "ندوات آفاق العامة المباشرة" : "Public Live Seminars"}</span>
+          <span class="muted-xs">${publicLiveSessions.length}</span>
         </div>
         <div class="h-scroll-strip">
-          ${liveSessions.slice(0, 10).map((ls) => `
+          ${publicLiveSessions.slice(0, 8).map((ls) => `
             <div class="pro-mini-entity" style="flex:0 0 242px;border-color:${ls.status === "live" ? "#FCA5A5" : "#FDE68A"};background:${ls.status === "live" ? "#FFF5F5" : "#FFFBEB"}">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:${ls.status === "live" ? "#DC2626;color:#fff" : "#D97706;color:#fff"}">
@@ -480,10 +471,10 @@ export function renderHomeTilesView(ctx) {
                 </span>
                 <span class="muted-xs">${escapeHtml(ls.scheduledDate || "")} ${escapeHtml(ls.startTime || "")}</span>
               </div>
-              <div style="font-weight:800;font-size:13px;color:#0B1F3A;margin-bottom:2px">${escapeHtml(ls.courseTitle || "محاضرة آفاق")}</div>
+              <div style="font-weight:800;font-size:13px;color:#0B1F3A;margin-bottom:2px">${escapeHtml(ls.courseTitle || "ندوة آفاق")}</div>
               <div class="muted-xs" style="margin-bottom:8px">${escapeHtml(ls.lectureTitle || "")} • ${escapeHtml(ls.trainerName || "")}</div>
               <button type="button" class="btn-primary btn-sm full-width btn-join-home-live" data-sid="${escapeHtml(ls.id)}">
-                ${ls.status === "live" ? "🎥 دخول القاعة الآن" : "🚪 معاينة القاعة والملفات"}
+                ${ls.status === "live" ? "🎥 دخول الندوة الآن" : "🚪 معاينة الندوة"}
               </button>
             </div>
           `).join("")}
@@ -491,23 +482,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 4. كارت طلب عمالة من آفاق -->
-    <div class="manpower-cta-card">
-      <div>
-        <div style="font-size:14.5px;font-weight:800">${t("requestManpowerBtn")}</div>
-        <p>${isAr ? "مخصص للشركات ومكاتب إلحاق العمالة والسياحة الموثّقة — أرسل احتياجك وتصلك خلاصة المرشحين." : "Exclusively for verified Companies & Agencies — receive curated candidate shortlists."}</p>
-      </div>
-      <button id="btnHomeManpower" class="btn-gold">${t("requestManpowerBtn")}</button>
-    </div>
-
-    ${(isSuperAdmin() || (isTrainerOrCenter() && !needsVerifyLock)) ? `
-      <div class="actions-row" style="margin-top:0;margin-bottom:14px">
-        ${isSuperAdmin() ? `<button id="btnOpenHomePost" class="btn-primary full-width">${t("addHomePostBtn")}</button>` : ""}
-        ${(isTrainerOrCenter() || isSuperAdmin()) ? `<button id="btnOpenTrainerCourse" class="btn-gold full-width">${t("submitTrainerCourseBtn")}</button>` : ""}
-      </div>
-    ` : ""}
-
-    <!-- 5. نفس تقسيمة الـ 12 أيقونة السريعة بديزاين مطوّر -->
+    <!-- 3. شبكة الـ 12 أيقونة السريعة بديزاين مطوّر -->
     <div class="home-block">
       <div class="home-block-title"><span>⚡ ${isAr ? "الأقسام السريعة" : "Quick Sections"}</span></div>
       <div class="home-tiles-grid">
@@ -520,7 +495,23 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 6. شريط الإعلانات المميزة والباحثين عن عمل المميّزين -->
+    <!-- 4. كارت طلب عمالة من آفاق (للشركات داخل وخارج مصر والمكاتب الموثّقة) -->
+    <div class="manpower-cta-card">
+      <div>
+        <div style="font-size:14.5px;font-weight:800">${t("requestManpowerBtn")}</div>
+        <p>${isAr ? "للشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة الموثّقة — أرسل احتياجك من العمالة وتصلك خلاصة المرشحين." : "For verified Companies (Local & Abroad) & Agencies — send your staffing needs."}</p>
+      </div>
+      <button id="btnHomeManpower" class="btn-gold">${t("requestManpowerBtn")}</button>
+    </div>
+
+    ${(isSuperAdmin() || (isTrainerOrCenter() && !needsVerifyLock)) ? `
+      <div class="actions-row" style="margin-top:0;margin-bottom:14px">
+        ${isSuperAdmin() ? `<button id="btnOpenHomePost" class="btn-primary full-width">${t("addHomePostBtn")}</button>` : ""}
+        ${(isTrainerOrCenter() || isSuperAdmin()) ? `<button id="btnOpenTrainerCourse" class="btn-gold full-width">${t("submitTrainerCourseBtn")}</button>` : ""}
+      </div>
+    ` : ""}
+
+    <!-- 5. شريط الإعلانات المميزة والباحثين عن عمل المميّزين -->
     ${featuredItems.length ? `
       <div class="home-block">
         <div class="home-block-title">
@@ -544,7 +535,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 7. شريط الكورسات المعتمدة (مع قاعدة غلق الاشتراك قبل 3 ساعات + صور الأوفلاين + زر الاستفسار) -->
+    <!-- 6. شريط الكورسات المعتمدة (بقاعدة غلق الاشتراك قبل 3 ساعات + صور الأوفلاين + استفسار) -->
     <div class="home-block">
       <div class="home-block-title">
         <span>🎓 ${t("homeCoursesTitle")}</span>
@@ -593,7 +584,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 8. شريط الصفحات الموثّقة الأعلى تقييماً -->
+    <!-- 7. شريط الصفحات الموثّقة الأعلى تقييماً -->
     ${topRated.length ? `
       <div class="home-block">
         <div class="home-block-title">
@@ -630,7 +621,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 9. شريط نصائح التوظيف والعمل -->
+    <!-- 8. شريط نصائح التوظيف والعمل -->
     <div class="home-block">
       <div class="home-block-title">
         <span>💡 ${t("homeAdviceTitle")}</span>
@@ -645,6 +636,15 @@ export function renderHomeTilesView(ctx) {
           </div>
         `).join("")}
       </div>
+    </div>
+
+    <!-- 9. كارت مركز الدعم المباشر (مكان شيك وواضح بدل الزرار العشوائي فوق) -->
+    <div id="btnHomeSupportCard" class="card" style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;border:1px solid rgba(212,175,55,0.45);display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px">
+      <div>
+        <div style="font-weight:800;font-size:14px;color:#FDE68A">🎧 ${isAr ? "مركز خدمة عملاء ودعم آفاق المباشر" : "Afaq Live Support Center"}</div>
+        <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px">${isAr ? "تواصل معنا مباشرة داخل شات التطبيق لأي استفسار أو مساعدة." : "Chat directly with Afaq support inside the app."}</div>
+      </div>
+      <span class="btn-gold btn-sm" style="flex-shrink:0">${isAr ? "فتح الشات ←" : "Chat →"}</span>
     </div>
 
     <!-- 10. فيسبوك آفاق -->
@@ -663,22 +663,11 @@ export function renderHomeTilesView(ctx) {
   setupBannerSlider(container, bannersToShow.length, ctx);
 
   document.getElementById("btnHomeGoVerifyNow")?.addEventListener("click", () => ctx.openAccountWithTab("verify"));
-  document.getElementById("btnHomeQuickInquiry")?.addEventListener("click", () => openInquiryChat?.(""));
-  document.getElementById("btnHomeQuickLive")?.addEventListener("click", () => {
-    const strip = document.getElementById("homeLiveStripBlock");
-    if (strip) strip.scrollIntoView({ behavior: "smooth", block: "center" });
-    else {
-      s.activeDirectoryType = "courses";
-      s.directorySubTab = "posts";
-      s.selectedOfficeId = null;
-      core().openTab("agencies");
-      renderTileDirectoryView(ctx);
-    }
-  });
+  document.getElementById("btnHomeSupportCard")?.addEventListener("click", () => openInquiryChat?.(""));
 
   container.querySelectorAll(".btn-join-home-live").forEach((b) => {
     b.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
       mod.openLiveClassroom(b.dataset.sid);
     });
   });
@@ -704,7 +693,7 @@ export function renderHomeTilesView(ctx) {
     if (!isSuperAdmin() && (state.userData?.role || "seeker") === "seeker") {
       const goSettings = await core().showConfirm({
         title: t("requestManpowerBtn"),
-        bodyHtml: isAr ? "هذه الخدمة مخصصة لحسابات <b>الشركات ومكاتب العمالة والسياحة الموثّقة فقط</b>." : "Exclusively for verified Companies & Agencies.",
+        bodyHtml: isAr ? "هذه الخدمة مخصصة لحسابات <b>الشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة الموثّقة فقط</b>." : "Exclusively for verified Companies & Agencies.",
         okText: isAr ? "الذهاب للإعدادات" : "Open Settings"
       });
       if (goSettings) ctx.openAccountWithTab("settings");
@@ -799,7 +788,7 @@ export function renderHomeTilesView(ctx) {
   document.getElementById("btnHomeFacebook")?.addEventListener("click", (e) => {
     if (!fbUrl) {
       e.preventDefault();
-      core().showToast(isSuperAdmin() ? "أضف رابط الفيسبوك من لوحة الإدارة ← الأسعار والإشعارات." : "سيتم تفعيل رابط صفحة فيسبوك قريباً.");
+      core().showToast(isSuperAdmin() ? "أضف رابط الفيسبوك من لوحة الإدارة ← الرسوم والعملات والإشعارات." : "سيتم تفعيل رابط صفحة فيسبوك قريباً.");
     }
   });
 
@@ -833,7 +822,7 @@ export function renderTileDirectoryView(ctx) {
   const meta = DIRECTORY_META[dirType] || DIRECTORY_META.agency;
   const subTab = s.directorySubTab || "pages";
 
-  // ===== أ) صفحة المكتب / السياحة / الشركة / المدرب (نظام فيسبوك) =====
+  // ===== أ) صفحة الجهة الرسمية (نظام الفيسبوك) =====
   if (s.selectedOfficeId) {
     const allOffices = [
       ...getAllOfficesByType("agency"),
@@ -862,7 +851,7 @@ export function renderTileDirectoryView(ctx) {
     const activeSub = isSubscribed(office);
     const showBlueCheck = Boolean(office.verified) && activeSub;
 
-    // السماح بالنشر المباشر على الصفحة بنظام فيسبوك لمكاتب إلحاق العمالة والسياحة الموثّقة فقط (أو المدير العام)
+    // النشر المباشر متاح فقط لمكاتب إلحاق العمالة وشركات السياحة الموثّقة (مجاني حالياً) — الشركات تطلب عمالة من آفاق فقط
     const canFbPublish = Boolean((isSuperAdmin() || (isOwner && office.verified && activeSub)) && ["agency", "tourism"].includes(rawOfficeType));
 
     const nameStr = getLocalizedText(office.name);
@@ -933,10 +922,10 @@ export function renderTileDirectoryView(ctx) {
         <div class="expiry-banner danger">⚠️ هذه الجهة حالياً <b>غير مسجّلة من آفاق</b> بسبب انتهاء الاشتراك الشهري.</div>
       ` : ""}
 
-      <!-- صندوق النشر المباشر على صفحته بنظام الفيسبوك (لمكاتب العمالة والسياحة الموثّقة فقط) -->
+      <!-- صندوق النشر المباشر المجاني لمكاتب إلحاق العمالة والسياحة الموثّقة -->
       ${canFbPublish ? `
         <div class="fb-composer-card">
-          <div class="fb-composer-head">✍️ انشر منشوراً جديداً على صفحتك الرسمية (يظهر فوراً على صفحتك وفي الدليل)</div>
+          <div class="fb-composer-head">✍️ انشر منشوراً جديداً على صفحتك الرسمية (مجاني حالياً — ويمكنك تمييزه ⭐ بعد النشر)</div>
           <input type="text" id="fbQuickTitle" class="input" placeholder="عنوان الوظيفة أو العرض السياحي *" />
           <div class="form-row">
             <input type="text" id="fbQuickCountry" class="input" placeholder="الدولة (مثلاً: السعودية / الإمارات)" />
@@ -949,9 +938,14 @@ export function renderTileDirectoryView(ctx) {
             <button type="button" id="fbQuickPublishBtn" class="btn-primary btn-sm">نشر على صفحتي 🚀</button>
           </div>
         </div>
+      ` : (isOwner && isCompany && office.verified ? `
+        <div class="company-info-banner" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span>🏬 حساب الشركات المعتمدة (داخل وخارج مصر) مخصص لطلب العمالة عبر <b>منصة آفاق</b> بدون نشر مباشر.</span>
+          <button type="button" id="btnCompanyPageManpower" class="btn-gold btn-sm">📋 اطلب عمالة من آفاق الآن</button>
+        </div>
       ` : (isOwner && !office.verified ? `
-        <div class="expiry-banner danger" style="margin-bottom:10px">🔒 لا يمكنك النشر على صفحتك قبل توثيق الحساب من تبويب «التوثيق» وموافقة إدارة آفاق.</div>
-      ` : "")}
+        <div class="expiry-banner danger" style="margin-bottom:10px">🔒 لا يمكنك النشر أو التعامل قبل توثيق الحساب من تبويب «التوثيق» وموافقة إدارة آفاق.</div>
+      ` : ""))}
 
       <!-- منشورات الصفحة أو كورساتها -->
       ${(isCenter || isTrainer) ? `
@@ -1059,7 +1053,8 @@ export function renderTileDirectoryView(ctx) {
       </div>
     `;
 
-    // ربط صندوق النشر السريع على الصفحة بنظام الفيسبوك
+    tab.querySelector("#btnCompanyPageManpower")?.addEventListener("click", () => ctx.openManpowerModal());
+
     tab.querySelector("#fbQuickImgFile")?.addEventListener("change", async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
@@ -1082,29 +1077,18 @@ export function renderTileDirectoryView(ctx) {
           core().createBilingualText(bodyVal)
         ]);
         await addDoc(collection(db, "agency_posts"), {
-          officeType: rawOfficeType,
-          agencyId: office.id,
-          posterId: state.user.uid,
+          officeType: rawOfficeType, agencyId: office.id, posterId: state.user.uid,
           agencyName: office.name || { ar: nameStr, en: nameStr },
           agencyVerified: Boolean(office.verified),
-          specialty: "specOther",
-          title: titleBi,
-          country: countryBi,
-          salary: salaryBi,
-          requirements: reqsBi,
-          imageData: pendingFbPostImg,
-          featured: false,
-          featuredUntilMs: 0,
-          createdAt: serverTimestamp(),
-          createdAtMs: Date.now()
+          specialty: "specOther", title: titleBi, country: countryBi, salary: salaryBi,
+          requirements: reqsBi, imageData: pendingFbPostImg,
+          featured: false, featuredUntilMs: 0,
+          createdAt: serverTimestamp(), createdAtMs: Date.now()
         });
         pendingFbPostImg = "";
         core().showToast("تم نشر المنشور على صفحتك الرسمية بنجاح ✅");
         await loadAllData();
-      } catch (err) {
-        core().showToast(err.message);
-        btn.disabled = false;
-      }
+      } catch (err) { core().showToast(err.message); btn.disabled = false; }
     });
 
     document.getElementById("btnBackDirList").addEventListener("click", () => { s.selectedOfficeId = null; renderTileDirectoryView(ctx); });
@@ -1208,6 +1192,10 @@ export function renderTileDirectoryView(ctx) {
       </div>
       ${canPublishHere ? `<button id="btnDirAction" class="btn-gold btn-sm">${isCoursesOnly ? t("submitTrainerCourseBtn") : t("postOfficeAdBtn")}</button>` : ""}
     </div>
+
+    ${dirType === "company" ? `
+      <div class="company-info-banner">🏬 دليل الشركات المعتمدة (داخل وخارج مصر) — تسجيل مجاني وتطلب احتياجاتها من العمالة عبر <b>منصة آفاق</b> فقط.</div>
+    ` : ""}
 
     ${allowPostsTab ? `
       <div class="sub-tabs">
@@ -1405,7 +1393,6 @@ export function renderTileDirectoryView(ctx) {
   drawBody();
 }
 
-// ربط مباشر للاستدعاءات من account-admin.js و admin-panel.js بدون الحاجة لـ pro-home-pages.js
 window.AfaqProHome = {
   refreshHomeWidgets: () => { if (lastHomeCtx?.loadAllData) lastHomeCtx.loadAllData(); else if (lastHomeCtx) renderHomeTilesView(lastHomeCtx); },
   openEntityPage: (uid) => {
