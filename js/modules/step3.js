@@ -1,5 +1,5 @@
-// ===== النواة الرئيسية الموحّدة لـ step3 (v28 — خصوصية البث المباشر + مجانية المكاتب والسياحة حالياً + الشركات لطلب العمالة فقط + قفل الـ 3 ساعات + عملة متغيرة) =====
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
+// ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=29";
 import {
   doc,
   getDoc,
@@ -21,14 +21,16 @@ import {
   SEED_ADVICE,
   SEED_FEATURED,
   SEED_AGENCIES,
+  SEED_COMPANIES,
+  SEED_TRAINERS,
   SEED_AGENCY_POSTS,
   SEED_TOURISM_OFFICES,
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=15";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=28";
-import { renderAccountExtrasView } from "./account-admin.js?v=28";
+} from "../data/catalog.js?v=29";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=29";
+import { renderAccountExtrasView } from "./account-admin.js?v=29";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -36,6 +38,7 @@ import {
   toggleCourseGroupLock,
   openCourseBookingModalV2,
   confirmPendingCourseBooking,
+  handleTraineeCancelBooking,
   openTrainerAttendanceDashboard,
   handleAdminApproveCourseCancel,
   handleAdminApproveCoursePostpone,
@@ -44,8 +47,9 @@ import {
   payPendingHardcopyRequest,
   openBrandAssetsDownloadModal,
   deductTrainerPendingBalance,
-  toggleCourseFundsFreeze
-} from "./courses-system.js?v=28";
+  toggleCourseFundsFreeze,
+  parseCairoDateTimeMs
+} from "./courses-system.js?v=29";
 import {
   openSingleCVPreview as openSingleCVPreviewExtra,
   openPublicCVByUid as openPublicCVByUidExtra,
@@ -53,15 +57,19 @@ import {
   startChatsListener,
   startDirectChat as startDirectChatExtra,
   openChatThread as openChatThreadExtra,
+  openChatById as openChatByIdExtra,
+  openOrCreateManpowerChat as openOrCreateManpowerChatExtra,
   renderChatTab as renderChatTabExtra,
   openAtsModal as openAtsModalExtra,
   handleBulkPrintCVs,
   handleExportExcel
-} from "./step3-extra.js?v=21";
+} from "./step3-extra.js?v=29";
 
 const TRAINER_TITLE_OPTIONS = ["المدرب", "المدرب الدكتور", "الدكتور", "المهندس", "الأستاذ", "الخبير"];
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const JOBS_BATCH_SIZE = 25;
 
 const REPORT_REASONS_BY_CATEGORY = {
   course: {
@@ -139,18 +147,26 @@ const s = {
   jobsSubTab: "afaq",
   jobsViewMode: "all",
   selectedJobSpec: null,
+  jobsPageLimit: JOBS_BATCH_SIZE,
   accountSubTab: "portfolio",
   adminSubTab: "live",
+  walletPrefillAmount: 0,
+  walletPrefillReason: "",
   cvTheme: localStorage.getItem("afaq_cv_theme") || "navy",
   activeCvPreviewData: null,
   transferSettings: {
     ...DEFAULT_TRANSFER_SETTINGS,
     currencySymbol: "ج.م",
+    showDemoCatalog: true,
     paymobEnabled: true,
+    paymobApplePayEnabled: true,
+    paymobGooglePayEnabled: true,
     paymobWorkerUrl: "",
     paymobPaymentLink: "",
     subscriptionsFreeNow: true,
+    officesFreeMode: true,
     facebookUrl: "",
+    supportEmail: "",
     freeTrialEnabled: true,
     freeTrialDays: 15,
     subPriceAgency: 0,
@@ -159,6 +175,7 @@ const s = {
     featuredPrice7d: 100,
     featuredPrice30d: 250,
     trainerDepositEGP: 100,
+    courseDepositEGP: 100,
     courseCommissionPct: 15,
     hardcopyCertPriceEGP: 300
   },
@@ -238,6 +255,7 @@ const isSuperAdmin = () => (core()?.state?.user?.email?.toLowerCase() || "") ===
 const isAdminOrStaff = () => isSuperAdmin() || Boolean(window.AfaqRBAC?.isStaff());
 const isPageOwnerAccount = () => core()?.isPageOwnerRole(core()?.state?.userData?.role);
 const isTrainerOrCenter = () => ["trainer", "center"].includes(core()?.state?.userData?.role);
+const isDemoCatalogEnabled = () => s.transferSettings?.showDemoCatalog !== false;
 
 function isUnverifiedBusiness() {
   const st = core()?.state;
@@ -266,9 +284,9 @@ function requireVerifiedAccount() {
   return false;
 }
 
-// ===== العملة الديناميكية + مجانية المكاتب والسياحة حالياً + قفل الـ 3 ساعات =====
+// ===== العملة + مجانية المكاتب + الأسعار + قفل الـ 3 ساعات بتوقيت القاهرة =====
 const getCurrency = () => (s.transferSettings?.currencySymbol || "").trim() || core()?.t("egp") || "ج.م";
-const isSubscriptionsFreeNow = () => s.transferSettings?.subscriptionsFreeNow !== false;
+const isSubscriptionsFreeNow = () => s.transferSettings?.subscriptionsFreeNow !== false && s.transferSettings?.officesFreeMode !== false;
 const getTrialDays = () => (s.transferSettings.freeTrialEnabled === false ? 0 : Math.max(0, Number(s.transferSettings.freeTrialDays ?? 15)));
 const getSubscriptionPrice = (role) => {
   if (isSubscriptionsFreeNow()) return 0;
@@ -276,35 +294,40 @@ const getSubscriptionPrice = (role) => {
     : role === "tourism" ? Math.max(0, Number(s.transferSettings.subPriceTourism ?? 0))
     : role === "agency" ? Math.max(0, Number(s.transferSettings.subPriceAgency ?? 0)) : 0;
 };
-const getFeaturedPlanPrice = (days) => Number(days) >= 30 ? Math.max(0, Number(s.transferSettings.featuredPrice30d ?? 250)) : Math.max(0, Number(s.transferSettings.featuredPrice7d ?? 100));
-const getTrainerDepositEGP = () => Math.max(0, Number(s.transferSettings.trainerDepositEGP ?? 100));
+const getFeaturedPlanPrice = (days) => Number(days) >= 30
+  ? Math.max(0, Number(s.transferSettings.featuredPrice30d ?? s.transferSettings.featuredPrice30EGP ?? 250))
+  : Math.max(0, Number(s.transferSettings.featuredPrice7d ?? s.transferSettings.featuredPrice7EGP ?? 100));
+const getTrainerDepositEGP = () => Math.max(0, Number(s.transferSettings.courseDepositEGP ?? s.transferSettings.trainerDepositEGP ?? 100));
 const getCourseCommissionPct = () => Math.max(0, Number(s.transferSettings.courseCommissionPct ?? 15));
 const getHardcopyCertPrice = () => Math.max(0, Number(s.transferSettings.hardcopyCertPriceEGP ?? 300));
 
+function getCourseStartAtMs(course) {
+  if (!course) return 0;
+  if (Number(course.startAtMs) > 0) return Number(course.startAtMs);
+  if (Array.isArray(course.schedule) && course.schedule.length) {
+    const first = course.schedule[0];
+    if (Number(first?.startAtMs) > 0) return Number(first.startAtMs);
+    const ms = parseCairoDateTimeMs(first?.date || course.startDate, first?.timeFrom || course.timeFrom || "20:00");
+    if (ms) return ms;
+  }
+  return parseCairoDateTimeMs(course.startDate || course.courseStartDate, course.timeFrom || course.courseTimeFrom || course.startTime || "20:00");
+}
+
 export function getCourseRegistrationStatus(course) {
   if (!course) return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
-  if (course.cancelled) {
-    return { closed: true, started: true, hoursLeft: 0, labelAr: "⛔ ملغي", labelEn: "Cancelled" };
-  }
-  const dateStr = String(course.startDate || "").trim();
-  if (!dateStr) return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
+  if (course.cancelled) return { closed: true, started: true, hoursLeft: 0, labelAr: "⛔ ملغي", labelEn: "Cancelled" };
+  if (course.completedDemo) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم التنفيذ — انتهى الكورس", labelEn: "✅ Completed" };
 
-  const firstSchedTime = Array.isArray(course.schedule) && course.schedule[0]?.timeFrom ? course.schedule[0].timeFrom : "";
-  const timeStr = String(course.timeFrom || course.startTime || firstSchedTime || "18:00").trim();
-  const normalizedTime = /^\d{2}:\d{2}$/.test(timeStr) ? `${timeStr}:00` : "18:00:00";
-  const startDt = new Date(`${dateStr}T${normalizedTime}`);
-  if (Number.isNaN(startDt.getTime())) {
-    return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
-  }
+  const startMs = getCourseStartAtMs(course);
+  if (!startMs) return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
 
   const now = Date.now();
-  const startMs = startDt.getTime();
   const cutoffMs = startMs - THREE_HOURS_MS;
   const started = now >= startMs;
   const closed = now >= cutoffMs;
   const hoursLeft = Math.max(0, Math.ceil((cutoffMs - now) / (60 * 60 * 1000)));
 
-  if (started) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم — انتهى موعد الاشتراك", labelEn: "✅ Closed — Started" };
+  if (started) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم التنفيذ — انتهى موعد الاشتراك", labelEn: "✅ Closed — Started" };
   if (closed) return { closed: true, started: false, hoursLeft: 0, labelAr: "✅ تم — أُغلق الاشتراك (قبل البدء بـ 3 ساعات)", labelEn: "✅ Closed (3h cutoff)" };
   return { closed: false, started: false, hoursLeft, labelAr: "🟢 الاشتراك متاح", labelEn: "🟢 Open" };
 }
@@ -330,7 +353,6 @@ function formatCourseModeLine(c) {
   return isAr ? "🎥 أونلاين (قاعة آفاق اللايف)" : "🎥 Online (Afaq Live)";
 }
 
-// النشر المباشر للمكاتب: مكاتب إلحاق العمالة وشركات السياحة الموثّقة فقط (مجاني حالياً) — الشركات لا تنشر بل تطلب عمالة من آفاق فقط
 function canPostOfficeAd(targetType = "") {
   if (isSuperAdmin()) return true;
   if (!core()?.state?.userData || core()?.state?.isAccountSuspended || isUnverifiedBusiness()) return false;
@@ -342,7 +364,9 @@ function canPostOfficeAd(targetType = "") {
 }
 
 function isEntitySubscribed(office) {
-  if (!office || office.isSeed || !SUBSCRIPTION_ROLES.includes(office.officeType)) return true;
+  if (!office) return false;
+  if (office.unregisteredDirectory) return false;
+  if (office.isSeed || !SUBSCRIPTION_ROLES.includes(office.officeType)) return true;
   if (isSubscriptionsFreeNow() || getSubscriptionPrice(office.officeType) <= 0) return true;
   const paidEnd = Number(office.subPaidEndsAtMs || 0);
   const trialEnd = Number(office.subTrialEndsAtMs || 0);
@@ -360,32 +384,37 @@ function getOfficeReviews(officeId) {
 
 function getOfficeRatingStats(officeId) {
   const list = s.reviews.filter((r) => r.officeId === officeId);
-  if (!list.length) return { avg: 0, count: 0 };
-  return { avg: list.reduce((acc, r) => acc + Number(r.rating || 0), 0) / list.length, count: list.length };
+  if (list.length) return { avg: list.reduce((acc, r) => acc + Number(r.rating || 0), 0) / list.length, count: list.length };
+  const seedTr = SEED_TRAINERS.find((x) => x.id === officeId);
+  if (seedTr && isDemoCatalogEnabled()) return { avg: Number(seedTr.ratingAvg || 0), count: Number(seedTr.ratingCount || 0) };
+  return { avg: 0, count: 0 };
 }
 
 function sortOfficesByRating(list) {
   return [...list].sort((a, b) => {
     const sa = getOfficeRatingStats(a.id);
     const sb = getOfficeRatingStats(b.id);
-    if (sb.avg !== sa.avg) return sb.avg - sa.avg;
-    if (sb.count !== sa.count) return sb.count - sa.count;
+    const avgA = sa.count > 0 ? sa.avg : Number(a.ratingAvg || 0);
+    const avgB = sb.count > 0 ? sb.avg : Number(b.ratingAvg || 0);
+    if (avgB !== avgA) return avgB - avgA;
+    const cntA = sa.count > 0 ? sa.count : Number(a.ratingCount || 0);
+    const cntB = sb.count > 0 ? sb.count : Number(b.ratingCount || 0);
+    if (cntB !== cntA) return cntB - cntA;
     const diffVer = (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
     if (diffVer !== 0) return diffVer;
     return (Number(b.updatedAtMs || b.createdAtMs) || 0) - (Number(a.updatedAtMs || a.createdAtMs) || 0);
   });
 }
 
-function getTopRatedEntities(limit = 10) {
+function getTopRatedEntities(limit = 12) {
   const seen = new Set();
-  const combined = [...s.agencyPages.filter((p) => Boolean(p.verified)), ...SEED_AGENCIES, ...SEED_TOURISM_OFFICES, ...SEED_SERVICE_OFFICES].filter((item) => {
-    if (!item?.id || seen.has(item.id) || !isEntitySubscribed(item)) return false;
+  const demoTrs = isDemoCatalogEnabled() ? SEED_TRAINERS.slice(0, 10) : [];
+  const combined = [...s.agencyPages.filter((p) => Boolean(p.verified) && !p.unregisteredDirectory), ...demoTrs].filter((item) => {
+    if (!item?.id || seen.has(item.id) || item.unregisteredDirectory || !isEntitySubscribed(item)) return false;
     seen.add(item.id);
     return true;
   });
-  const sorted = sortOfficesByRating(combined);
-  const prioritized = sorted.filter((x) => getOfficeRatingStats(x.id).count > 0 || x.verified);
-  return (prioritized.length ? prioritized : sorted).slice(0, limit);
+  return sortOfficesByRating(combined).slice(0, limit);
 }
 
 function canUserRateTrainer(office) {
@@ -438,7 +467,7 @@ async function deleteOfficeReview(reviewId) {
 
 async function refundTrainerDepositIfPaid(course, reasonAr = "إلغاء الكورس من طرف آفاق") {
   const amt = Number(course?.depositPaidEGP || 0);
-  if (!amt || course?.depositRefunded || !course?.trainerId) return;
+  if (!amt || course?.depositRefunded || course?.depositForfeited || !course?.trainerId) return;
   const cur = getCurrency();
   try {
     const uSnap = await getDoc(doc(db, "users", course.trainerId));
@@ -447,7 +476,8 @@ async function refundTrainerDepositIfPaid(course, reasonAr = "إلغاء الك�
     core().sendNotification({
       userId: course.trainerId, type: "deposit_refunded",
       titleAr: `تم رد مبلغ جدية الكورس (${amt} ${cur}) لمحفظتك ✓`, titleEn: `Course Deposit Refunded (${amt}) ✓`,
-      bodyAr: `تم إعادة مبلغ الجدية (${amt} ${cur}) لمحفظتك بسبب: ${reasonAr}.`, bodyEn: `Your deposit was refunded.`
+      bodyAr: `تم إعادة مبلغ الجدية (${amt} ${cur}) لمحفظتك بدون أي تأثير على التقييم بسبب: ${reasonAr}.`, bodyEn: `Your deposit was refunded.`,
+      route: { tab: "account", subTab: "wallet" }
     });
   } catch (_) {}
 }
@@ -500,10 +530,10 @@ function formatWhatsAppUrl(phone, text = "") {
   return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
 }
 
-function canCancelAtLeastOneDayBefore(startDateStr) {
-  if (!startDateStr) return true;
-  const start = new Date(`${startDateStr}T00:00:00`);
-  return Number.isNaN(start.getTime()) ? true : new Date() <= new Date(start.getTime() - 24 * 60 * 60 * 1000);
+function canCancelAtLeast24hBefore(courseOrBooking) {
+  const startMs = getCourseStartAtMs(courseOrBooking);
+  if (!startMs) return true;
+  return (startMs - Date.now()) >= TWENTY_FOUR_HOURS_MS;
 }
 
 const formatDateShort = (ms) => ms ? new Date(ms).toLocaleDateString(core().state.lang === "ar" ? "ar-EG" : "en-US") : "-";
@@ -531,7 +561,46 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${core().t(key)}</span>`;
 }
 
-// ===== القاعة اللايف الموحّدة (live-classroom.js v28 بملء الشاشة ورفع PDF مباشر) =====
+// ===== التحويل الفوري للمحفظة مع تعبئة المبلغ الناقص تلقائياً =====
+function openWalletWithPrefill(amount = 0, reason = "") {
+  s.walletPrefillAmount = Math.max(0, Math.ceil(Number(amount || 0)));
+  s.walletPrefillReason = String(reason || "").trim();
+  openAccountWithTab("wallet");
+}
+
+// ===== القاعة اللايف الموحّدة (v29: فتح تلقائي قبل المحاضرة بـ 3 ساعات + مراقب تأخر المدرب) =====
+function pickNearestLecture(course) {
+  const sched = Array.isArray(course?.schedule) ? course.schedule : [];
+  const now = Date.now();
+  if (sched.length) {
+    const active = sched.find((l) => {
+      const sMs = Number(l.startAtMs || parseCairoDateTimeMs(l.date, l.timeFrom || course.timeFrom));
+      const eMs = Number(l.endAtMs || (sMs ? sMs + 3 * 3600000 : 0));
+      return eMs > now - 30 * 60000;
+    });
+    const chosen = active || sched[0];
+    const startAtMs = Number(chosen.startAtMs || parseCairoDateTimeMs(chosen.date, chosen.timeFrom || course.timeFrom));
+    return {
+      sessionId: chosen.sessionId || `course_${course.id}_lec_${chosen.number || 1}`,
+      lectureTitle: chosen.title || "المحاضرة المباشرة",
+      lectureNumber: chosen.number || 1,
+      scheduledDate: chosen.date || course.startDate || "",
+      startTime: chosen.timeFrom || course.timeFrom || "20:00",
+      endTime: chosen.timeTo || course.timeTo || "22:00",
+      startAtMs
+    };
+  }
+  return {
+    sessionId: `course_${course.id}_lec_1`,
+    lectureTitle: "المحاضرة المباشرة",
+    lectureNumber: 1,
+    scheduledDate: course?.startDate || "",
+    startTime: course?.timeFrom || "20:00",
+    endTime: course?.timeTo || "22:00",
+    startAtMs: getCourseStartAtMs(course)
+  };
+}
+
 async function openLiveClassroomModal(course, options = {}) {
   const user = core()?.state?.user;
   if (!user) {
@@ -540,7 +609,7 @@ async function openLiveClassroomModal(course, options = {}) {
     return;
   }
   const titleAr = core().getLocalizedText(course?.title, "ar") || core().getLocalizedText(course?.title) || "محاضرة آفاق المباشرة";
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
 
   if (options.practiceMode) {
     await mod.launchCourseLiveSession({
@@ -554,27 +623,49 @@ async function openLiveClassroomModal(course, options = {}) {
     return;
   }
 
-  const firstLec = Array.isArray(course?.schedule) && course.schedule.length ? course.schedule[0] : {};
-  const sid = options.sessionId || firstLec.sessionId || `course_${course.id}_lec_1`;
+  const lec = pickNearestLecture(course);
+  const sid = options.sessionId || lec.sessionId;
   const isHost = Boolean(options.isHost || isAdminOrStaff() || course?.trainerId === user.uid);
 
-  const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
-  if (sSnap?.exists()) {
-    await mod.openLiveClassroom(sid, isHost ? { mode: isAdminOrStaff() ? "admin_host" : "host" } : {});
-  } else if (isHost) {
+  if (isHost) {
     await mod.launchCourseLiveSession({
       sessionId: sid,
       courseId: course.id,
       courseTitle: titleAr,
-      lectureTitle: firstLec.title || "المحاضرة المباشرة",
-      lectureNumber: 1,
-      scheduledDate: firstLec.date || course.startDate || "",
-      startTime: firstLec.timeFrom || course.timeFrom || "",
-      endTime: firstLec.timeTo || course.timeTo || "",
+      lectureTitle: lec.lectureTitle,
+      lectureNumber: lec.lectureNumber,
+      scheduledDate: lec.scheduledDate,
+      startTime: lec.startTime,
+      endTime: lec.endTime,
+      startAtMs: lec.startAtMs,
+      trainerId: course.trainerId || user.uid,
+      trainerName: course.providerName || core().state.userData?.name || "المحاضر",
+      trainerPhone: course.trainerPhone || core().state.userData?.portfolio?.phone || "",
+      presentationUrl: course.presentationUrl || "",
       status: "live"
     });
+    return;
+  }
+
+  // للطلاب: تُفتح القاعة أوتوماتيك قبل المحاضرة بـ 3 ساعات أو فور فتح المدرب لها
+  const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
+  const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
+  if (canAutoOpen) {
+    await mod.openLiveClassroom(sid, {
+      courseId: course.id,
+      courseTitle: titleAr,
+      lectureTitle: lec.lectureTitle,
+      scheduledDate: lec.scheduledDate,
+      startTime: lec.startTime,
+      startAtMs: lec.startAtMs,
+      trainerId: course.trainerId || "",
+      trainerName: course.providerName || "المدرب",
+      trainerPhone: course.trainerPhone || "",
+      bookingId: options.bookingId || ""
+    });
   } else {
-    core().showToast("لم يبدأ المحاضر البث المباشر بعد — ستُفتح القاعة فور بدء الميعاد 🕒");
+    const hrsLeft = Math.ceil((lec.startAtMs - Date.now()) / 3600000);
+    core().showToast(`⏳ تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات (متبقي حوالي ${hrsLeft} ساعة على الموعد).`);
   }
 }
 
@@ -605,6 +696,8 @@ const openSingleCVPreview = (portfolio, email = "", afaqCerts = [], ownerUid = "
 const openPublicCVByUid = (uid) => openPublicCVByUidExtra(uid, getExtraCtx());
 const startDirectChat = (targetUid, targetName) => startDirectChatExtra(targetUid, targetName, getExtraCtx());
 const openChatThread = (chatId, peerName) => openChatThreadExtra(chatId, peerName, getExtraCtx());
+const openChatById = (chatId, peerName = "") => openChatByIdExtra(chatId, peerName, getExtraCtx());
+const openOrCreateManpowerChat = (req, autoNavigate = true) => openOrCreateManpowerChatExtra(req, getExtraCtx(), autoNavigate);
 const renderChatTab = () => renderChatTabExtra(getExtraCtx());
 const openAtsModal = (job) => openAtsModalExtra(job, getExtraCtx());
 
@@ -652,8 +745,8 @@ function updateTrainerCreditPreview() {
   if (depNote) {
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
       • يُخصم مبلغ جدية <b>${getTrainerDepositEGP()} ${cur}</b> من المحفظة عند الإرسال + عمولة آفاق <b>${getCourseCommissionPct()}%</b>.<br/>
-      • <b>غلق الاشتراك:</b> يُغلق باب الاشتراك تلقائياً قبل ميعاد الكورس بـ <b>3 ساعات</b>.<br/>
-      • <b>المدربون الأفراد:</b> أونلاين فقط • <b>المراكز والأكاديميات:</b> أونلاين وأوفلاين وهجين.`;
+      • <b>قاعدة الإلغاء:</b> إذا ألغى المدرب/الأكاديمية الكورس في أي وقت ← <b>يُخصم مبلغ الجدية 100% وينزل تقييم إداري (1★)</b>. ولو رفضت الإدارة يُرد 100%.<br/>
+      • يُغلق الاشتراك وتُفتح القاعة اللايف تلقائياً قبل البدء بـ <b>3 ساعات</b> (توقيت القاهرة).`;
   }
 
   const brandBox = document.getElementById("trBrandingConditionBox");
@@ -765,29 +858,33 @@ async function confirmFeatureExistingPost() {
   const { state, showToast, sendNotification } = core();
   const cur = getCurrency();
   const price = getFeaturedPlanPrice(days);
-  const bal = Number(state.userData?.balanceEGP || 0);
   const isFree = isSuperAdmin() || price <= 0;
-
-  if (!isFree && bal < price) {
-    document.getElementById("featurePlanModal").classList.add("hidden");
-    showToast(`رصيد محفظتك غير كافٍ للتمييز (مطلوب ${price} ${cur}). اشحن المحفظة أولاً عبر Paymob.`);
-    openAccountWithTab("wallet");
-    return;
-  }
 
   const btn = document.getElementById("btnConfirmFeaturePlan");
   btn.disabled = true;
   try {
+    const uRef = doc(db, "users", state.user.uid);
+    const uSnap = await getDoc(uRef);
+    const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
+
+    if (!isFree && liveBal < price) {
+      const deficit = Math.max(1, price - liveBal);
+      document.getElementById("featurePlanModal").classList.add("hidden");
+      showToast(`رصيد محفظتك (${liveBal} ${cur}) غير كافٍ للتمييز (${price} ${cur}) — جاري تحويلك لشحن ${deficit} ${cur} 💳`);
+      openWalletWithPrefill(deficit, `تمييز إعلان (${days} يوم): ${titleText}`);
+      return;
+    }
+
     const untilMs = Date.now() + days * 24 * 60 * 60 * 1000;
     if (!isFree) {
-      const newBal = bal - price;
-      await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
+      const newBal = liveBal - price;
+      await updateDoc(uRef, { balanceEGP: newBal });
       state.userData.balanceEGP = newBal;
       try {
         await addDoc(collection(db, "wallet_requests"), {
           requestType: "subscription_payment", userId: state.user.uid, userEmail: state.user.email,
           userName: state.userData?.name || "", amountEGP: price, method: "wallet",
-          reference: `FEATURE-AD (${days}d)`, status: "approved", createdAt: serverTimestamp(), createdAtMs: Date.now()
+          reference: `FEATURE-AD (${days}d): ${titleText}`, status: "approved", createdAt: serverTimestamp(), createdAtMs: Date.now()
         });
       } catch (_) {}
     }
@@ -796,7 +893,8 @@ async function confirmFeatureExistingPost() {
       userId: "ADMIN", type: "ad_featured",
       titleAr: `تمييز إعلان (${days} يوم) ⭐`, titleEn: `Ad Featured (${days}d) ⭐`,
       bodyAr: `${state.userData?.name || state.user.email} ميّز إعلان (${titleText}) لمدة ${days} يوماً (${isFree ? "مجاني" : `${price} ${cur}`}).`,
-      bodyEn: `${state.userData?.name || state.user.email} featured (${titleText}) for ${days} days.`
+      bodyEn: `${state.userData?.name || state.user.email} featured (${titleText}) for ${days} days.`,
+      route: { tab: "account", subTab: "admin", adminTab: "wallet" }
     });
     document.getElementById("featurePlanModal").classList.add("hidden");
     s.featureTarget = null;
@@ -806,7 +904,7 @@ async function confirmFeatureExistingPost() {
   } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
 }
 
-// ===== حقن النوافذ (بدون تكرار liveClassroomModal) =====
+// ===== حقن النوافذ والكتالوج (715+ مهنة في datalist) =====
 function injectElements() {
   if (!document.getElementById("printContainer")) {
     const printDiv = document.createElement("div");
@@ -923,6 +1021,7 @@ function injectElements() {
         <div class="modal-header"><h3 id="manpowerModalTitle"></h3><button class="close-modal" data-close-s3="manpowerModal">✕</button></div>
         <div class="ats-modal-body">
           <p class="muted-sm" id="manpowerModalDesc"></p>
+          <div class="note-box" style="margin:6px 0 10px">💬 فور إرسال الطلب سيتم <b>فتح شات تواصل مباشر مع إدارة آفاق</b> لمتابعة الترشيحات خطوة بخطوة.</div>
           <form id="manpowerForm">
             <div class="form-group"><label class="form-label" id="lblReqComp"></label><input type="text" id="inpReqComp" class="input" required /></div>
             <div class="form-row">
@@ -972,7 +1071,7 @@ function injectElements() {
               <div id="homeLocationWrap" class="form-group"><label class="form-label">📍 مكان التدريب (للكورس الأوفلاين)</label><input type="text" id="inpHomeLocation" class="input" placeholder="العنوان أو اسم قاعة/مركز التدريب..." /></div>
               <div class="form-row">
                 <div class="form-group"><label class="form-label">تاريخ البدء</label><input type="date" id="inpHomeStart" class="input" value="2027-01-15" /></div>
-                <div class="form-group"><label class="form-label">ساعة البدء (لغلق الحجز قبل 3 ساعات)</label><input type="time" id="inpHomeStartTime" class="input" value="20:00" /></div>
+                <div class="form-group"><label class="form-label">ساعة البدء (بتوقيت القاهرة)</label><input type="time" id="inpHomeStartTime" class="input" value="20:00" /></div>
               </div>
               <div class="form-row">
                 <div class="form-group"><label class="form-label">سعر آفاق</label><input type="number" id="inpHomePrice" class="input" value="500" /></div>
@@ -1018,10 +1117,10 @@ function injectElements() {
             <div class="form-group"><label class="form-label" id="lblTrTitle"></label><input type="text" id="inpTrTitle" class="input" required /></div>
             <div class="form-row">
               <div class="form-group"><label class="form-label" id="lblTrStart"></label><input type="date" id="inpTrStart" class="input" value="2027-01-25" required /></div>
-              <div class="form-group"><label class="form-label">من الساعة *</label><input type="time" id="inpTrTimeFrom" class="input" value="20:00" required /></div>
+              <div class="form-group"><label class="form-label">من الساعة (القاهرة) *</label><input type="time" id="inpTrTimeFrom" class="input" value="20:00" required /></div>
             </div>
             <div class="form-row">
-              <div class="form-group"><label class="form-label">إلى الساعة *</label><input type="time" id="inpTrTimeTo" class="input" value="22:00" required /></div>
+              <div class="form-group"><label class="form-label">إلى الساعة (القاهرة) *</label><input type="time" id="inpTrTimeTo" class="input" value="22:00" required /></div>
               <div class="form-group"><label class="form-label" id="lblTrPrice"></label><input type="number" id="inpTrPrice" class="input" min="0" required /></div>
             </div>
             <div class="form-group"><label class="form-label" id="lblTrDetails"></label><textarea id="inpTrDetails" class="textarea" required></textarea></div>
@@ -1085,14 +1184,19 @@ function injectElements() {
 function getEffectiveCourses() {
   const dbCourses = s.homePosts.filter((x) => x.type === "course" || x.category === "courses");
   const dbIds = new Set(dbCourses.map((c) => c.id));
-  return [...dbCourses, ...SEED_COURSES.filter((c) => !dbIds.has(c.id))]
+  const showDemo = isDemoCatalogEnabled();
+  const seedPool = SEED_COURSES.filter((c) => !dbIds.has(c.id) && (showDemo || !c.isDemo));
+  return [...dbCourses, ...seedPool]
     .filter((c) => !c.cancelled && (!c.approvalStatus || c.approvalStatus === "approved"))
     .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
 }
 
 function getFeaturedItems() {
+  const demoSeekers = isDemoCatalogEnabled() ? SEED_SEEKERS.filter(isFeaturedActive).slice(0, 14) : [];
+  const allFeaturedSeekers = [...s.jobs.filter((j) => j.category === "seeker" && isFeaturedActive(j)), ...demoSeekers];
+
   const userFeaturedPosts = [
-    ...s.jobs.filter((j) => j.category === "seeker" && isFeaturedActive(j)).map((j) => ({
+    ...allFeaturedSeekers.map((j) => ({
       id: j.id, kind: "seeker", posterId: j.posterId || "", portfolio: j.portfolio || null, email: j.email || "",
       afaqCertificates: j.afaqCertificates || [], title: j.title, body: j.requirements,
       createdAtMs: j.createdAtMs || 0, badge: `👷 باحث مميز • ${core().getLocalizedText(j.country) || ""}`, isAdminFeatured: false
@@ -1106,6 +1210,7 @@ function getFeaturedItems() {
       createdAtMs: j.createdAtMs || 0, badge: core().getLocalizedText(j.country), isAdminFeatured: false
     }))
   ].sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+
   const adminFeatured = [...s.homePosts.filter((x) => x.type === "featured"), ...SEED_FEATURED].map((f) => ({ ...f, isAdminFeatured: true }));
   return [...userFeaturedPosts, ...adminFeatured];
 }
@@ -1113,10 +1218,17 @@ function getFeaturedItems() {
 function getAllOfficesByType(type) {
   const currentUid = core()?.state?.user?.uid || "";
   const adminFlag = isAdminOrStaff();
-  const fromDb = s.agencyPages.filter((p) => (p.officeType || "agency") === type && (p.verified || adminFlag || (currentUid && (p.ownerId === currentUid || p.id === currentUid))));
-  if (type === "agency") return [...fromDb, ...SEED_AGENCIES];
-  if (type === "tourism") return [...fromDb, ...SEED_TOURISM_OFFICES];
-  if (type === "service") return [...fromDb, ...SEED_SERVICE_OFFICES];
+  const fromDb = s.agencyPages.filter((p) => {
+    if ((p.officeType || "agency") !== type) return false;
+    return Boolean(p.verified || p.unregisteredDirectory || adminFlag || (currentUid && (p.ownerId === currentUid || p.id === currentUid)));
+  });
+  const dbIds = new Set(fromDb.map((x) => x.id));
+
+  if (type === "agency") return [...fromDb, ...SEED_AGENCIES.filter((x) => !dbIds.has(x.id))];
+  if (type === "company") return [...fromDb, ...SEED_COMPANIES.filter((x) => !dbIds.has(x.id))];
+  if (type === "trainer") return isDemoCatalogEnabled() ? [...fromDb, ...SEED_TRAINERS.filter((x) => !dbIds.has(x.id))] : fromDb;
+  if (type === "tourism") return [...fromDb, ...SEED_TOURISM_OFFICES.filter((x) => !dbIds.has(x.id))];
+  if (type === "service") return [...fromDb, ...SEED_SERVICE_OFFICES.filter((x) => !dbIds.has(x.id))];
   return fromDb;
 }
 
@@ -1131,12 +1243,25 @@ function openJobsWithTab(subTab, viewMode = "all") {
   s.jobsSubTab = subTab;
   s.jobsViewMode = viewMode;
   s.selectedJobSpec = null;
+  s.jobsPageLimit = JOBS_BATCH_SIZE;
   core().openTab("jobs");
   renderJobsTab();
 }
 
 function navigateFromNotification(route) {
   if (!route || !route.tab) { core().openTab("home"); return; }
+  if (route.liveSessionId && window.AfaqLiveRoom?.openLiveClassroom) {
+    window.AfaqLiveRoom.openLiveClassroom(route.liveSessionId);
+    return;
+  }
+  if (route.supportUid !== undefined && window.AfaqStudios?.openSupportChatThread) {
+    window.AfaqStudios.openSupportChatThread(route.supportUid || core().state.user?.uid || "", route.supportName || "الدعم الفني");
+    return;
+  }
+  if (route.tab === "chat" && route.chatId) {
+    openChatById(route.chatId, route.peerName || "");
+    return;
+  }
   if (route.tab === "account") { openAccountWithTab(route.subTab || "portfolio", route.adminTab || ""); return; }
   if (route.tab === "jobs") { openJobsWithTab(route.jobsTab || "afaq", "all"); return; }
   if (route.tab === "agencies") {
@@ -1185,7 +1310,7 @@ function getCoursesCtx() {
     core, s, isSuperAdmin, isAdminOrStaff, getCurrency, getCourseCommissionPct,
     getCourseRegistrationStatus, isCourseRegistrationClosed,
     formatCourseProviderLine, formatCourseModeLine, getEffectiveCourses,
-    openChatThread, openAccountWithTab, openLiveClassroomModal, openInquiryChat, loadAllData
+    openChatThread, openAccountWithTab, openWalletWithPrefill, openLiveClassroomModal, openInquiryChat, loadAllData
   };
 }
 
@@ -1193,11 +1318,11 @@ function getHomeCtx() {
   return {
     core, s, isSuperAdmin, isAdminOrStaff, isTrainerOrCenter, canPostOfficeAd,
     isUnverifiedBusiness, requireVerifiedAccount, getCurrency, isSubscriptionsFreeNow,
-    getCourseRegistrationStatus, isCourseRegistrationClosed,
+    getCourseRegistrationStatus, isCourseRegistrationClosed, getFeaturedPlanPrice,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType, getOfficeRatingStats, getOfficeReviews,
     sortOfficesByRating, getTopRatedEntities, isEntitySubscribed, canUserRateTrainer, submitOfficeReview,
     deleteOfficeReview, formatCourseModeLine, openReportModal, openImageLightbox, openLiveClassroomModal,
-    openInquiryChat, openSingleCVPreview, compressImageFile,
+    openInquiryChat, openSingleCVPreview, compressImageFile, openWalletWithPrefill,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab, openManpowerModal, openHomePostModal,
     openTrainerCourseModal,
     openCourseBookingModal: (course) => {
@@ -1219,9 +1344,10 @@ function getAccountAdminCtx() {
     compressImageFile, loadTesseract, extractMainNumber, openImageLightbox, openSingleCVPreview, formatDateShort,
     getSubscriptionPrice, getTrialDays, getCourseCommissionPct, getHardcopyCertPrice, getFeaturedPlanPrice,
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine, formatCourseModeLine,
-    openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, getEffectiveCourses, mergeUserCertificates,
-    getCoursesCtx, openCertificateA4Modal, openHardcopyCertModal, openTrainerAttendanceDashboard,
-    openLiveClassroomModal, openFeaturePlanModal, openPostJobModal, openInquiryChat,
+    openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, openOrCreateManpowerChat,
+    getEffectiveCourses, mergeUserCertificates, getCoursesCtx, openCertificateA4Modal, openHardcopyCertModal,
+    openTrainerAttendanceDashboard, openLiveClassroomModal, openFeaturePlanModal, openPostJobModal,
+    openInquiryChat, openWalletWithPrefill,
     handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone, loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   };
 }
@@ -1247,26 +1373,42 @@ function openManpowerModal() {
   document.getElementById("manpowerModal").classList.remove("hidden");
 }
 
+// إرسال طلب عمالة + فتح شات متابعة مباشر مربوط برقم الطلب فوراً
 async function handleManpowerSubmit(e) {
   e.preventDefault();
   if (!requireVerifiedAccount()) return;
-  const { state, t, showToast, sendNotification } = core();
+  const { state, showToast, sendNotification } = core();
   const btn = document.getElementById("btnSubmitManpower");
   btn.disabled = true;
   try {
     const comp = document.getElementById("inpReqComp").value.trim();
     const spec = document.getElementById("inpReqSpec").value.trim();
     const count = Number(document.getElementById("inpReqCount").value || 1);
-    await addDoc(collection(db, "agency_requests"), {
+    const phone = document.getElementById("inpReqPhone").value.trim();
+    const details = document.getElementById("inpReqDetails").value.trim();
+
+    const payload = {
       requestType: "manpower", userId: state.user.uid, userEmail: state.user.email,
-      companyName: comp, neededSpec: spec, count,
-      phone: document.getElementById("inpReqPhone").value.trim(),
-      details: document.getElementById("inpReqDetails").value.trim(),
+      userRole: state.userData?.role || "company",
+      companyName: comp, neededSpec: spec, count, phone, details,
       status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+    };
+    const docRef = await addDoc(collection(db, "agency_requests"), payload);
+
+    // إنشاء وفتح شات متابعة مباشر مربوط بالطلب بين الجهة وإدارة آفاق
+    const chatId = await openOrCreateManpowerChat({ id: docRef.id, ...payload }, true);
+
+    sendNotification({
+      userId: "ADMIN", type: "manpower_request",
+      titleAr: `🤝 طلب عمالة جديد: ${comp} (${spec})`,
+      titleEn: "New Manpower Request",
+      bodyAr: `${comp} تطلب (${count}) ${spec} — تم فتح شات متابعة مباشر للطلب.`,
+      bodyEn: `${comp} requested (${count}) ${spec}`,
+      route: chatId ? { tab: "chat", chatId, peerName: `🤝 طلب عمالة: ${comp} (${spec})` } : { tab: "account", subTab: "admin", adminTab: "manpower" }
     });
-    sendNotification({ userId: "ADMIN", type: "manpower_request", titleAr: "طلب عمالة جديد من شركة / مكتب", titleEn: "New Manpower Request", bodyAr: `${comp} تطلب (${count}) ${spec}`, bodyEn: `${comp} requested (${count}) ${spec}` });
+
     document.getElementById("manpowerModal").classList.add("hidden");
-    showToast(t("manpowerReqSent"));
+    showToast("تم إرسال طلب العمالة وفتح شات متابعة مباشر مع إدارة آفاق 🤝✓");
     await loadAllData();
   } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
 }
@@ -1376,6 +1518,8 @@ async function handleHomePostSubmit(e) {
     if (type === "course") {
       const pType = document.getElementById("inpHomeProviderType").value || "afaq";
       const rawProv = document.getElementById("inpHomeProvider").value.trim();
+      const startD = document.getElementById("inpHomeStart").value || "2027-01-15";
+      const startT = document.getElementById("inpHomeStartTime")?.value || "20:00";
       payload.providerType = pType;
       payload.trainerTitle = pType === "trainer" ? (document.getElementById("inpHomeTrainerTitle").value || "المدرب") : "";
       payload.providerName = pType === "afaq" ? "آفاق للتدريب | Afaq" : (rawProv || "آفاق للتدريب | Afaq");
@@ -1383,8 +1527,9 @@ async function handleHomePostSubmit(e) {
       payload.deliveryMode = deliveryMode;
       payload.trainingLocation = locBi;
       payload.location = locRaw;
-      payload.startDate = document.getElementById("inpHomeStart").value || "2027-01-15";
-      payload.timeFrom = document.getElementById("inpHomeStartTime")?.value || "20:00";
+      payload.startDate = startD;
+      payload.timeFrom = startT;
+      payload.startAtMs = parseCairoDateTimeMs(startD, startT);
       payload.priceEGP = Number(document.getElementById("inpHomePrice").value || 0);
       const mp = Number(document.getElementById("inpHomeMarketPrice").value || 0);
       if (mp > 0) payload.marketPriceEGP = mp;
@@ -1398,7 +1543,8 @@ async function handleHomePostSubmit(e) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
           titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به.`, bodyEn: `Course (${titleBi.en}) is now live.`
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به.`, bodyEn: `Course (${titleBi.en}) is now live.`,
+          route: { tab: "account" }
         });
       }
       if (type === "course") await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: s.editingCourseMeta?.trainerId || state.user.uid }, s.editingCourseMeta?.trainerId || state.user.uid, payload.providerName, true);
@@ -1457,27 +1603,36 @@ async function handleTrainerCourseSubmit(e) {
   if (isOffline && !document.getElementById("chkTrObserverAgree")?.checked) return showToast("يجب الموافقة على حق إدارة آفاق ومراقب الجودة في حضور المحاضرة الأوفلاين.");
 
   const depositNeeded = !isSuperAdmin() && ["trainer", "center"].includes(providerType) ? getTrainerDepositEGP() : 0;
-  const bal = Number(state.userData?.balanceEGP || 0);
-  if (depositNeeded > 0 && bal < depositNeeded) {
-    showToast(`مطلوب رصيد جدية كورس (${depositNeeded} ${cur}) في محفظتك أولاً.`);
-    document.getElementById("trainerCourseModal").classList.add("hidden");
-    openAccountWithTab("wallet");
-    return;
-  }
-
   const btn = document.getElementById("btnSubmitTrainerCourse");
   btn.disabled = true;
   btn.textContent = t("translatingSaving");
+
   try {
+    const uRef = doc(db, "users", state.user.uid);
+    const uSnap = await getDoc(uRef);
+    const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
+
+    if (depositNeeded > 0 && liveBal < depositNeeded) {
+      const deficit = Math.max(1, depositNeeded - liveBal);
+      showToast(`مطلوب رصيد جدية كورس (${depositNeeded} ${cur}) — جاري تحويلك لشحن ${deficit} ${cur} 💳`);
+      document.getElementById("trainerCourseModal").classList.add("hidden");
+      openWalletWithPrefill(deficit, `جدية طرح كورس: ${document.getElementById("inpTrTitle").value.trim()}`);
+      return;
+    }
+
     const trainerTitle = providerType === "trainer" ? (document.getElementById("inpTrTitlePrefix").value || "المدرب") : "";
     const providerName = document.getElementById("inpTrProvider").value.trim();
+    const startD = document.getElementById("inpTrStart").value || "2027-01-25";
+    const timeFrom = document.getElementById("inpTrTimeFrom")?.value || "20:00";
+    const timeTo = document.getElementById("inpTrTimeTo")?.value || "22:00";
+
     if (depositNeeded > 0) {
-      const newBal = bal - depositNeeded;
-      await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
+      const newBal = liveBal - depositNeeded;
+      await updateDoc(uRef, { balanceEGP: newBal });
       state.userData.balanceEGP = newBal;
       try {
         await addDoc(collection(db, "wallet_requests"), {
-          requestType: "trainer_course_deposit", userId: state.user.uid, userEmail: state.user.email,
+          requestType: "course_deposit", userId: state.user.uid, userEmail: state.user.email,
           userName: state.userData?.name || "", amountEGP: depositNeeded, method: "wallet",
           reference: `COURSE-DEPOSIT (${providerType}): ${document.getElementById("inpTrTitle").value.trim().slice(0, 35)}`,
           status: "approved", createdAt: serverTimestamp(), createdAtMs: Date.now()
@@ -1500,15 +1655,15 @@ async function handleTrainerCourseSubmit(e) {
     await addDoc(collection(db, "home_posts"), {
       type: "course", category: "courses", approvalStatus: "pending", cancelled: false,
       trainerId: state.user.uid, trainerEmail: state.user.email,
+      trainerPhone: state.userData?.portfolio?.phone || state.userData?.phone || "",
       providerType, trainerTitle, providerName, providerDisplay: "", deliveryMode,
       trainingLocation: locBi, location: trainingLocRaw,
       offlineObserverAgreed: isOffline,
-      brandingTermsAccepted: true, brandingTermText, depositPaidEGP: depositNeeded, depositRefunded: false,
+      brandingTermsAccepted: true, brandingTermText,
+      depositPaidEGP: depositNeeded, depositRefunded: false, depositForfeited: false,
       commissionPct: getCourseCommissionPct(), fundsFrozen: false, payoutCompleted: false,
       title: titleBi,
-      startDate: document.getElementById("inpTrStart").value || "2027-01-25",
-      timeFrom: document.getElementById("inpTrTimeFrom")?.value || "20:00",
-      timeTo: document.getElementById("inpTrTimeTo")?.value || "22:00",
+      startDate: startD, timeFrom, timeTo, startAtMs: parseCairoDateTimeMs(startD, timeFrom),
       priceEGP: Number(document.getElementById("inpTrPrice").value || 0),
       duration: durBi, body: bodyBi,
       createdAt: serverTimestamp(), createdAtMs: Date.now()
@@ -1518,7 +1673,8 @@ async function handleTrainerCourseSubmit(e) {
     sendNotification({
       userId: "ADMIN", type: "trainer_course_pending",
       titleAr: `كورس ${isOffline ? "أوفلاين" : "أونلاين"} جديد للمراجعة`, titleEn: "New Course Pending Review",
-      bodyAr: `(${creditPreview}) أرسل كورس (${titleBi.ar})${depositNeeded ? ` — جدية ${depositNeeded} ${cur}` : ""}.`, bodyEn: `(${creditPreview}) submitted (${titleBi.en}).`
+      bodyAr: `(${creditPreview}) أرسل كورس (${titleBi.ar})${depositNeeded ? ` — جدية ${depositNeeded} ${cur}` : ""}.`, bodyEn: `(${creditPreview}) submitted (${titleBi.en}).`,
+      route: { tab: "account", subTab: "admin", adminTab: "courses" }
     });
     document.getElementById("trainerCourseModal").classList.add("hidden");
     showToast(t("trainerCourseSent"));
@@ -1586,7 +1742,10 @@ function renderOfficePostsList(container, posts, emptyMsg) {
 function getJobsDatasetForSubTab(subTab) {
   if (subTab === "afaq") return [...s.jobs.filter((j) => j.category === "afaq"), ...SEED_AFAQ_JOBS];
   if (subTab === "agency") return [...s.agencyPosts.filter((p) => (p.officeType || "agency") === "agency"), ...SEED_AGENCY_POSTS];
-  if (subTab === "seekers") return [...s.jobs.filter((j) => j.category === "seeker"), ...SEED_SEEKERS];
+  if (subTab === "seekers") {
+    const liveSeekers = s.jobs.filter((j) => j.category === "seeker");
+    return isDemoCatalogEnabled() ? [...liveSeekers, ...SEED_SEEKERS] : liveSeekers;
+  }
   return [];
 }
 
@@ -1620,15 +1779,15 @@ function renderJobsTab() {
     ${s.jobsSubTab !== "ats" ? `
       <div class="view-mode-switch">
         <button class="view-mode-btn ${s.jobsViewMode === "all" ? "active" : ""}" data-vmode="all">📋 ${isAr ? "الأحدث (عرض الكل)" : "Newest (All)"}</button>
-        <button class="view-mode-btn ${s.jobsViewMode === "specs" ? "active" : ""}" data-vmode="specs">🗂️ ${isAr ? "التصفح حسب التخصص" : "Browse by Specialty"}</button>
+        <button class="view-mode-btn ${s.jobsViewMode === "specs" ? "active" : ""}" data-vmode="specs">🗂️ ${isAr ? "التصفح حسب الـ 28 قطاع" : "Browse 28 Sectors"}</button>
       </div>
       <div class="search-box"><input type="text" id="jobSearchInput" list="professionsCatalogList" placeholder="${t("searchJobsPlaceholder")}" value="${escapeHtml(prevQ)}" /></div>
     ` : ""}
     <div id="jobsListArea"></div>
   `;
 
-  tab.querySelectorAll("[data-jtab]").forEach((btn) => btn.addEventListener("click", () => { s.jobsSubTab = btn.dataset.jtab; s.selectedJobSpec = null; renderJobsTab(); }));
-  tab.querySelectorAll("[data-vmode]").forEach((btn) => btn.addEventListener("click", () => { s.jobsViewMode = btn.dataset.vmode; s.selectedJobSpec = null; renderJobsTab(); }));
+  tab.querySelectorAll("[data-jtab]").forEach((btn) => btn.addEventListener("click", () => { s.jobsSubTab = btn.dataset.jtab; s.selectedJobSpec = null; s.jobsPageLimit = JOBS_BATCH_SIZE; renderJobsTab(); }));
+  tab.querySelectorAll("[data-vmode]").forEach((btn) => btn.addEventListener("click", () => { s.jobsViewMode = btn.dataset.vmode; s.selectedJobSpec = null; s.jobsPageLimit = JOBS_BATCH_SIZE; renderJobsTab(); }));
   document.getElementById("btnPostAfaqJob")?.addEventListener("click", () => openPostJobModal("afaq"));
   document.getElementById("btnPostAgencyJob")?.addEventListener("click", () => openPostJobModal("office", "agency"));
   document.getElementById("btnPostSeeker")?.addEventListener("click", () => {
@@ -1637,7 +1796,7 @@ function renderJobsTab() {
     openPostJobModal("seeker");
   });
   const searchInp = document.getElementById("jobSearchInput");
-  searchInp?.addEventListener("input", () => renderJobsListContent(searchInp.value));
+  searchInp?.addEventListener("input", () => { s.jobsPageLimit = JOBS_BATCH_SIZE; renderJobsListContent(searchInp.value); });
   renderJobsListContent(prevQ);
 }
 
@@ -1669,7 +1828,7 @@ function renderJobsListContent(searchQ = "") {
   const dataset = getJobsDatasetForSubTab(s.jobsSubTab);
   if (s.jobsViewMode === "specs" && !s.selectedJobSpec && !q) {
     listEl.innerHTML = `<div class="spec-cards-grid">${SPECIALTY_KEYS.map((k) => `<button class="spec-card-btn" data-speckey="${k}"><span class="spec-card-title">${escapeHtml(t(k))}</span><span class="spec-card-count">${dataset.filter((item) => item.specialty === k).length} ${isAr ? "إعلان" : "items"}</span></button>`).join("")}</div>`;
-    listEl.querySelectorAll(".spec-card-btn").forEach((btn) => btn.addEventListener("click", () => { s.selectedJobSpec = btn.dataset.speckey; renderJobsListContent(searchQ); }));
+    listEl.querySelectorAll(".spec-card-btn").forEach((btn) => btn.addEventListener("click", () => { s.selectedJobSpec = btn.dataset.speckey; s.jobsPageLimit = JOBS_BATCH_SIZE; renderJobsListContent(searchQ); }));
     return;
   }
 
@@ -1677,6 +1836,7 @@ function renderJobsListContent(searchQ = "") {
 
   const filtered = sortWithFeaturedFirst(dataset.filter((item) => {
     if (s.selectedJobSpec && item.specialty !== s.selectedJobSpec) return false;
+    if (!q) return true;
     const pf = item.portfolio || {};
     return [item.title?.ar, item.title?.en, item.agencyName?.ar, item.agencyName?.en, pf.fullName?.ar, pf.fullName?.en, pf.education?.ar, pf.education?.en, item.country?.ar, item.country?.en, pf.skills?.ar, pf.skills?.en, item.requirements?.ar, item.requirements?.en, t(item.specialty || "specOther")].filter(Boolean).join(" ").toLowerCase().includes(q);
   }));
@@ -1694,8 +1854,14 @@ function renderJobsListContent(searchQ = "") {
     return;
   }
 
+  const visibleList = filtered.slice(0, s.jobsPageLimit);
+  const countLineHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي النتائج: <b>${filtered.length}</b> (معروض ${visibleList.length})</div>`;
+  const loadMoreHtml = filtered.length > visibleList.length
+    ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, filtered.length - visibleList.length)}) — متبقي ${filtered.length - visibleList.length}</button></div>`
+    : "";
+
   if (s.jobsSubTab === "afaq") {
-    listEl.innerHTML = specHeaderHtml + filtered.map((job) => {
+    listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((job) => {
       const applied = s.appliedJobIds.has(job.id);
       const featured = isFeaturedActive(job);
       const timeStr = job.createdAtMs ? relTime(job.createdAtMs, state.lang) : "";
@@ -1716,9 +1882,10 @@ function renderJobsListContent(searchQ = "") {
           </div>
         </div>
       `;
-    }).join("");
+    }).join("") + loadMoreHtml;
 
     document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
+    document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
     listEl.querySelectorAll(".btn-apply-afaq").forEach((btn) => btn.addEventListener("click", () => handleApply(btn.dataset.id, "afaq", btn)));
     listEl.querySelectorAll(".btn-feat-job").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
     listEl.querySelectorAll(".btn-rep-job").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "afaq_job", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "jobs" })));
@@ -1732,13 +1899,14 @@ function renderJobsListContent(searchQ = "") {
     return;
   }
 
-  listEl.innerHTML = specHeaderHtml + filtered.map((sk, idx) => {
+  // تبويب الباحثون عن عمل (مفتوح للجميع — أي شركة موثّقة أو غير موثّقة تشوف الـ CV وأرقام التواصل عادي + تحميل تدريجي 25)
+  listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((sk, idx) => {
     const pf = sk.portfolio || {};
     const name = escapeHtml(getLocalizedText(pf.fullName) || getLocalizedText(sk.posterName));
     const titleStr = getLocalizedText(sk.title);
     const phone = sk.phone || pf.phone || "";
     const email = sk.email || pf.email || "";
-    const prefs = sk.contactPrefs || { whatsapp: true, gmail: Boolean(email), phone: true, chat: true };
+    const prefs = sk.contactPrefs || { whatsapp: Boolean(phone), gmail: Boolean(email), phone: Boolean(phone), chat: true };
     const isMine = isSuperAdmin() || (!sk.isSeed && sk.posterId === state.user?.uid);
     const featured = isFeaturedActive(sk);
     const timeStr = sk.createdAtMs ? relTime(sk.createdAtMs, state.lang) : "";
@@ -1755,16 +1923,17 @@ function renderJobsListContent(searchQ = "") {
           ${prefs.whatsapp && phone ? `<a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(phone, `مرحباً ${name} - بخصوص إعلانك على منصة آفاق`)}">🟢 ${t("contactWhatsApp")}</a>` : ""}
           ${prefs.gmail && email ? `<a class="btn-contact btn-mail" href="mailto:${escapeHtml(email)}">✉️ ${t("contactGmail")}</a>` : ""}
           ${prefs.phone && phone ? `<a class="btn-contact btn-call" href="tel:${escapeHtml(phone)}">📞 ${escapeHtml(phone)}</a>` : ""}
-          ${!isMine ? `<button class="btn-report-sm btn-rep-seeker" data-id="${sk.id}" data-title="${escapeHtml(titleStr)} (${name})" data-owner="${sk.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
+          ${!isMine && !sk.isSeed ? `<button class="btn-report-sm btn-rep-seeker" data-id="${sk.id}" data-title="${escapeHtml(titleStr)} (${name})" data-owner="${sk.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
           ${isMine && !sk.isSeed && !featured ? `<button class="btn-gold btn-sm btn-feat-sk" data-id="${sk.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
           ${isMine && !sk.isSeed ? `<button class="btn-danger-outline btn-del-seeker" data-id="${sk.id}">${t("deleteBtn")}</button>` : ""}
         </div>
       </div>
     `;
-  }).join("");
+  }).join("") + loadMoreHtml;
 
   document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
-  listEl.querySelectorAll(".btn-view-sk-cv").forEach((btn) => btn.addEventListener("click", () => { const sk = filtered[Number(btn.dataset.idx)]; if (sk?.portfolio) openSingleCVPreview(sk.portfolio, sk.email || "", sk.afaqCertificates || [], sk.posterId || ""); }));
+  document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
+  listEl.querySelectorAll(".btn-view-sk-cv").forEach((btn) => btn.addEventListener("click", () => { const sk = visibleList[Number(btn.dataset.idx)]; if (sk?.portfolio) openSingleCVPreview(sk.portfolio, sk.email || "", sk.afaqCertificates || [], sk.posterId || ""); }));
   listEl.querySelectorAll(".btn-start-chat").forEach((btn) => btn.addEventListener("click", () => startDirectChat(btn.dataset.uid, btn.dataset.name)));
   listEl.querySelectorAll(".btn-feat-sk").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
   listEl.querySelectorAll(".btn-rep-seeker").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "seeker_post", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "jobs" })));
@@ -1833,13 +2002,24 @@ async function handlePostJobSubmit(e) {
   const featDays = Number(document.getElementById("selFeaturePlanOnPost")?.value || 0);
   const wantFeature = featDays > 0;
   const fPrice = wantFeature ? getFeaturedPlanPrice(featDays) : 0;
-  const bal = Number(state.userData?.balanceEGP || 0);
-  if (wantFeature && !isSuperAdmin() && fPrice > 0 && bal < fPrice) return showToast(`رصيد محفظتك غير كافٍ للتمييز (${fPrice} ${cur}). انشر عادياً أو اشحن المحفظة أولاً عبر Paymob.`);
 
   const btn = document.getElementById("btnSubmitJob");
   btn.disabled = true;
   btn.textContent = t("translatingSaving");
+
   try {
+    const uRef = doc(db, "users", state.user.uid);
+    const uSnap = await getDoc(uRef);
+    const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
+
+    if (wantFeature && !isSuperAdmin() && fPrice > 0 && liveBal < fPrice) {
+      const deficit = Math.max(1, fPrice - liveBal);
+      document.getElementById("postJobModal").classList.add("hidden");
+      showToast(`رصيدك (${liveBal} ${cur}) غير كافٍ للتمييز (${fPrice} ${cur}) — جاري تحويلك لشحن ${deficit} ${cur} 💳`);
+      openWalletWithPrefill(deficit, `تمييز إعلان (${featDays} يوم)`);
+      return;
+    }
+
     const [titleBi, countryBi, salaryBi, reqsBi] = await Promise.all([
       createBilingualText(document.getElementById("inpJobRole").value),
       createBilingualText(document.getElementById("inpJobCountry").value),
@@ -1850,8 +2030,8 @@ async function handlePostJobSubmit(e) {
     const featureFields = wantFeature ? { featured: true, featuredUntilMs: Date.now() + featDays * 24 * 60 * 60 * 1000 } : { featured: false, featuredUntilMs: 0 };
 
     if (wantFeature && !isSuperAdmin() && fPrice > 0) {
-      const newBal = bal - fPrice;
-      await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
+      const newBal = liveBal - fPrice;
+      await updateDoc(uRef, { balanceEGP: newBal });
       state.userData.balanceEGP = newBal;
       try {
         await addDoc(collection(db, "wallet_requests"), {
@@ -1861,7 +2041,13 @@ async function handlePostJobSubmit(e) {
         });
       } catch (_) {}
       core().refreshAccountUI();
-      sendNotification({ userId: "ADMIN", type: "ad_featured", titleAr: `إعلان مميز جديد (${featDays} يوم) ⭐`, titleEn: `New Featured Ad (${featDays}d) ⭐`, bodyAr: `${state.userData?.name || state.user.email} نشر إعلان (${titleBi.ar}) مميزاً بـ ${fPrice} ${cur}.`, bodyEn: `${state.userData?.name || state.user.email} featured (${titleBi.en}).` });
+      sendNotification({
+        userId: "ADMIN", type: "ad_featured",
+        titleAr: `إعلان مميز جديد (${featDays} يوم) ⭐`, titleEn: `New Featured Ad (${featDays}d) ⭐`,
+        bodyAr: `${state.userData?.name || state.user.email} نشر إعلان (${titleBi.ar}) مميزاً بـ ${fPrice} ${cur}.`,
+        bodyEn: `${state.userData?.name || state.user.email} featured (${titleBi.en}).`,
+        route: { tab: "account", subTab: "admin", adminTab: "wallet" }
+      });
     }
 
     if (s.postModalMode === "office") {
@@ -1921,7 +2107,8 @@ async function handleApply(itemId, source, btnEl) {
     sendNotification({
       userId: source === "afaq" ? "ADMIN" : (item.posterId || "ADMIN"), type: "new_application",
       titleAr: "متقدم جديد أرسل الـ CV", titleEn: "New Job Applicant Received",
-      bodyAr: `${state.userData?.name || state.user.email} قدّم على: ${item.title?.ar || ""}`, bodyEn: `${state.userData?.name || state.user.email} applied for: ${item.title?.en || ""}`
+      bodyAr: `${state.userData?.name || state.user.email} قدّم على: ${item.title?.ar || ""}`, bodyEn: `${state.userData?.name || state.user.email} applied for: ${item.title?.en || ""}`,
+      route: { tab: "jobs", jobsTab: "ats" }
     });
     showToast(t("applySuccess"));
     await loadAllData();
@@ -1931,7 +2118,7 @@ async function handleApply(itemId, source, btnEl) {
 function renderRequestsTab() {
   const tab = document.getElementById("tab-requests");
   if (!tab) return;
-  const { state, t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
+  const { state, t, escapeHtml, getLocalizedText, showToast } = core();
   const cur = getCurrency();
   if (!state.user || !state.userData) {
     tab.innerHTML = `<div class="card empty-state"><h2>📋 ${t("accTabRequests")}</h2><p style="margin:10px 0 14px">${t("loginPrompt")}</p><button id="btnReqLogin" class="btn-primary">${t("login")}</button></div>`;
@@ -1979,9 +2166,9 @@ function renderRequestsTab() {
     ${bookings.length ? `<div class="section-card"><div class="section-title">🎓 ${t("myBookingsSection")}</div>${bookings.map((w) => {
       const isPending = w.status === "pending";
       const isApproved = w.status === "approved";
-      const linkedCrs = getEffectiveCourses().find((c) => c.id === w.courseId) || { startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "" };
+      const linkedCrs = getEffectiveCourses().find((c) => c.id === w.courseId) || { startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "20:00", startAtMs: w.courseStartAtMs || 0 };
       const regClosed = isCourseRegistrationClosed(linkedCrs);
-      const allowedCancel = w.status !== "cancelled" && w.status !== "rejected" && canCancelAtLeastOneDayBefore(w.courseStartDate) && w.attendanceStatus !== "attended";
+      const allowedCancel = w.status !== "cancelled" && w.status !== "rejected" && canCancelAtLeast24hBefore(linkedCrs) && w.attendanceStatus !== "attended";
       return `
         <div class="applicant-card" style="margin-top:8px">
           <div class="applicant-head">
@@ -1995,14 +2182,29 @@ function renderRequestsTab() {
           </div>
           <div class="actions-row" style="flex-wrap:wrap">
             ${isPending && !regClosed ? `<button class="btn-gold btn-sm btn-pay-pending-booking" data-wid="${w.id}">💳 دفع وتأكيد الحجز الآن (${w.amountEGP} ${cur})</button>` : ""}
-            ${isApproved && w.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-student-live" data-wid="${w.id}">🎥 دخول القاعة اللايف</button>` : ""}
+            ${isApproved && w.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-student-live" data-wid="${w.id}">🎥 دخول القاعة اللايف (تفتح قبل 3 ساعات)</button>` : ""}
             ${isApproved ? `<button class="btn-primary btn-sm btn-open-student-group" data-wid="${w.id}">💬 الشات الجماعي للكورس</button>` : ""}
             ${w.certificateCode ? `<button class="btn-gold btn-sm btn-open-booking-cert" data-code="${escapeHtml(w.certificateCode)}">🏅 عرض وطباعة الشهادة (A4)</button>` : ""}
             ${isApproved ? `<button class="btn-report-sm btn-rep-booked-crs" data-cid="${w.courseId || ""}" data-title="${escapeHtml(w.courseTitle || "")}" data-owner="${w.trainerId || ""}">🚩 إبلاغ</button>` : ""}
-            ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `${t("cancelBookingFeeBtn")} (${Math.round(Number(w.amountEGP || 0) * 0.15)} ${cur})` : t("cancelBookingFreeBtn")}</button>` : ""}
+            ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `إلغاء الحجز (استرداد 85% — خصم 15%)` : t("cancelBookingFreeBtn")}</button>` : ""}
           </div>
         </div>`;
     }).join("")}</div>` : ""}
+
+    ${manpowerReqs.length ? `<div class="section-card"><div class="section-title">🤝 ${t("myManpowerReqsSection")}</div>${manpowerReqs.map((m) => `
+      <div class="applicant-card" style="margin-top:8px">
+        <div class="applicant-head">
+          <div>
+            <div style="font-weight:800;color:var(--navy)">${escapeHtml(m.neededSpec)} (×${m.count || 1})</div>
+            <div class="muted-xs">${escapeHtml(m.companyName)}</div>
+          </div>
+          ${getReqStatusBadge(m.status)}
+        </div>
+        ${m.adminNote ? `<div class="note-box"><strong>ملاحظة إدارة آفاق:</strong> ${escapeHtml(m.adminNote)}</div>` : ""}
+        <div class="actions-row" style="margin-top:6px">
+          <button class="btn-primary btn-sm btn-open-my-mp-chat" data-mpid="${m.id}">💬 شات متابعة الطلب مع إدارة آفاق</button>
+        </div>
+      </div>`).join("")}</div>` : ""}
 
     ${hardcopyReqs.length ? `<div class="section-card"><div class="section-title">📦 طلبات الشهادات الورقية</div>${hardcopyReqs.map((h) => `
       <div class="applicant-card" style="margin-top:8px">
@@ -2017,9 +2219,7 @@ function renderRequestsTab() {
 
     ${s.myApplications.length ? `<div class="section-card"><div class="section-title">${t("myAppsSection")}</div>${s.myApplications.map((a) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(a.jobTitle))}</div><div class="muted-xs">${t("postedBy")} ${escapeHtml(getLocalizedText(a.companyName))}</div></div>${getReqStatusBadge(a.status)}</div>${a.agencyNote ? `<div class="note-box"><strong>${t("interviewNoteLabel")}</strong> ${escapeHtml(a.agencyNote)}</div>` : ""}</div>`).join("")}</div>` : ""}
 
-    ${walletOps.length ? `<div class="section-card"><div class="section-title">${t("myWalletReqsSection")}</div>${walletOps.map((w) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ إيداع"}: ${w.amountEGP} ${cur}</div><div class="muted-xs">${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div></div>${getReqStatusBadge(w.status)}</div></div>`).join("")}</div>` : ""}
-
-    ${manpowerReqs.length ? `<div class="section-card"><div class="section-title">${t("myManpowerReqsSection")}</div>${manpowerReqs.map((m) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(m.neededSpec)} (×${m.count || 1})</div><div class="muted-xs">${escapeHtml(m.companyName)}</div></div>${getReqStatusBadge(m.status)}</div>${m.adminNote ? `<div class="note-box"><strong>ملاحظة إدارة آفاق:</strong> ${escapeHtml(m.adminNote)}</div>` : ""}</div>`).join("")}</div>` : ""}
+    ${walletOps.length ? `<div class="section-card"><div class="section-title">${t("myWalletReqsSection")}</div>${walletOps.map((w) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "course_deposit" || w.requestType === "trainer_course_deposit" ? "🎓 جدية كورس" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ إيداع"}: ${w.amountEGP} ${cur}</div><div class="muted-xs">${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div></div>${getReqStatusBadge(w.status)}</div></div>`).join("")}</div>` : ""}
 
     ${verifyReqs.length ? `<div class="section-card"><div class="section-title">${t("myVerifyReqsSection")}</div>${verifyReqs.map((v) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${v.isRenewal ? "🔄 تجديد: " : ""}${escapeHtml(v.officeName || t("accTabVerify"))}</div><div class="muted-xs">${v.hasManualEdits ? t("adminEditedBadge") : t("adminNoEditBadge")}</div></div>${getReqStatusBadge(v.status)}</div></div>`).join("")}</div>` : ""}
   `;
@@ -2034,11 +2234,15 @@ function renderRequestsTab() {
     const chatId = await ensureCourseGroupAndJoin(c, state.user.uid, state.userData?.name || "المدرب", true);
     if (chatId) { openChatThread(chatId, `🎓 جروب: ${getLocalizedText(c.title)}`); core().openTab("chat"); }
   }));
+  tab.querySelectorAll(".btn-open-my-mp-chat").forEach((btn) => btn.addEventListener("click", () => {
+    const m = manpowerReqs.find((x) => x.id === btn.dataset.mpid);
+    if (m) openOrCreateManpowerChat(m, true);
+  }));
   tab.querySelectorAll(".btn-pay-pending-booking").forEach((btn) => btn.addEventListener("click", () => { const w = bookings.find((x) => x.id === btn.dataset.wid); if (w) confirmPendingCourseBooking(w, getCoursesCtx()); }));
   tab.querySelectorAll(".btn-open-student-live").forEach((btn) => btn.addEventListener("click", () => {
     const w = bookings.find((x) => x.id === btn.dataset.wid);
     if (!w) return;
-    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, trainerId: w.trainerId, providerName: w.providerName };
+    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "20:00", startAtMs: w.courseStartAtMs || 0, trainerId: w.trainerId, providerName: w.providerName };
     openLiveClassroomModal(crs, { isHost: false, bookingId: w.id });
   }));
   tab.querySelectorAll(".btn-open-student-group").forEach((btn) => btn.addEventListener("click", async () => {
@@ -2064,39 +2268,9 @@ function renderRequestsTab() {
     showToast(t("deletedSuccess"));
     await loadAllData();
   }));
-  tab.querySelectorAll(".btn-cancel-my-booking").forEach((btn) => btn.addEventListener("click", async () => {
+  tab.querySelectorAll(".btn-cancel-my-booking").forEach((btn) => btn.addEventListener("click", () => {
     const w = bookings.find((x) => x.id === btn.dataset.wid);
-    if (!w) return;
-    if (!canCancelAtLeastOneDayBefore(w.courseStartDate)) return showToast(t("cancelTooLateMsg"));
-    const amt = Number(w.amountEGP || 0);
-    const isPaid = Boolean(w.paidFromWallet && w.status === "approved");
-    const fee = Math.round(amt * 0.15);
-    const refund = Math.max(0, amt - fee);
-    const ok = await core().showConfirm({
-      title: isPaid ? t("cancelBookingFeeBtn") : t("cancelBookingFreeBtn"),
-      bodyHtml: isPaid ? `سيتم إلغاء حجزك في (${escapeHtml(w.courseTitle)}) وخصم 15% (${fee} ${cur}) وإعادة ${refund} ${cur} لمحفظتك.` : `سيتم إلغاء الحجز المبدئي في (${escapeHtml(w.courseTitle)}) بدون أي خصم.`
-    });
-    if (!ok) return;
-    btn.disabled = true;
-    try {
-      if (isPaid) {
-        const newBal = Number(state.userData?.balanceEGP || 0) + refund;
-        await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
-        state.userData.balanceEGP = newBal;
-        if (w.payoutStatus === "pending" && w.trainerId) {
-          const pct = Number(w.commissionPct ?? getCourseCommissionPct());
-          await deductTrainerPendingBalance(w.trainerId, w.trainerNetEGP !== undefined ? Number(w.trainerNetEGP) : Math.max(0, amt - Math.round((amt * pct) / 100)));
-        }
-        await updateDoc(doc(db, "wallet_requests", w.id), { status: "cancelled", payoutStatus: "refunded", cancelledFeeEGP: fee, refundedEGP: refund });
-        showToast(t("bookingCancelledFee"));
-      } else {
-        await updateDoc(doc(db, "wallet_requests", w.id), { status: "cancelled", payoutStatus: "refunded" });
-        showToast(t("bookingCancelledFree"));
-      }
-      sendNotification({ userId: "ADMIN", type: "booking_cancelled_user", titleAr: "إلغاء حجز كورس من متدرب", titleEn: "Trainee Cancelled Course Booking", bodyAr: `${state.userData?.name || state.user.email} ألغى حجز (${w.courseTitle})`, bodyEn: `${state.userData?.name || state.user.email} cancelled (${w.courseTitle})` });
-      core().refreshAccountUI();
-      await loadAllData();
-    } catch (err) { showToast(err.message); btn.disabled = false; }
+    if (w) handleTraineeCancelBooking(w, getCoursesCtx());
   }));
 }
 
@@ -2127,9 +2301,8 @@ async function loadAllData() {
     s.reviews = reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     if (setSnap.exists()) s.transferSettings = { ...s.transferSettings, ...setSnap.data() };
     s.banners = bannersSnap ? bannersSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
-    // يظهر في الرئيسية فقط البث المُعلَّم صراحة كـ «بث عام للجميع» (isPublic: true) — محاضرات الكورسات والبث الداخلي لا يظهران للعامة
     s.liveSessions = liveSnap
-      ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => (x.status === "live" || x.status === "scheduled") && x.isPublic === true)
+      ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => (x.status === "live" || x.status === "scheduled") && (x.isPublic === true || x.isPublicWebinar === true))
       : [];
     const gSet = globalSetSnap?.exists() ? globalSetSnap.data() : {};
     s.urgentBanner = { active: Boolean(gSet.urgentBannerActive), text: String(gSet.urgentBannerText || "") };
@@ -2229,9 +2402,13 @@ window.AfaqStep3 = {
   openPublicCVByUid,
   openLiveClassroomModal,
   openAccountWithTab,
+  openWalletWithPrefill,
   openInquiryChat,
+  openChatById,
+  openOrCreateManpowerChat,
   isUnverifiedBusiness,
   isCourseRegistrationClosed,
   getCourseRegistrationStatus,
-  getCurrency
+  getCurrency,
+  getTransferSettings: () => s.transferSettings
 };
