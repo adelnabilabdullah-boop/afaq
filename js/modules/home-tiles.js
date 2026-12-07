@@ -1,13 +1,17 @@
-// ===== وحدة الرئيسية الموحّدة (v28): البنرات المصوّرة، خصوصية البث، الـ 12 أيقونة، قفل الـ 3 ساعات، صور الأوفلاين، ومجانية المكاتب والسياحة =====
-import { db } from "../config/firebase.js?v=15";
+// ===== وحدة الرئيسية والدليل الموحّدة (v29): تمييز وقت النشر + التحميل التدريجي (+25) + الشركات والمكاتب غير المسجلة + المدربون والكورسات المنتهية + خصوصية البث =====
+import { db } from "../config/firebase.js?v=29";
 import {
+  doc,
+  getDoc,
   addDoc,
+  updateDoc,
   collection,
   getDocs,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const ADVICE_COLORS = ["adv-c0", "adv-c1", "adv-c2", "adv-c3", "adv-c4", "adv-c5"];
+const PAGE_BATCH_SIZE = 25;
 
 const ENTITY_HERO_GRADIENTS = {
   company: "linear-gradient(135deg, #1e293b 0%, #3b5998 100%)",
@@ -30,7 +34,7 @@ const DEFAULT_BANNERS = [
   },
   {
     id: "def-2",
-    badge: "🎥 قاعة محاضرات لايف بملء الشاشة",
+    badge: "🎥 قاعة محاضرات لايف (موبايل ولابتوب)",
     title: "كورسات وتدريبات معتمدة بجدول مواعيد وشهادة QR",
     subtitle: "احضر أونلاين بالبرزنتيشن والشات المباشر أو أوفلاين في مراكز معتمدة ومُراقَبة.",
     ctaText: "استكشف الكورسات الآن ←",
@@ -79,7 +83,7 @@ function getHomeTiles(role) {
     { id: "agency", icon: "🏛️", bg: "#DBEAFE", ar: "مكاتب إلحاق العمالة", en: "Recruitment Offices" },
     { id: "tourism", icon: "🏝️", bg: "#E0F2FE", ar: "شركات السياحة", en: "Tourism & Visas" },
     { id: "service", icon: "📄", bg: "#EDE9FE", ar: "خدمات السفر", en: "Travel Services" },
-    { id: "company", icon: "🏬", bg: "#FCE7F3", ar: "الشركات المعتمدة", en: "Approved Companies" },
+    { id: "company", icon: "🏬", bg: "#FCE7F3", ar: "الشركات (داخل وخارج مصر)", en: "Companies Directory" },
 
     { id: "courses", icon: "🎓", bg: "#DCFCE7", ar: "الكورسات والتدريب", en: "Courses" },
     { id: "centers", icon: "🏫", bg: "#F3E8FF", ar: "مراكز التدريب", en: "Training Centers" },
@@ -101,12 +105,12 @@ const DIRECTORY_META = {
   },
   agency: {
     ar: "مكاتب إلحاق العمالة بالخارج", en: "Overseas Recruitment Agencies",
-    badgeAr: "شركة إلحاق عمالة بالخارج", badgeEn: "Recruitment Agency",
+    badgeAr: "مكتب إلحاق عمالة بالخارج", badgeEn: "Recruitment Agency",
     servicesHeadingAr: "💼 مجالات التوظيف والخدمات", servicesHeadingEn: "💼 Recruitment Services",
     postsAr: "منشورات المكاتب", postsEn: "Agency Posts",
-    pagesAr: "المكاتب (الأعلى تقييماً)", pagesEn: "Agencies (Top Rated)",
+    pagesAr: "المكاتب (الموثّقة + الدليل)", pagesEn: "Agencies (Verified + Directory)",
     emptyPostsAr: "لا توجد منشورات لمكاتب إلحاق العمالة حالياً.",
-    emptyPagesAr: "لا توجد مكاتب موثّقة مطابقة للبحث.",
+    emptyPagesAr: "لا توجد مكاتب مطابقة للبحث.",
     allowPostsTab: true
   },
   service: {
@@ -120,13 +124,13 @@ const DIRECTORY_META = {
     allowPostsTab: false
   },
   company: {
-    ar: "الشركات المعتمدة (داخل وخارج مصر)", en: "Approved Companies (Local & Abroad)",
-    badgeAr: "شركة معتمدة", badgeEn: "Approved Company",
+    ar: "دليل الشركات (داخل وخارج مصر)", en: "Companies Directory (Local & Abroad)",
+    badgeAr: "شركة", badgeEn: "Company",
     servicesHeadingAr: "🏢 مجالات عمل الشركة", servicesHeadingEn: "🏢 Company Specialties",
-    postsAr: "الشركات المعتمدة", postsEn: "Approved Companies",
-    pagesAr: "الشركات (الأعلى تقييماً)", pagesEn: "Companies (Top Rated)",
-    emptyPostsAr: "الشركات المعتمدة تطلب احتياجاتها من العمالة عبر منصة آفاق فقط.",
-    emptyPagesAr: "لا توجد شركات معتمدة حالياً.",
+    postsAr: "الشركات", postsEn: "Companies",
+    pagesAr: "الشركات المسجّلة والدولية", pagesEn: "Companies",
+    emptyPostsAr: "الشركات تطلب احتياجاتها من العمالة عبر منصة آفاق فقط.",
+    emptyPagesAr: "لا توجد شركات مطابقة للبحث.",
     allowPostsTab: false
   },
   courses: {
@@ -156,7 +160,7 @@ const DIRECTORY_META = {
     postsAr: "المدربون", postsEn: "Trainers",
     pagesAr: "المدربون (الأعلى تقييماً)", pagesEn: "Trainers (Top Rated)",
     emptyPostsAr: "لا يوجد مدربون مسجّلون حالياً.",
-    emptyPagesAr: "لا يوجد مدربون معتمدون حالياً.",
+    emptyPagesAr: "لا يوجد مدربون مطابقون للبحث.",
     allowPostsTab: false
   }
 };
@@ -166,6 +170,15 @@ function renderStars(avg) {
   let out = "";
   for (let i = 1; i <= 5; i++) out += i <= rounded ? "★" : "☆";
   return out;
+}
+
+function getEffectiveRatingStats(entity, getStatsFn) {
+  const live = getStatsFn ? getStatsFn(entity?.id) : { avg: 0, count: 0 };
+  if (live.count > 0) return live;
+  if (Number(entity?.ratingCount || 0) > 0 && Number(entity?.ratingAvg || 0) > 0) {
+    return { avg: Number(entity.ratingAvg), count: Number(entity.ratingCount) };
+  }
+  return { avg: 0, count: 0 };
 }
 
 function getEntityTypeBadge(officeType, isAr) {
@@ -211,7 +224,7 @@ async function shareEntityPortfolio(office, oTypeKey, nameStr, ctx) {
     try {
       await navigator.share({
         title: `${nameStr} — ${isAr ? "منصة آفاق" : "Afaq Platform"}`,
-        text: isAr ? `تصفح صفحة وبورتفوليو ${nameStr} الموثّق على منصة آفاق:` : `View ${nameStr}'s verified page on Afaq:`,
+        text: isAr ? `تصفح صفحة وبورتفوليو ${nameStr} على منصة آفاق:` : `View ${nameStr}'s page on Afaq:`,
         url
       });
       return;
@@ -229,6 +242,10 @@ function findUserApprovedBookingForCourse(courseId, s) {
   return (s.myWalletRequests || []).find(
     (w) => w.requestType === "course_booking" && w.courseId === courseId && w.status === "approved"
   ) || null;
+}
+
+function isUnregisteredDirectoryEntity(entity) {
+  return Boolean(entity?.unregisteredDirectory || (!entity?.verified && !entity?.activated && entity?.isSeed));
 }
 
 // ===== نافذة عرض صور وفيديوهات المحاضرة الأوفلاين للزوار + زر التواصل للاستفسار =====
@@ -394,10 +411,19 @@ export function renderHomeTilesView(ctx) {
   const role = state.userData?.role || "seeker";
   const tiles = getHomeTiles(role);
   const advices = [...s.homePosts.filter((x) => x.type === "advice"), ...SEED_ADVICE];
-  const courses = getEffectiveCourses();
-  const featuredItems = getFeaturedItems();
-  const topRated = getTopRated(10);
+
+  // ترتيب الكورسات في شريط الرئيسية: المفتوحة للاشتراك أولاً ثم الأحدث من المنتهية (عرض أول 14 في الشريط والباقي في "عرض الكل")
+  const allCourses = getEffectiveCourses();
+  const coursesForStrip = [
+    ...allCourses.filter((c) => !(getCourseRegistrationStatus?.(c)?.closed)),
+    ...allCourses.filter((c) => Boolean(getCourseRegistrationStatus?.(c)?.closed))
+  ].slice(0, 14);
+
+  const featuredItems = getFeaturedItems().slice(0, 20);
+  // استبعاد الجهات غير المسجلة من شريط "الأعلى تقييماً والموثّقة" بالرئيسية
+  const topRated = getTopRated(12).filter((e) => !isUnregisteredDirectoryEntity(e));
   const fbUrl = (s.transferSettings?.facebookUrl || "").trim();
+  const supportEmail = (s.transferSettings?.supportEmail || "").trim();
 
   const now = Date.now();
   const activeBanners = (s.banners || []).filter((b) => {
@@ -410,13 +436,12 @@ export function renderHomeTilesView(ctx) {
   });
   const bannersToShow = activeBanners.length ? activeBanners : DEFAULT_BANNERS;
 
-  // لا يظهر في الرئيسية إلا الندوات العامة المعلنة صراحة (isPublic: true) — محاضرات الكورسات والبث الداخلي مخفية تماماً عن العامة
+  // لا يظهر في الرئيسية إلا الندوات العامة المعلنة صراحة فقط — محاضرات الكورسات مخفية عن العامة
   const publicLiveSessions = (s.liveSessions || []).filter(
-    (ls) => ls.isPublic === true && (ls.status === "live" || ls.status === "scheduled")
+    (ls) => (ls.isPublic === true || ls.isPublicWebinar === true) && (ls.status === "live" || ls.status === "scheduled")
   );
 
   container.innerHTML = `
-    <!-- 0. شريط الإعلان العاجل (يظهر فقط عند تفعيله من الإدارة) -->
     ${s.urgentBanner?.active && s.urgentBanner?.text ? `
       <div style="background:linear-gradient(90deg,#991B1B,#DC2626);color:#fff;padding:9px 13px;border-radius:12px;font-size:12.5px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 12px rgba(220,38,38,0.22)">
         <span>📢</span><span>${escapeHtml(s.urgentBanner.text)}</span>
@@ -428,14 +453,14 @@ export function renderHomeTilesView(ctx) {
         <div>
           🔒 <b>${isAr ? "حسابك مقفول لحين التوثيق!" : "Account Verification Required!"}</b><br/>
           ${isAr
-            ? "لا يُسمح للشركات والمكاتب والمدربين ومراكز التدريب بأي نشر أو تعامل قبل رفع أوراق التوثيق وموافقة إدارة آفاق."
+            ? "لا يُسمح للشركات والمكاتب والمدربين ومراكز التدريب بأي نشر أو طلب عمالة قبل رفع أوراق التوثيق وموافقة إدارة آفاق."
             : "Business, Office, Trainer & Center accounts require verification before any action."}
         </div>
         <button id="btnHomeGoVerifyNow" class="btn-gold btn-sm">📷 ${isAr ? "توثيق حسابي الآن ←" : "Verify Now →"}</button>
       </div>
     ` : ""}
 
-    <!-- 1. سلايدر البنرات المصوّرة الاحترافي -->
+    <!-- 1. سلايدر البنرات المصوّرة -->
     <div class="afaq-banner-section">
       <div class="afaq-banner-track" id="afaqBannerTrack">
         ${bannersToShow.map((b, idx) => `
@@ -455,7 +480,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 2. شريط الندوات العامة المفتوحة (يظهر فقط لو الإدارة فتحت ندوة عامة للجميع) -->
+    <!-- 2. شريط الندوات العامة المفتوحة فقط -->
     ${publicLiveSessions.length ? `
       <div class="home-block" id="homeLiveStripBlock">
         <div class="home-block-title">
@@ -482,7 +507,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 3. شبكة الـ 12 أيقونة السريعة بديزاين مطوّر -->
+    <!-- 3. شبكة الـ 12 أيقونة السريعة -->
     <div class="home-block">
       <div class="home-block-title"><span>⚡ ${isAr ? "الأقسام السريعة" : "Quick Sections"}</span></div>
       <div class="home-tiles-grid">
@@ -495,11 +520,11 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 4. كارت طلب عمالة من آفاق (للشركات داخل وخارج مصر والمكاتب الموثّقة) -->
+    <!-- 4. كارت طلب عمالة من آفاق بشات مباشر -->
     <div class="manpower-cta-card">
       <div>
         <div style="font-size:14.5px;font-weight:800">${t("requestManpowerBtn")}</div>
-        <p>${isAr ? "للشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة الموثّقة — أرسل احتياجك من العمالة وتصلك خلاصة المرشحين." : "For verified Companies (Local & Abroad) & Agencies — send your staffing needs."}</p>
+        <p>${isAr ? "للشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة والسياحة — أرسل احتياجك ويُفتح شات متابعة مباشر مع إدارة آفاق." : "For Companies (Local & Abroad), Agencies & Tourism — submit your staffing need with direct Admin chat."}</p>
       </div>
       <button id="btnHomeManpower" class="btn-gold">${t("requestManpowerBtn")}</button>
     </div>
@@ -535,17 +560,18 @@ export function renderHomeTilesView(ctx) {
       </div>
     ` : ""}
 
-    <!-- 6. شريط الكورسات المعتمدة (بقاعدة غلق الاشتراك قبل 3 ساعات + صور الأوفلاين + استفسار) -->
+    <!-- 6. شريط الكورسات المعتمدة -->
     <div class="home-block">
       <div class="home-block-title">
-        <span>🎓 ${t("homeCoursesTitle")}</span>
+        <span>🎓 ${t("homeCoursesTitle")} (${allCourses.length})</span>
         <button id="btnSeeAllCourses" class="btn-outline btn-sm">${isAr ? "عرض الكل" : "See All"}</button>
       </div>
       <div class="h-scroll-strip">
-        ${courses.map((c) => {
+        ${coursesForStrip.map((c) => {
           const trStats = c.trainerId ? getStats(c.trainerId) : { avg: 0, count: 0 };
           const reg = getCourseRegistrationStatus ? getCourseRegistrationStatus(c) : { closed: false };
           const isOff = c.deliveryMode === "offline" || c.deliveryMode === "hybrid";
+          const closedLabel = c.completedDemo ? "✅ تم التنفيذ — انتهى" : "✅ تم — أُغلق الاشتراك";
           return `
             <div class="course-slide-card" data-course-id="${c.id}">
               <div>
@@ -570,7 +596,7 @@ export function renderHomeTilesView(ctx) {
                     <div class="price-new" style="font-size:14px">${Number(c.priceEGP || 0) > 0 ? `${c.priceEGP} ${cur}` : (isAr ? "مجاني" : "Free")}</div>
                   </div>
                   ${reg.closed
-                    ? `<span class="status-badge status-approved" style="font-size:10.5px">✅ تم — أُغلق الاشتراك</span>`
+                    ? `<span class="status-badge status-approved" style="font-size:10.5px">${closedLabel}</span>`
                     : `<span class="btn-primary btn-sm btn-slide-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</span>`}
                 </div>
                 <div style="display:flex;gap:5px">
@@ -594,7 +620,7 @@ export function renderHomeTilesView(ctx) {
         <div class="h-scroll-strip">
           ${topRated.map((entity) => {
             const nameStr = getLocalizedText(entity.name);
-            const stats = getStats(entity.id);
+            const stats = getEffectiveRatingStats(entity, getStats);
             const typeBadge = getEntityTypeBadge(entity.officeType, isAr);
             return `
               <div class="top-rated-card" data-oid="${entity.id}" data-otype="${entity.officeType || "agency"}">
@@ -638,16 +664,19 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 9. كارت مركز الدعم المباشر (مكان شيك وواضح بدل الزرار العشوائي فوق) -->
+    <!-- 9. كارت مركز الدعم المباشر (+ إيميل خدمة العملاء لو مُضاف من الإدارة) -->
     <div id="btnHomeSupportCard" class="card" style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;border:1px solid rgba(212,175,55,0.45);display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px">
       <div>
         <div style="font-weight:800;font-size:14px;color:#FDE68A">🎧 ${isAr ? "مركز خدمة عملاء ودعم آفاق المباشر" : "Afaq Live Support Center"}</div>
-        <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px">${isAr ? "تواصل معنا مباشرة داخل شات التطبيق لأي استفسار أو مساعدة." : "Chat directly with Afaq support inside the app."}</div>
+        <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px">
+          ${isAr ? "تواصل معنا مباشرة داخل شات التطبيق لأي استفسار أو مساعدة." : "Chat directly with Afaq support inside the app."}
+          ${supportEmail ? `<br/>✉️ ${escapeHtml(supportEmail)}` : ""}
+        </div>
       </div>
       <span class="btn-gold btn-sm" style="flex-shrink:0">${isAr ? "فتح الشات ←" : "Chat →"}</span>
     </div>
 
-    <!-- 10. فيسبوك آفاق -->
+    <!-- 10. فيسبوك آفاق (يُعدّل رابطه مباشرة من لوحة الإدارة) -->
     <a id="btnHomeFacebook" class="fb-footer-card" href="${fbUrl ? escapeHtml(fbUrl) : "#"}" ${fbUrl ? 'target="_blank" rel="noopener"' : ""}>
       <div style="display:flex;align-items:center;gap:10px">
         <span class="fb-footer-icon">f</span>
@@ -667,7 +696,7 @@ export function renderHomeTilesView(ctx) {
 
   container.querySelectorAll(".btn-join-home-live").forEach((b) => {
     b.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
       mod.openLiveClassroom(b.dataset.sid);
     });
   });
@@ -693,7 +722,7 @@ export function renderHomeTilesView(ctx) {
     if (!isSuperAdmin() && (state.userData?.role || "seeker") === "seeker") {
       const goSettings = await core().showConfirm({
         title: t("requestManpowerBtn"),
-        bodyHtml: isAr ? "هذه الخدمة مخصصة لحسابات <b>الشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة الموثّقة فقط</b>." : "Exclusively for verified Companies & Agencies.",
+        bodyHtml: isAr ? "هذه الخدمة مخصصة لحسابات <b>الشركات (داخل وخارج مصر) ومكاتب إلحاق العمالة والسياحة الموثّقة</b>." : "Exclusively for verified Companies, Agencies & Tourism offices.",
         okText: isAr ? "الذهاب للإعدادات" : "Open Settings"
       });
       if (goSettings) ctx.openAccountWithTab("settings");
@@ -761,7 +790,7 @@ export function renderHomeTilesView(ctx) {
       e.stopPropagation();
       if (!state.user) { core().showToast(t("loginRequired")); document.getElementById("authModal")?.classList.remove("hidden"); return; }
       if (!checkVerified()) return;
-      const course = courses.find((c) => c.id === btn.dataset.cid);
+      const course = coursesForStrip.find((c) => c.id === btn.dataset.cid);
       if (course) ctx.openCourseBookingModal(course);
     });
   });
@@ -769,7 +798,7 @@ export function renderHomeTilesView(ctx) {
   container.querySelectorAll(".btn-slide-off-pics").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const course = courses.find((c) => c.id === btn.dataset.cid);
+      const course = coursesForStrip.find((c) => c.id === btn.dataset.cid);
       if (course) openPublicOfflineGalleryModal(course, ctx);
     });
   });
@@ -788,7 +817,7 @@ export function renderHomeTilesView(ctx) {
   document.getElementById("btnHomeFacebook")?.addEventListener("click", (e) => {
     if (!fbUrl) {
       e.preventDefault();
-      core().showToast(isSuperAdmin() ? "أضف رابط الفيسبوك من لوحة الإدارة ← الرسوم والعملات والإشعارات." : "سيتم تفعيل رابط صفحة فيسبوك قريباً.");
+      core().showToast(isSuperAdmin() ? "أضف رابط الفيسبوك من لوحة الإدارة ← الرسوم والروابط والإشعارات." : "سيتم تفعيل رابط صفحة فيسبوك قريباً.");
     }
   });
 
@@ -804,7 +833,8 @@ export function renderTileDirectoryView(ctx) {
   const {
     core, s, isSuperAdmin, isTrainerOrCenter, canPostOfficeAd, requireVerifiedAccount,
     getEffectiveCourses, getAllOfficesByType, formatWhatsAppUrl, getCurrency,
-    getCourseRegistrationStatus, openInquiryChat, compressImageFile, loadAllData
+    getCourseRegistrationStatus, openInquiryChat, compressImageFile, loadAllData,
+    getFeaturedPlanPrice
   } = ctx;
 
   const getStats = ctx.getOfficeRatingStats || (() => ({ avg: 0, count: 0 }));
@@ -814,6 +844,8 @@ export function renderTileDirectoryView(ctx) {
   const canRateTrainer = ctx.canUserRateTrainer || (() => false);
   const checkVerified = requireVerifiedAccount || (() => true);
   const cur = getCurrency ? getCurrency() : core().t("egp");
+  const p7 = getFeaturedPlanPrice ? getFeaturedPlanPrice(7) : Number(s.transferSettings?.featuredPrice7d ?? 100);
+  const p30 = getFeaturedPlanPrice ? getFeaturedPlanPrice(30) : Number(s.transferSettings?.featuredPrice30d ?? 250);
 
   const { state, t, escapeHtml, getLocalizedText } = core();
   const relTime = core().formatRelativeTime || (() => "");
@@ -848,10 +880,10 @@ export function renderTileDirectoryView(ctx) {
     const isCompany = rawOfficeType === "company";
     const isServiceOffice = rawOfficeType === "service";
     const isOwner = Boolean(state.user && (office.ownerId === state.user.uid || office.id === state.user.uid));
-    const activeSub = isSubscribed(office);
-    const showBlueCheck = Boolean(office.verified) && activeSub;
+    const isUnregDir = isUnregisteredDirectoryEntity(office);
+    const activeSub = !isUnregDir && isSubscribed(office);
+    const showBlueCheck = Boolean(office.verified) && activeSub && !isUnregDir;
 
-    // النشر المباشر متاح فقط لمكاتب إلحاق العمالة وشركات السياحة الموثّقة (مجاني حالياً) — الشركات تطلب عمالة من آفاق فقط
     const canFbPublish = Boolean((isSuperAdmin() || (isOwner && office.verified && activeSub)) && ["agency", "tourism"].includes(rawOfficeType));
 
     const nameStr = getLocalizedText(office.name);
@@ -867,11 +899,11 @@ export function renderTileDirectoryView(ctx) {
     const shareUrl = getEntityShareUrl(rawOfficeType, office.id);
     const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(shareUrl)}`;
 
-    const stats = getStats(office.id);
+    const stats = getEffectiveRatingStats(office, getStats);
     const reviews = getReviews(office.id);
     const myExistingReview = state.user ? reviews.find((r) => r.userId === state.user.uid) : null;
     const officePosts = (isCenter || isTrainer || isCompany || isServiceOffice) ? [] : s.agencyPosts.filter((p) => p.agencyId === office.id);
-    const partnerCourses = (isCenter || isTrainer) ? getEffectiveCourses().filter((c) => c.trainerId === office.ownerId || c.providerName === nameStr) : [];
+    const partnerCourses = (isCenter || isTrainer) ? getEffectiveCourses().filter((c) => c.trainerId === office.ownerId || c.trainerId === office.id || c.providerName === nameStr) : [];
     const trainerRatingAllowed = !isTrainer || canRateTrainer(office);
 
     const coverBgStyle = office.coverData
@@ -899,12 +931,17 @@ export function renderTileDirectoryView(ctx) {
 
           <div class="fb-page-title">
             <span>${escapeHtml(isTrainer && office.trainerTitle ? `${office.trainerTitle} ${nameStr}` : nameStr)}</span>
-            ${showBlueCheck ? `<span class="blue-check">✓</span>` : `<span class="status-badge status-pending">${!activeSub ? "غير مسجل" : "قيد التوثيق"}</span>`}
+            ${showBlueCheck
+              ? `<span class="blue-check">✓</span>`
+              : isUnregDir
+                ? `<span class="badge-unregistered-dir">⚠️ غير مسجلة على آفاق بعد</span>`
+                : `<span class="status-badge status-pending">${!activeSub ? "غير مسجل" : "قيد التوثيق"}</span>`}
           </div>
 
           <div class="fb-page-meta">
             <span>⭐ <b>${stats.count ? stats.avg.toFixed(1) : "—"}</b> (${stats.count})</span>
             ${cityStr ? `<span>📍 ${escapeHtml(cityStr)}</span>` : ""}
+            ${office.specialtyLabel ? `<span>🎯 ${escapeHtml(getLocalizedText(office.specialtyLabel))}</span>` : ""}
             ${office.license ? `<span>📜 ${escapeHtml(office.license)}</span>` : ""}
             ${hoursStr ? `<span>⏰ ${escapeHtml(hoursStr)}</span>` : ""}
           </div>
@@ -918,20 +955,33 @@ export function renderTileDirectoryView(ctx) {
         </div>
       </div>
 
-      ${!activeSub ? `
+      ${isUnregDir ? `
+        <div class="note-box" style="background:#FFFBEB;border-color:#F59E0B;margin-bottom:12px">
+          ⚠️ <b>هذه الجهة مدرجة في دليل آفاق وليست مسجّلة أو مُفعّلة بعد.</b><br/>
+          إذا كنت ممثلاً عن هذه الجهة، يمكنك التسجيل وتوثيق أوراقك على منصة آفاق لتفعيل صفحتك الرسمية والحصول على شارة التوثيق ✓.
+        </div>
+      ` : (!activeSub ? `
         <div class="expiry-banner danger">⚠️ هذه الجهة حالياً <b>غير مسجّلة من آفاق</b> بسبب انتهاء الاشتراك الشهري.</div>
-      ` : ""}
+      ` : "")}
 
-      <!-- صندوق النشر المباشر المجاني لمكاتب إلحاق العمالة والسياحة الموثّقة -->
+      <!-- صندوق النشر المباشر لمكاتب إلحاق العمالة والسياحة الموثّقة (مع خيار ⭐ تمييز الإعلان وقت النشر) -->
       ${canFbPublish ? `
         <div class="fb-composer-card">
-          <div class="fb-composer-head">✍️ انشر منشوراً جديداً على صفحتك الرسمية (مجاني حالياً — ويمكنك تمييزه ⭐ بعد النشر)</div>
+          <div class="fb-composer-head">✍️ انشر منشوراً جديداً على صفحتك الرسمية (مجاني — مع خيار التمييز ⭐ وقت النشر)</div>
           <input type="text" id="fbQuickTitle" class="input" placeholder="عنوان الوظيفة أو العرض السياحي *" />
           <div class="form-row">
             <input type="text" id="fbQuickCountry" class="input" placeholder="الدولة (مثلاً: السعودية / الإمارات)" />
             <input type="text" id="fbQuickSalary" class="input" placeholder="الراتب أو السعر" />
           </div>
           <textarea id="fbQuickBody" class="textarea" rows="2" placeholder="اكتب التفاصيل والشروط المطلوبة..."></textarea>
+          <div class="form-group" style="margin-bottom:8px">
+            <label class="form-label" style="font-size:12px;color:#92400E">⭐ خيار ظهور الإعلان:</label>
+            <select id="fbQuickFeaturePlan" class="select-input" style="margin-bottom:0">
+              <option value="0">نشر عادي (مجاني حالياً)</option>
+              <option value="7">⭐ تمييز الإعلان 7 أيام (${p7} ${cur} — يتصدّر الرئيسية والبحث)</option>
+              <option value="30">👑 تمييز الإعلان 30 يوم (${p30} ${cur} — يتصدّر الرئيسية والبحث)</option>
+            </select>
+          </div>
           <img id="fbQuickImgPrev" class="fb-post-photo hidden" style="max-height:150px" alt="Preview" />
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px">
             <label class="btn-outline btn-sm" style="cursor:pointer">📷 إرفاق صورة<input type="file" id="fbQuickImgFile" accept="image/*" style="display:none" /></label>
@@ -940,7 +990,7 @@ export function renderTileDirectoryView(ctx) {
         </div>
       ` : (isOwner && isCompany && office.verified ? `
         <div class="company-info-banner" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <span>🏬 حساب الشركات المعتمدة (داخل وخارج مصر) مخصص لطلب العمالة عبر <b>منصة آفاق</b> بدون نشر مباشر.</span>
+          <span>🏬 حساب الشركات (داخل وخارج مصر) يتيح تصفح الباحثين عن عمل وطلب العمالة عبر <b>منصة آفاق</b> بشات متابعة مباشر.</span>
           <button type="button" id="btnCompanyPageManpower" class="btn-gold btn-sm">📋 اطلب عمالة من آفاق الآن</button>
         </div>
       ` : (isOwner && !office.verified ? `
@@ -953,7 +1003,7 @@ export function renderTileDirectoryView(ctx) {
           <div class="entity-section-heading">🎓 ${isAr ? "كورسات آفاق المعتمدة" : "Afaq Courses"} (${partnerCourses.length})</div>
           <div id="singleCenterCoursesBox"></div>
         </div>
-      ` : (!isCompany && !isServiceOffice ? `
+      ` : (!isCompany && !isServiceOffice && !isUnregDir ? `
         <div class="entity-portfolio-section">
           <div class="entity-section-heading">📢 ${isAr ? officeMeta.postsAr : officeMeta.postsEn} (${officePosts.length})</div>
           <div id="singleDirPostsBox"></div>
@@ -963,7 +1013,7 @@ export function renderTileDirectoryView(ctx) {
       <!-- النبذة والخدمات والدول -->
       <div class="entity-portfolio-section">
         <div class="entity-section-heading">✨ ${isTrainer ? "نبذة المدرب وخبراته" : "نبذة التعريف والخدمات"}</div>
-        <p class="job-desc" style="margin-top:0">${escapeHtml(aboutStr || "جهة موثّقة على منصة آفاق.")}</p>
+        <p class="job-desc" style="margin-top:0">${escapeHtml(aboutStr || "جهة مدرجة على منصة آفاق.")}</p>
 
         ${countriesList.length ? `
           <div class="pro-tag-list" style="margin-bottom:10px">
@@ -990,7 +1040,7 @@ export function renderTileDirectoryView(ctx) {
           ${office.placesTrained ? `<div class="note-box"><strong>📚 تدرّب وتأهّل في:</strong><br/>${escapeHtml(getLocalizedText(office.placesTrained))}</div>` : ""}
         ` : `
           <div class="entity-info-grid">
-            <div class="entity-info-cell"><div class="entity-info-label">📍 المدينة</div><div class="entity-info-val">${escapeHtml(cityStr || "-")}</div></div>
+            <div class="entity-info-cell"><div class="entity-info-label">📍 المدينة / الدولة</div><div class="entity-info-val">${escapeHtml(cityStr || "-")}</div></div>
             <div class="entity-info-cell"><div class="entity-info-label">🗺️ العنوان</div><div class="entity-info-val">${escapeHtml(addressStr || cityStr || "-")}</div></div>
             ${hoursStr ? `<div class="entity-info-cell"><div class="entity-info-label">🕒 المواعيد</div><div class="entity-info-val">${escapeHtml(hoursStr)}</div></div>` : ""}
             ${office.license ? `<div class="entity-info-cell"><div class="entity-info-label">📜 الترخيص</div><div class="entity-info-val">${escapeHtml(office.license)}</div></div>` : ""}
@@ -1013,44 +1063,46 @@ export function renderTileDirectoryView(ctx) {
       ` : ""}
 
       <!-- التقييمات -->
-      <div class="entity-portfolio-section">
-        <div class="entity-section-heading">⭐ تقييمات وآراء المتعاملين (${stats.count})</div>
-        <div class="rating-summary-banner">
-          <div><div class="rating-big-num">${stats.count ? stats.avg.toFixed(1) : "0.0"}</div><div class="muted-xs">${stats.count} تقييم حقيقي</div></div>
-          <div style="text-align:end"><div class="stars-row" style="font-size:18px">${renderStars(stats.avg)}</div></div>
-        </div>
+      ${!isUnregDir ? `
+        <div class="entity-portfolio-section">
+          <div class="entity-section-heading">⭐ تقييمات وآراء المتعاملين (${stats.count})</div>
+          <div class="rating-summary-banner">
+            <div><div class="rating-big-num">${stats.count ? stats.avg.toFixed(1) : "0.0"}</div><div class="muted-xs">${stats.count} تقييم</div></div>
+            <div style="text-align:end"><div class="stars-row" style="font-size:18px">${renderStars(stats.avg)}</div></div>
+          </div>
 
-        ${!isOwner ? (
-          trainerRatingAllowed ? `
-            <div class="doc-capture-box" style="margin-bottom:12px">
-              <div class="form-label">${myExistingReview ? "تعديل تقييمك:" : "قيّم تجربتك بكل أمانة:"}</div>
-              <div class="star-picker" id="officeStarPicker">
-                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-pick-btn ${(myExistingReview?.rating || 5) >= n ? "active" : ""}" data-star="${n}">★</button>`).join("")}
+          ${!isOwner ? (
+            trainerRatingAllowed ? `
+              <div class="doc-capture-box" style="margin-bottom:12px">
+                <div class="form-label">${myExistingReview ? "تعديل تقييمك:" : "قيّم تجربتك بكل أمانة:"}</div>
+                <div class="star-picker" id="officeStarPicker">
+                  ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-pick-btn ${(myExistingReview?.rating || 5) >= n ? "active" : ""}" data-star="${n}">★</button>`).join("")}
+                </div>
+                <textarea id="inpReviewComment" class="textarea" style="min-height:66px;margin-bottom:8px" placeholder="اكتب تجربتك لمساعدة غيرك...">${escapeHtml(myExistingReview?.comment || "")}</textarea>
+                <button type="button" id="btnSubmitOfficeReview" class="btn-primary btn-sm full-width">${myExistingReview ? "تحديث التقييم ⭐" : "إرسال التقييم ⭐"}</button>
               </div>
-              <textarea id="inpReviewComment" class="textarea" style="min-height:66px;margin-bottom:8px" placeholder="اكتب تجربتك لمساعدة غيرك...">${escapeHtml(myExistingReview?.comment || "")}</textarea>
-              <button type="button" id="btnSubmitOfficeReview" class="btn-primary btn-sm full-width">${myExistingReview ? "تحديث التقييم ⭐" : "إرسال التقييم ⭐"}</button>
-            </div>
-          ` : `<div class="company-info-banner">🔒 تقييم المدرب متاح فقط للمتدربين الذين حجزوا وحضروا معه كورساً عبر آفاق.</div>`
-        ) : ""}
+            ` : `<div class="company-info-banner">🔒 تقييم المدرب متاح فقط للمتدربين الذين حجزوا وحضروا معه كورساً عبر آفاق.</div>`
+          ) : ""}
 
-        <div id="officeReviewsList">
-          ${!reviews.length
-            ? `<p class="muted-sm" style="text-align:center;padding:8px 0">لا توجد تقييمات بعد.</p>`
-            : reviews.map((rv) => {
-                const canDel = isSuperAdmin() || (state.user && rv.userId === state.user.uid);
-                return `
-                  <div class="review-card">
-                    <div class="review-head">
-                      <div><span class="review-author">👤 ${escapeHtml(rv.userName || "مستخدم آفاق")}</span> <span class="muted-xs">${escapeHtml(relTime(rv.createdAtMs, state.lang))}</span></div>
-                      <span class="stars-row">${renderStars(rv.rating)}</span>
+          <div id="officeReviewsList">
+            ${!reviews.length
+              ? `<p class="muted-sm" style="text-align:center;padding:8px 0">لا توجد تعليقات مكتوبة بعد.</p>`
+              : reviews.map((rv) => {
+                  const canDel = isSuperAdmin() || (state.user && rv.userId === state.user.uid);
+                  return `
+                    <div class="review-card" style="${rv.isAdminPenalty ? "border-color:#FCA5A5;background:#FEF2F2" : ""}">
+                      <div class="review-head">
+                        <div><span class="review-author">${rv.isAdminPenalty ? "🛡️ " : "👤 "}${escapeHtml(rv.userName || rv.reviewerName || "مستخدم آفاق")}</span> <span class="muted-xs">${escapeHtml(relTime(rv.createdAtMs, state.lang))}</span></div>
+                        <span class="stars-row">${renderStars(rv.rating)}</span>
+                      </div>
+                      ${rv.comment ? `<div class="review-comment">${escapeHtml(rv.comment)}</div>` : ""}
+                      ${canDel ? `<div style="margin-top:6px"><button class="btn-danger-outline btn-sm btn-del-review" data-rid="${rv.id}">${t("deleteBtn")}</button></div>` : ""}
                     </div>
-                    ${rv.comment ? `<div class="review-comment">${escapeHtml(rv.comment)}</div>` : ""}
-                    ${canDel ? `<div style="margin-top:6px"><button class="btn-danger-outline btn-sm btn-del-review" data-rid="${rv.id}">${t("deleteBtn")}</button></div>` : ""}
-                  </div>
-                `;
-              }).join("")}
+                  `;
+                }).join("")}
+          </div>
         </div>
-      </div>
+      ` : ""}
     `;
 
     tab.querySelector("#btnCompanyPageManpower")?.addEventListener("click", () => ctx.openManpowerModal());
@@ -1067,9 +1119,37 @@ export function renderTileDirectoryView(ctx) {
       const titleVal = tab.querySelector("#fbQuickTitle").value.trim();
       const bodyVal = tab.querySelector("#fbQuickBody").value.trim();
       if (!titleVal || !bodyVal) return core().showToast("اكتب عنوان وتفاصيل المنشور أولاً.");
+      const featDays = Number(tab.querySelector("#fbQuickFeaturePlan")?.value || 0);
+      const featCost = featDays === 7 ? p7 : featDays === 30 ? p30 : 0;
+
       const btn = tab.querySelector("#fbQuickPublishBtn");
       btn.disabled = true;
       try {
+        // فحص الرصيد لو اختار تمييز وقت النشر (مع تحويل فوري للمحفظة لو ناقص)
+        if (featCost > 0 && !isSuperAdmin()) {
+          const uRef = doc(db, "users", state.user.uid);
+          const uSnap = await getDoc(uRef);
+          const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
+          if (liveBal < featCost) {
+            const deficit = Math.max(1, featCost - liveBal);
+            core().showToast(`رصيدك (${liveBal} ${cur}) غير كافٍ لتمييز الإعلان (${featCost} ${cur}) — جاري تحويلك لشحن المحفظة 💳`);
+            btn.disabled = false;
+            window.AfaqStep3?.openWalletWithPrefill?.(deficit, `تمييز إعلان (${featDays} يوم): ${titleVal}`);
+            return;
+          }
+          const newBal = liveBal - featCost;
+          await updateDoc(uRef, { balanceEGP: newBal });
+          state.userData.balanceEGP = newBal;
+          core().refreshAccountUI();
+
+          await addDoc(collection(db, "wallet_requests"), {
+            requestType: "subscription_payment",
+            userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || nameStr,
+            amountEGP: featCost, method: "wallet", reference: `⭐ تمييز إعلان ${featDays} يوم (${titleVal})`,
+            status: "approved", createdAt: serverTimestamp(), createdAtMs: Date.now()
+          }).catch(() => {});
+        }
+
         const [titleBi, countryBi, salaryBi, reqsBi] = await Promise.all([
           core().createBilingualText(titleVal),
           core().createBilingualText(tab.querySelector("#fbQuickCountry").value.trim() || cityStr || "مصر"),
@@ -1082,11 +1162,12 @@ export function renderTileDirectoryView(ctx) {
           agencyVerified: Boolean(office.verified),
           specialty: "specOther", title: titleBi, country: countryBi, salary: salaryBi,
           requirements: reqsBi, imageData: pendingFbPostImg,
-          featured: false, featuredUntilMs: 0,
+          featured: featDays > 0,
+          featuredUntilMs: featDays > 0 ? Date.now() + featDays * 86400000 : 0,
           createdAt: serverTimestamp(), createdAtMs: Date.now()
         });
         pendingFbPostImg = "";
-        core().showToast("تم نشر المنشور على صفحتك الرسمية بنجاح ✅");
+        core().showToast(featDays > 0 ? `تم نشر الإعلان وتمييزه لمدة ${featDays} يوم ⭐✅` : "تم نشر المنشور على صفحتك الرسمية بنجاح ✅");
         await loadAllData();
       } catch (err) { core().showToast(err.message); btn.disabled = false; }
     });
@@ -1143,7 +1224,7 @@ export function renderTileDirectoryView(ctx) {
               <div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-bottom:4px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
               <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)}` : ""} • 💰 ${c.priceEGP || 0} ${cur}</div>
               <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
-                ${reg.closed ? `<span class="status-badge status-approved">✅ تم — أُغلق الاشتراك</span>` : `<button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
+                ${reg.closed ? `<span class="status-badge status-approved">${c.completedDemo ? "✅ تم التنفيذ — انتهى الكورس" : "✅ تم — أُغلق الاشتراك"}</span>` : `<button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
                 ${canEnterLive ? `<button class="btn-gold btn-sm btn-live-cc" data-cid="${c.id}">🎥 القاعة اللايف</button>` : ""}
                 ${isOff ? `<button class="btn-outline btn-sm btn-off-pics-cc" data-cid="${c.id}">📸 صور القاعة</button>` : ""}
                 <button class="btn-outline btn-sm btn-inq-cc" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">💬 استفسار</button>
@@ -1170,19 +1251,21 @@ export function renderTileDirectoryView(ctx) {
         }));
         box.querySelectorAll(".btn-inq-cc").forEach((b) => b.addEventListener("click", () => openInquiryChat?.(`استفسار بخصوص كورس: ${b.dataset.ctitle}`)));
       }
-    } else if (!isCompany && !isServiceOffice) {
+    } else if (!isCompany && !isServiceOffice && !isUnregDir) {
       ctx.renderOfficePostsList(document.getElementById("singleDirPostsBox"), officePosts, officeMeta.emptyPostsAr);
     }
     return;
   }
 
-  // ===== ب) شاشة الدليل الرئيسية للقسم المختار =====
+  // ===== ب) شاشة الدليل الرئيسية للقسم المختار (مع التحميل التدريجي +25) =====
   const prevQ = document.getElementById("dirSearchInput")?.value || "";
   const isCoursesOnly = dirType === "courses";
   const isCentersOnly = dirType === "centers";
   const isTrainersOnly = dirType === "trainers";
   const allowPostsTab = Boolean(meta.allowPostsTab);
   const canPublishHere = isCoursesOnly ? (isSuperAdmin() || isTrainerOrCenter()) : allowPostsTab ? (isSuperAdmin() || state.userData?.role === dirType) : false;
+
+  let dirPageLimit = PAGE_BATCH_SIZE;
 
   tab.innerHTML = `
     <div class="jobs-toolbar">
@@ -1194,7 +1277,7 @@ export function renderTileDirectoryView(ctx) {
     </div>
 
     ${dirType === "company" ? `
-      <div class="company-info-banner">🏬 دليل الشركات المعتمدة (داخل وخارج مصر) — تسجيل مجاني وتطلب احتياجاتها من العمالة عبر <b>منصة آفاق</b> فقط.</div>
+      <div class="company-info-banner">🏬 دليل الشركات (داخل وخارج مصر) — الشركات المسجّلة والموثّقة تظهر بالأعلى، والشركات الدولية غير المسجّلة بعد تظهر بالأسفل بشارة «غير مسجلة».</div>
     ` : ""}
 
     ${allowPostsTab ? `
@@ -1205,7 +1288,7 @@ export function renderTileDirectoryView(ctx) {
     ` : ""}
 
     <div class="search-box">
-      <input type="text" id="dirSearchInput" list="professionsCatalogList" placeholder="${isAr ? "ابحث هنا بالاسم أو الخدمة أو المدينة..." : "Search..."}" value="${escapeHtml(prevQ)}" />
+      <input type="text" id="dirSearchInput" list="professionsCatalogList" placeholder="${isAr ? "ابحث هنا بالاسم أو التخصص أو الدولة أو المدينة..." : "Search..."}" value="${escapeHtml(prevQ)}" />
     </div>
 
     <div id="dirContentArea"></div>
@@ -1226,16 +1309,17 @@ export function renderTileDirectoryView(ctx) {
 
   const searchInp = document.getElementById("dirSearchInput");
 
-  const buildOfficeCardHtml = (ag, hidePostCount, expiredFlag) => {
+  const buildOfficeCardHtml = (ag, hidePostCount, modeFlag) => {
+    // modeFlag: "active" | "unregistered" | "expired"
     const nameStr = getLocalizedText(ag.name);
     const fullName = ag.officeType === "trainer" && ag.trainerTitle ? `${ag.trainerTitle} ${nameStr}` : nameStr;
-    const stats = getStats(ag.id);
-    const count = hidePostCount ? 0 : s.agencyPosts.filter((p) => p.agencyId === ag.id).length;
+    const stats = getEffectiveRatingStats(ag, getStats);
+    const count = hidePostCount || modeFlag !== "active" ? 0 : s.agencyPosts.filter((p) => p.agencyId === ag.id).length;
     const svList = Array.isArray(ag.services) ? ag.services.slice(0, 3) : [];
-    const showCheck = Boolean(ag.verified) && !expiredFlag;
+    const showCheck = Boolean(ag.verified) && modeFlag === "active";
 
     return `
-      <div class="job-card ${expiredFlag ? "office-expired-card" : ""}">
+      <div class="job-card ${modeFlag !== "active" ? "office-expired-card" : ""}">
         <div class="job-card-head">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
             ${buildLogoHtml(ag, nameStr, "top-rated-logo")}
@@ -1244,20 +1328,25 @@ export function renderTileDirectoryView(ctx) {
                 <span class="job-title">${escapeHtml(fullName)}</span>
                 ${showCheck ? `<span class="blue-check">✓</span>` : ""}
               </div>
-              <div class="job-company">📍 ${escapeHtml(getLocalizedText(ag.city))}</div>
+              <div class="job-company">📍 ${escapeHtml(getLocalizedText(ag.city))} ${ag.sectorLabel ? `• ${escapeHtml(ag.sectorLabel)}` : ""}</div>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-            ${expiredFlag
-              ? `<span class="badge-unregistered">غير مسجل من آفاق</span>`
-              : (stats.count > 0 ? `<span class="rating-pill">★ ${stats.avg.toFixed(1)} (${stats.count})</span>` : `<span class="rating-pill muted">جديد</span>`)}
-            ${!expiredFlag && !hidePostCount && ag.verified ? `<span class="muted-xs">${count} منشور</span>` : ""}
+            ${modeFlag === "unregistered"
+              ? `<span class="badge-unregistered-dir">⚠️ غير مسجلة بعد</span>`
+              : modeFlag === "expired"
+                ? `<span class="badge-unregistered">اشتراك منتهي</span>`
+                : (stats.count > 0 ? `<span class="rating-pill">★ ${stats.avg.toFixed(1)} (${stats.count})</span>` : `<span class="rating-pill muted">موثّق</span>`)}
+            ${modeFlag === "active" && !hidePostCount && ag.verified ? `<span class="muted-xs">${count} منشور</span>` : ""}
           </div>
         </div>
+        ${ag.specialtyLabel ? `<div class="muted-xs" style="color:#1D4ED8;font-weight:700;margin-bottom:4px">🎯 ${escapeHtml(getLocalizedText(ag.specialtyLabel))}</div>` : ""}
         <p class="job-desc">${escapeHtml(getLocalizedText(ag.about))}</p>
         ${svList.length ? `<div class="job-tags" style="margin-top:0">${svList.map((sv) => `<span class="job-tag">✓ ${escapeHtml(getLocalizedText(sv.title))}</span>`).join("")}</div>` : ""}
         <div class="actions-row" style="margin-top:6px">
-          <button class="${expiredFlag ? "btn-outline" : "btn-primary"} btn-sm btn-open-dir-office" data-oid="${ag.id}">فتح الصفحة والمنشورات ←</button>
+          <button class="${modeFlag !== "active" ? "btn-outline" : "btn-primary"} btn-sm btn-open-dir-office" data-oid="${ag.id}">
+            ${modeFlag === "unregistered" ? "عرض بيانات الدليل ←" : "فتح الصفحة والمنشورات ←"}
+          </button>
           <button class="btn-outline btn-sm btn-share-dir-office" data-oid="${ag.id}" data-otype="${ag.officeType || dirType}" data-name="${escapeHtml(nameStr)}">🔗 Share</button>
         </div>
       </div>
@@ -1266,16 +1355,51 @@ export function renderTileDirectoryView(ctx) {
 
   const drawOfficeCards = (area, list, emptyMsg, hidePostCount = false) => {
     if (!list.length) { area.innerHTML = `<div class="card empty-state"><p>${emptyMsg}</p></div>`; return; }
-    const activeList = sortByRating(list.filter((ag) => isSubscribed(ag)));
-    const expiredList = sortByRating(list.filter((ag) => !isSubscribed(ag)));
-    let html = activeList.map((ag) => buildOfficeCardHtml(ag, hidePostCount, false)).join("");
-    if (expiredList.length) {
-      html += `<div class="unregistered-section-divider">⚠️ جهات غير مسجّلة حالياً (اشتراك منتهي)</div>`;
-      html += expiredList.map((ag) => buildOfficeCardHtml(ag, hidePostCount, true)).join("");
+
+    const verifiedActive = sortByRating(list.filter((ag) => !isUnregisteredDirectoryEntity(ag) && isSubscribed(ag)));
+    const unregisteredDir = list.filter((ag) => isUnregisteredDirectoryEntity(ag));
+    const expiredSubs = sortByRating(list.filter((ag) => !isUnregisteredDirectoryEntity(ag) && !isSubscribed(ag)));
+
+    const combined = [
+      ...verifiedActive.map((item) => ({ item, mode: "active" })),
+      ...unregisteredDir.map((item) => ({ item, mode: "unregistered" })),
+      ...expiredSubs.map((item) => ({ item, mode: "expired" }))
+    ];
+
+    const visible = combined.slice(0, dirPageLimit);
+    let shownUnregHeader = false;
+    let shownExpiredHeader = false;
+
+    let html = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي النتائج: <b>${combined.length}</b> (معروض ${visible.length})</div>`;
+    for (const row of visible) {
+      if (row.mode === "unregistered" && !shownUnregHeader) {
+        shownUnregHeader = true;
+        html += `<div class="unregistered-section-divider">📋 دليل جهات غير مسجّلة على آفاق بعد (${unregisteredDir.length})</div>`;
+      }
+      if (row.mode === "expired" && !shownExpiredHeader) {
+        shownExpiredHeader = true;
+        html += `<div class="unregistered-section-divider">⚠️ جهات منتهية الاشتراك (${expiredSubs.length})</div>`;
+      }
+      html += buildOfficeCardHtml(row.item, hidePostCount, row.mode);
     }
+
+    if (combined.length > visible.length) {
+      html += `
+        <div class="afaq-load-more-wrap">
+          <button type="button" id="btnDirLoadMore" class="afaq-load-more-btn">
+            عرض المزيد (+${Math.min(PAGE_BATCH_SIZE, combined.length - visible.length)}) — متبقي ${combined.length - visible.length}
+          </button>
+        </div>
+      `;
+    }
+
     area.innerHTML = html;
     area.querySelectorAll(".btn-open-dir-office").forEach((btn) => btn.addEventListener("click", () => { s.selectedOfficeId = btn.dataset.oid; renderTileDirectoryView(ctx); }));
     area.querySelectorAll(".btn-share-dir-office").forEach((btn) => btn.addEventListener("click", () => shareEntityPortfolio({ id: btn.dataset.oid }, btn.dataset.otype, btn.dataset.name, ctx)));
+    area.querySelector("#btnDirLoadMore")?.addEventListener("click", () => {
+      dirPageLimit += PAGE_BATCH_SIZE;
+      drawOfficeCards(area, list, emptyMsg, hidePostCount);
+    });
   };
 
   const drawBody = () => {
@@ -1284,20 +1408,27 @@ export function renderTileDirectoryView(ctx) {
     const q = (searchInp.value || "").trim().toLowerCase();
 
     if (isCoursesOnly) {
-      const list = getEffectiveCourses().filter((c) =>
+      const filtered = getEffectiveCourses().filter((c) =>
         [c.title?.ar, c.title?.en, c.body?.ar, c.body?.en, c.providerName, c.providerDisplay, c.location, c.trainingLocation?.ar]
           .filter(Boolean).join(" ").toLowerCase().includes(q)
       );
-      if (!list.length) { area.innerHTML = `<div class="card empty-state"><p>${meta.emptyPostsAr}</p></div>`; return; }
+      if (!filtered.length) { area.innerHTML = `<div class="card empty-state"><p>${meta.emptyPostsAr}</p></div>`; return; }
 
-      area.innerHTML = list.map((c) => {
+      const sorted = [
+        ...filtered.filter((c) => !(getCourseRegistrationStatus?.(c)?.closed)),
+        ...filtered.filter((c) => Boolean(getCourseRegistrationStatus?.(c)?.closed))
+      ];
+      const list = sorted.slice(0, dirPageLimit);
+
+      area.innerHTML = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي الكورسات: <b>${sorted.length}</b> (معروض ${list.length})</div>` + list.map((c) => {
         const trStats = c.trainerId ? getStats(c.trainerId) : { avg: 0, count: 0 };
         const isHost = Boolean(isSuperAdmin() || (state.user && c.trainerId === state.user.uid));
         const booking = findUserApprovedBookingForCourse(c.id, s);
-        const canEnterLive = c.deliveryMode !== "offline" && (isHost || Boolean(booking));
+        const canEnterLive = c.deliveryMode !== "offline" && !c.completedDemo && (isHost || Boolean(booking));
         const reg = getCourseRegistrationStatus ? getCourseRegistrationStatus(c) : { closed: false };
         const isOff = c.deliveryMode === "offline" || c.deliveryMode === "hybrid";
         const sched = Array.isArray(c.schedule) ? c.schedule : [];
+        const closedBadge = c.completedDemo ? "✅ تم التنفيذ — انتهى الكورس" : "✅ تم — أُغلق الاشتراك (قبل 3 ساعات)";
 
         return `
           <div class="course-card">
@@ -1309,7 +1440,7 @@ export function renderTileDirectoryView(ctx) {
               <span class="job-tag">📅 ${escapeHtml(c.startDate || "")} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)} - ${escapeHtml(c.timeTo || "")}` : ""}</span>
               ${c.duration ? `<span class="job-tag">⏱ ${escapeHtml(getLocalizedText(c.duration))}</span>` : ""}
               ${trStats.count > 0 ? `<span class="rating-pill">★ ${trStats.avg.toFixed(1)}</span>` : ""}
-              ${reg.closed ? `<span class="status-badge status-approved">✅ تم — أُغلق الاشتراك (قبل 3 ساعات)</span>` : `<span class="status-badge status-new">🟢 الاشتراك مفتوح</span>`}
+              ${reg.closed ? `<span class="status-badge status-approved">${closedBadge}</span>` : `<span class="status-badge status-new">🟢 الاشتراك مفتوح</span>`}
             </div>
             <div class="muted-xs" style="font-weight:800;color:var(--navy);margin-bottom:4px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
             <div class="muted-xs" style="font-weight:700;color:#1D4ED8;margin-bottom:6px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
@@ -1331,19 +1462,26 @@ export function renderTileDirectoryView(ctx) {
                 <div class="price-new">${t("afaqPriceLabel")} ${Number(c.priceEGP || 0) > 0 ? `${c.priceEGP} ${cur}` : "مجاني"}</div>
               </div>
               <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
-                ${reg.closed ? `<button class="btn-outline btn-sm" disabled style="opacity:0.75">✅ تم — أُغلق الاشتراك</button>` : `<button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
+                ${reg.closed ? `<button class="btn-outline btn-sm" disabled style="opacity:0.75">${c.completedDemo ? "✅ تم التنفيذ" : "✅ تم — أُغلق الاشتراك"}</button>` : `<button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
                 ${canEnterLive ? `<button class="btn-gold btn-sm btn-dir-live-crs" data-cid="${c.id}">🎥 القاعة اللايف</button>` : ""}
-                ${isOff ? `<button class="btn-outline btn-sm btn-dir-off-pics" data-cid="${c.id}">📸 صور المحاضرة الأوفلاين</button>` : ""}
+                ${isOff && !c.completedDemo ? `<button class="btn-outline btn-sm btn-dir-off-pics" data-cid="${c.id}">📸 صور المحاضرة الأوفلاين</button>` : ""}
                 <button class="btn-outline btn-sm btn-dir-inquire-crs" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">💬 استفسار</button>
-                <button class="btn-report-sm btn-report-crs" data-cid="${c.id}" data-title="${escapeHtml(getLocalizedText(c.title))}" data-owner="${c.trainerId || "ADMIN"}">🚩 إبلاغ</button>
-                ${isSuperAdmin() ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
-                ${isSuperAdmin() ? `<button class="btn-danger-outline btn-dir-cancel-crs" data-cid="${c.id}">${t("cancelCourseAdminBtn")}</button>` : ""}
+                ${!c.isSeed ? `<button class="btn-report-sm btn-report-crs" data-cid="${c.id}" data-title="${escapeHtml(getLocalizedText(c.title))}" data-owner="${c.trainerId || "ADMIN"}">🚩 إبلاغ</button>` : ""}
+                ${isSuperAdmin() && !c.completedDemo ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
+                ${isSuperAdmin() && !c.completedDemo ? `<button class="btn-danger-outline btn-dir-cancel-crs" data-cid="${c.id}">${t("cancelCourseAdminBtn")}</button>` : ""}
               </div>
             </div>
           </div>
         `;
-      }).join("");
+      }).join("") + (sorted.length > list.length ? `
+        <div class="afaq-load-more-wrap">
+          <button type="button" id="btnDirCoursesLoadMore" class="afaq-load-more-btn">
+            عرض المزيد (+${Math.min(PAGE_BATCH_SIZE, sorted.length - list.length)}) — متبقي ${sorted.length - list.length}
+          </button>
+        </div>
+      ` : "");
 
+      area.querySelector("#btnDirCoursesLoadMore")?.addEventListener("click", () => { dirPageLimit += PAGE_BATCH_SIZE; drawBody(); });
       area.querySelectorAll(".btn-dir-enroll").forEach((b) => b.addEventListener("click", () => {
         if (!state.user) { core().showToast(t("loginRequired")); document.getElementById("authModal")?.classList.remove("hidden"); return; }
         if (!checkVerified()) return;
@@ -1377,7 +1515,7 @@ export function renderTileDirectoryView(ctx) {
       return;
     }
     if (isTrainersOnly) {
-      drawOfficeCards(area, getAllOfficesByType("trainer").filter((o) => [o.name?.ar, o.name?.en, o.trainerTitle, o.city?.ar, o.about?.ar].filter(Boolean).join(" ").toLowerCase().includes(q)), meta.emptyPagesAr, true);
+      drawOfficeCards(area, getAllOfficesByType("trainer").filter((o) => [o.name?.ar, o.name?.en, o.trainerTitle, o.specialtyLabel?.ar, o.specialtyLabel?.en, o.city?.ar, o.about?.ar].filter(Boolean).join(" ").toLowerCase().includes(q)), meta.emptyPagesAr, true);
       return;
     }
     if (allowPostsTab && subTab === "posts") {
@@ -1386,10 +1524,10 @@ export function renderTileDirectoryView(ctx) {
       return;
     }
 
-    drawOfficeCards(area, getAllOfficesByType(dirType).filter((o) => [o.name?.ar, o.name?.en, o.city?.ar, o.about?.ar, o.license].filter(Boolean).join(" ").toLowerCase().includes(q)), meta.emptyPagesAr, !allowPostsTab);
+    drawOfficeCards(area, getAllOfficesByType(dirType).filter((o) => [o.name?.ar, o.name?.en, o.city?.ar, o.city?.en, o.sectorLabel, o.about?.ar, o.license].filter(Boolean).join(" ").toLowerCase().includes(q)), meta.emptyPagesAr, !allowPostsTab);
   };
 
-  searchInp.addEventListener("input", drawBody);
+  searchInp.addEventListener("input", () => { dirPageLimit = PAGE_BATCH_SIZE; drawBody(); });
   drawBody();
 }
 
