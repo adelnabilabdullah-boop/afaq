@@ -1,5 +1,5 @@
-/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v28: Private/Public Broadcast Toggle + Banners + Support Chat + Staff + Audit + Offline Media) ===== */
-import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
+/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v29: Synced Firebase/Live v29 + RBAC Compat + Cairo Time + Bell Notifications + Offline Media) ===== */
+import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=29";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -65,6 +65,14 @@ function toMs(ts) {
   return Number.isNaN(d) ? 0 : d;
 }
 
+function parseCairoMs(dateStr, timeStr = "20:00") {
+  const d = String(dateStr || "").trim();
+  if (!d) return 0;
+  const t = /^\d{2}:\d{2}$/.test(String(timeStr || "").trim()) ? String(timeStr).trim() : "20:00";
+  const ms = Date.parse(`${d}T${t}:00+02:00`);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 function fmtDate(ts) {
   const ms = toMs(ts);
   if (!ms) return "—";
@@ -126,7 +134,7 @@ export async function refreshAdminAccess(user = auth.currentUser) {
     const snap = await getDoc(doc(db, "staff_roles", email));
     if (snap.exists() && snap.data().active !== false) {
       const d = snap.data();
-      const perms = Array.isArray(d.permissions) ? d.permissions : [];
+      const perms = Array.isArray(d.permissions) ? d.permissions : (Array.isArray(d.perms) ? d.perms : []);
       cachedAccess = {
         isSuper: false,
         isStaff: perms.length > 0,
@@ -166,6 +174,15 @@ window.afaqSaveSupportTicket = async function (ticket) {
   await addDoc(collection(db, "support_tickets"), {
     ...ticket, uid: u?.uid || "", userEmail: u?.email || "", userName: u?.displayName || "",
     status: "open", createdAt: serverTimestamp(), createdAtMs: Date.now()
+  });
+  window.AfaqCore?.sendNotification?.({
+    userId: "ADMIN",
+    type: "support_chat_message",
+    titleAr: `📩 تذكرة دعم جديدة #${ticket.ticketId || ""}`,
+    titleEn: `New Support Ticket #${ticket.ticketId || ""}`,
+    bodyAr: String(ticket.details || "").slice(0, 120),
+    bodyEn: String(ticket.details || "").slice(0, 120),
+    route: { tab: "account", subTab: "admin", adminTab: "support_chat" }
   });
 };
 
@@ -307,7 +324,7 @@ export async function openOfflineMediaAndObserverModal(courseId, courseTitle = "
     toast(`جاري ضغط ورفع ${files.length} صورة لإدارة آفاق...`);
     for (const f of files) {
       try {
-        const imageData = await compressImg(f, 1020, 0.75);
+        const imageData = await compressImg(f, 980, 0.72);
         await addDoc(collection(db, "home_posts", courseId, "offline_media"), {
           mediaType: "photo", imageData, caption,
           uploadedByUid: user?.uid || "", uploadedByName: user?.displayName || user?.email || "المركز/الأكاديمية",
@@ -316,6 +333,16 @@ export async function openOfflineMediaAndObserverModal(courseId, courseTitle = "
       } catch (_) {}
     }
     await updateDoc(doc(db, "home_posts", courseId), { offlineMediaCount: mediaList.length + files.length, lastOfflineMediaAtMs: Date.now() }).catch(() => {});
+    if (!isAdmin) {
+      window.AfaqCore?.sendNotification?.({
+        userId: "ADMIN", type: "offline_media_uploaded",
+        titleAr: `📸 صور محاضرة أوفلاين جديدة (${courseTitle})`,
+        titleEn: `New Offline Hall Photos (${courseTitle})`,
+        bodyAr: `تم رفع ${files.length} صورة من داخل القاعة (${caption}).`,
+        bodyEn: `${files.length} photos uploaded.`,
+        route: { tab: "account", subTab: "admin", adminTab: "courses" }
+      });
+    }
     toast("تم رفع صور المحاضرة الأوفلاين بنجاح ✅");
     openOfflineMediaAndObserverModal(courseId, courseTitle, options);
   }
@@ -333,6 +360,16 @@ export async function openOfflineMediaAndObserverModal(courseId, courseTitle = "
       createdAt: serverTimestamp(), createdAtMs: Date.now()
     });
     await updateDoc(doc(db, "home_posts", courseId), { offlineMediaCount: mediaList.length + 1, lastOfflineMediaAtMs: Date.now() }).catch(() => {});
+    if (!isAdmin) {
+      window.AfaqCore?.sendNotification?.({
+        userId: "ADMIN", type: "offline_media_uploaded",
+        titleAr: `🎥 فيديو محاضرة أوفلاين (${courseTitle})`,
+        titleEn: `New Offline Hall Video (${courseTitle})`,
+        bodyAr: `تم إرفاق فيديو من داخل القاعة (${caption}).`,
+        bodyEn: caption,
+        route: { tab: "account", subTab: "admin", adminTab: "courses" }
+      });
+    }
     toast("تم إرسال فيديو المحاضرة لإدارة آفاق ✅");
     openOfflineMediaAndObserverModal(courseId, courseTitle, options);
   });
@@ -376,10 +413,10 @@ export async function openOfflineMediaAndObserverModal(courseId, courseTitle = "
   });
 }
 
-// ===== تبويب المحاضرات اللايف (بالتحكم الصريح: خاص/داخلي افتراضياً ولا يظهر بالرئيسية إلا لو علّمت عليه "ندوة عامة") =====
+// ===== تبويب المحاضرات اللايف (v29: خاص افتراضياً + Zoom Web للابتوب + توقيت القاهرة) =====
 export async function renderUnifiedLiveTab(sub) {
   const sessions = await safeGetAll("live_sessions");
-  const liveNow = sessions.filter((s) => s.status === "live");
+  const liveNow = sessions.filter((s) => s.status === "live" || s.status === "waiting");
   const scheduled = sessions.filter((s) => s.status === "scheduled");
   const ended = sessions.filter((s) => s.status === "ended");
 
@@ -393,7 +430,7 @@ export async function renderUnifiedLiveTab(sub) {
         <input type="time" id="admLiveFrom" class="input" />
         <input type="time" id="admLiveTo" class="input" />
       </div>
-      <input type="url" id="admLiveExtUrl" class="input" placeholder="رابط خارجي اختياري (القاعة تعمل داخل التطبيق بملء الشاشة تلقائياً)" />
+      <input type="url" id="admLiveExtUrl" class="input" placeholder="رابط عرض خارجي اختياري (القاعة تعمل داخل المتصفح على الموبايل واللابتوب تلقائياً)" />
 
       <label class="checkbox-row" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:8px 10px;margin-bottom:9px;font-size:12px;font-weight:800;color:#0B1F3A">
         <input type="checkbox" id="admLiveIsPublic" />
@@ -407,7 +444,7 @@ export async function renderUnifiedLiveTab(sub) {
     </div>
 
     <div class="section-card">
-      <div class="section-title" style="color:#DC2626">🔴 شغالة لايف الآن — دخول فوري للإدارة (${liveNow.length})</div>
+      <div class="section-title" style="color:#DC2626">🔴 شغالة أو مفتوحة للانتظار الآن — دخول فوري للإدارة (${liveNow.length})</div>
       ${liveNow.length ? liveNow.map(rowHtml).join("") : `<p class="muted-sm">لا توجد محاضرات لايف مفتوحة حالياً.</p>`}
     </div>
 
@@ -423,6 +460,7 @@ export async function renderUnifiedLiveTab(sub) {
   `;
 
   function rowHtml(s) {
+    const isPub = Boolean(s.isPublic || s.isPublicWebinar);
     return `
       <div class="admin-audit-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
@@ -430,13 +468,14 @@ export async function renderUnifiedLiveTab(sub) {
             <div style="font-weight:800;font-size:13.5px;color:#0B1F3A">${esc(s.courseTitle || "محاضرة")} — ${esc(s.lectureTitle || "")}</div>
             <div class="muted-xs">
               👤 ${esc(s.trainerName || "مدرب")} • 📅 ${esc(s.scheduledDate || "اليوم")} ${s.startTime ? `⏰ ${esc(s.startTime)} - ${esc(s.endTime || "")}` : ""}
-              • <b style="color:${s.isPublic ? "#15803D" : "#475569"}">${s.isPublic ? "📢 ظاهر بالرئيسية (عام)" : "🔒 خاص (مخفي عن العامة)"}</b>
+              • <b style="color:${isPub ? "#15803D" : "#475569"}">${isPub ? "📢 ظاهر بالرئيسية (عام)" : "🔒 خاص (مخفي عن العامة)"}</b>
+              ${s.status === "waiting" && !s.trainerJoined ? ` • <b style="color:#DC2626">⏳ المدرب لم يدخل بعد</b>` : ""}
             </div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button type="button" class="btn-outline btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_monitor">👁️ مراقبة</button>
             <button type="button" class="btn-primary btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_host">🛡️ دخول إدارة</button>
-            ${s.status !== "ended" ? `<button type="button" class="btn-outline btn-sm" data-toggle-pub="${esc(s.id)}" data-pub="${s.isPublic ? "1" : "0"}">${s.isPublic ? "🔒 إخفاء عن الرئيسية" : "📢 إظهار بالرئيسية"}</button>` : ""}
+            ${s.status !== "ended" ? `<button type="button" class="btn-outline btn-sm" data-toggle-pub="${esc(s.id)}" data-pub="${isPub ? "1" : "0"}">${isPub ? "🔒 إخفاء عن الرئيسية" : "📢 إظهار بالرئيسية"}</button>` : ""}
             ${s.status !== "ended" ? `<button type="button" class="btn-danger-outline btn-sm" data-end-live="${esc(s.id)}">إنهاء</button>` : ""}
           </div>
         </div>
@@ -448,28 +487,42 @@ export async function renderUnifiedLiveTab(sub) {
     const courseTitle = sub.querySelector("#admLiveCourse").value.trim() || "محاضرة رسمية — منصة آفاق";
     const lectureTitle = sub.querySelector("#admLiveTitle").value.trim() || "بث مباشر";
     const scheduledDate = sub.querySelector("#admLiveDate").value || new Date().toISOString().slice(0, 10);
-    const startTime = sub.querySelector("#admLiveFrom").value || "";
-    const endTime = sub.querySelector("#admLiveTo").value || "";
-    const externalMeetingUrl = sub.querySelector("#admLiveExtUrl").value.trim();
+    const startTime = sub.querySelector("#admLiveFrom").value || "20:00";
+    const endTime = sub.querySelector("#admLiveTo").value || "22:00";
+    const presentationUrl = sub.querySelector("#admLiveExtUrl").value.trim();
     const isPublic = Boolean(sub.querySelector("#admLiveIsPublic")?.checked);
+    const startAtMs = parseCairoMs(scheduledDate, startTime);
 
-    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
     if (status === "live") {
+      const id = `afaq_live_${Date.now()}`;
       await logAdminAction("إطلاق محاضرة لايف", courseTitle, isPublic ? "ندوة عامة" : "بث خاص");
-      const createdId = await mod.launchCourseLiveSession({ courseTitle, lectureTitle, scheduledDate, startTime, endTime, externalMeetingUrl, status: "live" });
-      if (createdId) {
-        await updateDoc(doc(db, "live_sessions", createdId), { isPublic }).catch(() => {});
-        window.AfaqProHome?.refreshHomeWidgets();
-      }
+      await mod.launchCourseLiveSession({
+        sessionId: id,
+        courseId: "admin_live",
+        courseTitle,
+        lectureTitle,
+        scheduledDate,
+        startTime,
+        endTime,
+        startAtMs,
+        presentationUrl,
+        isPublic,
+        isPublicWebinar: isPublic,
+        trainerName: "إدارة منصة آفاق",
+        status: "live"
+      });
+      await updateDoc(doc(db, "live_sessions", id), { isPublic, isPublicWebinar: isPublic }).catch(() => {});
+      window.AfaqProHome?.refreshHomeWidgets();
     } else {
       const id = `afaq_sched_${Date.now()}`;
       await setDoc(doc(db, "live_sessions", id), {
-        sessionId: id, courseTitle, lectureTitle, scheduledDate, startTime, endTime,
-        externalMeetingUrl, isPublic,
-        roomKey: `AfaqRoom${id.slice(-14)}`,
-        trainerUid: auth.currentUser.uid, trainerName: "إدارة منصة آفاق",
-        status: "scheduled", chatLocked: false, currentSlideIndex: 0,
-        createdAt: serverTimestamp()
+        sessionId: id, courseTitle, lectureTitle, scheduledDate, startTime, endTime, startAtMs,
+        deckUrl: presentationUrl, deckType: presentationUrl ? "link" : "none",
+        isPublic, isPublicWebinar: isPublic,
+        trainerId: auth.currentUser.uid, trainerName: "إدارة منصة آفاق",
+        status: "scheduled", trainerJoined: false, hardMuteLocked: true,
+        createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
       await logAdminAction("جدولة محاضرة", courseTitle, `${scheduledDate} ${startTime} (${isPublic ? "عام" : "خاص"})`);
       toast("تمت جدولة المحاضرة بنجاح ✅");
@@ -486,7 +539,7 @@ export async function renderUnifiedLiveTab(sub) {
       const sid = btn.dataset.enterLive;
       const mode = btn.dataset.mode || "admin_host";
       await logAdminAction("دخول محاضرة لايف", sid, mode === "admin_monitor" ? "مراقبة صامتة" : "تدخل إدارة");
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=28"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
       mod.openLiveClassroom(sid, { mode });
     });
   });
@@ -494,7 +547,7 @@ export async function renderUnifiedLiveTab(sub) {
   sub.querySelectorAll("[data-toggle-pub]").forEach((b) => {
     b.addEventListener("click", async () => {
       const nextPub = b.dataset.pub !== "1";
-      await updateDoc(doc(db, "live_sessions", b.dataset.togglePub), { isPublic: nextPub });
+      await updateDoc(doc(db, "live_sessions", b.dataset.togglePub), { isPublic: nextPub, isPublicWebinar: nextPub });
       toast(nextPub ? "تم إظهار البث في الرئيسية للجميع 📢" : "تم إخفاء البث عن الصفحة الرئيسية 🔒");
       window.AfaqProHome?.refreshHomeWidgets();
       renderUnifiedLiveTab(sub);
@@ -503,7 +556,7 @@ export async function renderUnifiedLiveTab(sub) {
 
   sub.querySelectorAll("[data-end-live]").forEach((b) => {
     b.addEventListener("click", async () => {
-      await updateDoc(doc(db, "live_sessions", b.dataset.endLive), { status: "ended", endedAt: serverTimestamp() });
+      await updateDoc(doc(db, "live_sessions", b.dataset.endLive), { status: "ended", endedAt: serverTimestamp(), endedAtMs: Date.now() });
       await logAdminAction("إنهاء محاضرة لايف", b.dataset.endLive);
       toast("تم إنهاء البث ✅");
       window.AfaqProHome?.refreshHomeWidgets();
@@ -658,18 +711,30 @@ export async function renderUnifiedSupportTab(sub) {
     b.addEventListener("click", async () => {
       const reply = prompt("اكتب الرد أو ملاحظة الحل:");
       if (reply === null) return;
+      const ticketObj = tickets.find((x) => x.id === b.dataset.closeTicket);
       await updateDoc(doc(db, "support_tickets", b.dataset.closeTicket), {
         status: "closed", adminReply: reply || "تمت المعالجة والتواصل مع العميل",
         closedBy: auth.currentUser?.email || "", closedAt: serverTimestamp()
       });
+      if (ticketObj?.uid) {
+        window.AfaqCore?.sendNotification?.({
+          userId: ticketObj.uid,
+          type: "support_chat_message",
+          titleAr: `✅ تم الرد على تذكرتك #${ticketObj.ticketId || ""}`,
+          titleEn: `Support Ticket Resolved`,
+          bodyAr: reply || "تمت معالجة طلبك من فريق خدمة عملاء آفاق.",
+          bodyEn: reply || "Your support ticket has been resolved.",
+          route: { tab: "chat", supportUid: ticketObj.uid, supportName: "دعم آفاق" }
+        });
+      }
       await logAdminAction("إغلاق تذكرة دعم", b.dataset.closeTicket, reply);
-      toast("تم إغلاق التذكرة ✅");
+      toast("تم إغلاق التذكرة وإشعار العميل ✅");
       renderUnifiedSupportTab(sub);
     });
   });
 }
 
-// تبويب الموظفين والصلاحيات بالإيميل (حصري للمدير العام)
+// تبويب الموظفين والصلاحيات بالإيميل (حصري للمدير العام — يحفظ permissions و perms معاً لتوحيد الإشعارات)
 export async function renderUnifiedStaffTab(sub) {
   if (!cachedAccess.isSuper) {
     sub.innerHTML = `<div class="section-card" style="color:#DC2626;font-weight:800">⛔ إدارة الموظفين والصلاحيات حصرية للمدير العام فقط.</div>`;
@@ -680,7 +745,7 @@ export async function renderUnifiedStaffTab(sub) {
   sub.innerHTML = `
     <div class="section-card" style="margin-top:0;border:1.5px solid #0B1F3A">
       <div class="section-title">👥 إضافة موظف وتحديد صلاحياته بالإيميل</div>
-      <p class="muted-xs" style="margin-bottom:8px">اختر قسماً جاهزاً أو علّم على <b>خانة واحدة فقط</b> تظهر للموظف عند دخوله بإيميله.</p>
+      <p class="muted-xs" style="margin-bottom:8px">اختر قسماً جاهزاً أو علّم على <b>خانة واحدة فقط</b> تظهر للموظف وتصله إشعاراتها فقط عند دخوله بإيميله.</p>
       <input type="text" id="stName" class="input" placeholder="اسم الموظف" />
       <input type="email" id="stEmail" class="input" placeholder="البريد الإلكتروني للموظف" />
       <select id="stDept" class="select-input">
@@ -707,7 +772,7 @@ export async function renderUnifiedStaffTab(sub) {
             <span class="status-badge ${m.active === false ? "status-rejected" : "status-approved"}">${m.active === false ? "⛔ موقوف" : "✓ نشط"}</span>
           </div>
           <div class="muted-xs" style="margin:3px 0">📧 ${esc(m.email || m.id)}</div>
-          <div style="font-size:11.5px;color:#1E3A8A;margin-bottom:7px">الصلاحيات: ${(m.permissions || []).map((p) => UNIFIED_ADMIN_PERMS.find((t) => t.id === p)?.label || p).join(" • ")}</div>
+          <div style="font-size:11.5px;color:#1E3A8A;margin-bottom:7px">الصلاحيات: ${(m.permissions || m.perms || []).map((p) => UNIFIED_ADMIN_PERMS.find((t) => t.id === p)?.label || p).join(" • ")}</div>
           <div class="actions-row">
             <button type="button" class="btn-outline btn-sm" data-toggle-staff="${esc(m.id)}">${m.active === false ? "تفعيل" : "إيقاف مؤقت"}</button>
             <button type="button" class="btn-danger-outline btn-sm" data-del-staff="${esc(m.id)}">سحب الصلاحية نهائياً</button>
@@ -735,7 +800,7 @@ export async function renderUnifiedStaffTab(sub) {
     await setDoc(doc(db, "staff_roles", email), {
       name: name || email.split("@")[0], email, department: deptKey,
       departmentLabel: DEPT_PRESETS[deptKey]?.label || "موظف",
-      permissions: perms, active: true,
+      permissions: perms, perms, active: true,
       updatedBy: auth.currentUser?.email || "", updatedAt: serverTimestamp()
     });
     await logAdminAction("إضافة/تعديل صلاحية موظف", email, perms.join(", "));
@@ -831,6 +896,7 @@ onAuthStateChanged(auth, async (user) => {
 window.AfaqRBAC = {
   refresh: refreshAdminAccess,
   get: () => cachedAccess,
+  getAccess: () => cachedAccess,
   isSuper: () => cachedAccess.isSuper,
   isStaff: () => cachedAccess.isStaff,
   can: canPerm,
