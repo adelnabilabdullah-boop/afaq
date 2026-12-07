@@ -1,5 +1,5 @@
-// ===== وحدة مساعدة لـ step3: الـ CV الملون، القاعة الأونلاين، الدردشة، ونظام الـ ATS (v21) =====
-import { db } from "../config/firebase.js?v=15";
+// ===== وحدة مساعدة لـ step3 (v29): الـ CV الملون، الدردشة المربوطة بالإشعارات، شات طلبات العمالة المباشر، ونظام الـ ATS =====
+import { db } from "../config/firebase.js?v=29";
 import {
   doc,
   getDoc,
@@ -27,293 +27,79 @@ const CV_THEMES = [
   { id: "burgundy", labelAr: "عنابي", labelEn: "Burgundy", color: "#5c162e" }
 ];
 
-// ===== 1. قاعة المحاضرات الأونلاين + الوضع التجريبي + تسجيل الحضور التلقائي =====
+// ===== 1. ربط القاعة الأونلاين الموحّدة (v29) بدون أي تكرار =====
 export function stopLiveClassroomMedia(s) {
-  if (s.liveRoom.attendTimer) {
+  if (s?.liveRoom?.attendTimer) {
     clearInterval(s.liveRoom.attendTimer);
     s.liveRoom.attendTimer = null;
   }
-  if (s.liveRoom.unsub) {
-    s.liveRoom.unsub();
+  if (s?.liveRoom?.unsub) {
+    try { s.liveRoom.unsub(); } catch (_) {}
     s.liveRoom.unsub = null;
   }
-  if (s.liveRoom.stream) {
+  if (s?.liveRoom?.stream) {
     s.liveRoom.stream.getTracks().forEach((tr) => tr.stop());
     s.liveRoom.stream = null;
   }
-  const vid = document.getElementById("liveRoomVideo");
-  if (vid) vid.srcObject = null;
 }
 
-export async function saveTraineeOnlineAttendance(s) {
-  const lr = s.liveRoom;
-  if (!lr.bookingId || lr.isHost || lr.attendedSec < 10) return;
-  const mins = Math.max(1, Math.round(lr.attendedSec / 60));
-  try {
-    await updateDoc(doc(db, "wallet_requests", lr.bookingId), {
-      onlineAttendanceMins: mins,
-      lastAttendedAtMs: Date.now()
-    });
-  } catch (_) {}
+export async function saveTraineeOnlineAttendance() {
+  // يتم تسجيل الحضور تلقائياً داخل live-classroom.js?v=29
 }
 
 export function closeLiveClassroomModal(s) {
-  saveTraineeOnlineAttendance(s);
   stopLiveClassroomMedia(s);
-  s.liveRoom.course = null;
-  s.liveRoom.bookingId = null;
-  s.liveRoom.practiceMode = false;
-  document.getElementById("liveClassroomModal")?.classList.add("hidden");
+  if (window.AfaqLiveRoom?.closeLiveClassroom) {
+    window.AfaqLiveRoom.closeLiveClassroom();
+  } else {
+    document.getElementById("liveClassroomModal")?.classList.add("hidden");
+  }
 }
 
 export async function openLiveClassroomModal(course, options = {}, ctx) {
-  const { core, s, isSuperAdmin, requireVerifiedAccount, formatCourseProviderLine } = ctx;
-  const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
+  const { core, isSuperAdmin } = ctx;
+  const { state, getLocalizedText, showToast } = core();
   if (!state.user || !course?.id) {
     showToast(core().t("loginRequired"));
     return;
   }
-  if (!requireVerifiedAccount()) return;
-  stopLiveClassroomMedia(s);
-
-  const adminFlag = isSuperAdmin();
-  const isHost = Boolean(options.isHost || adminFlag || course.trainerId === state.user.uid);
   const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title) || "محاضرة آفاق";
+  const sched = Array.isArray(course.schedule) ? course.schedule : [];
+  const lecIdx = Number(options.lectureIndex || 0);
+  const lec = sched[lecIdx] || sched[0] || {};
+  const sid = options.sessionId || lec.sessionId || `course_${course.id}_lec_${lecIdx + 1}`;
+  const isHost = Boolean(options.isHost || isSuperAdmin() || course.trainerId === state.user.uid);
 
-  s.liveRoom = {
-    course,
-    bookingId: options.bookingId || null,
-    isHost,
-    practiceMode: false,
-    stream: null,
-    unsub: null,
-    attendTimer: null,
-    attendedSec: 0,
-    micMuted: false
-  };
-
-  document.getElementById("liveClassroomTitle").textContent = `🎥 القاعة الأونلاين — ${titleAr}`;
-  const body = document.getElementById("liveClassroomBody");
-  body.innerHTML = `<p class="muted-sm">جاري تجهيز قاعة المحاضرة...</p>`;
-  document.getElementById("liveClassroomModal").classList.remove("hidden");
-
-  const renderRoomUI = (liveData) => {
-    const status = liveData?.liveStatus || "idle";
-    const hardMute = Boolean(liveData?.hardMuteLocked);
-    const deckUrl = liveData?.presentationUrl || course.presentationUrl || "";
-    const inPractice = s.liveRoom.practiceMode && status !== "live";
-
-    const pillHtml = status === "live"
-      ? `<span class="live-pill on-air">● بث مباشر الآن (LIVE)</span>`
-      : inPractice
-        ? `<span class="live-pill practice">🧪 وضع تجريبي (خاص بالمدرب فقط)</span>`
-        : status === "ended"
-          ? `<span class="live-pill idle">✓ انتهت المحاضرة</span>`
-          : `<span class="live-pill idle">⏳ بانتظار بدء المحاضرة من المدرب</span>`;
-
-    const canShowStageControls = isHost || status === "live";
-
-    body.innerHTML = `
-      <div class="live-room-shell">
-        <div class="live-room-topbar">
-          <div>
-            <strong style="font-size:13.5px">${escapeHtml(titleAr)}</strong>
-            <div style="font-size:11px;color:#cbd5e1">${escapeHtml(formatCourseProviderLine(liveData || course))}</div>
-          </div>
-          ${pillHtml}
-        </div>
-
-        <div class="live-room-stage">
-          <div class="live-stage-brand">
-            <img src="./logo.jpg" alt="Afaq" />
-            <span>Afaq Live</span>
-          </div>
-          <video id="liveRoomVideo" autoplay playsinline muted class="${s.liveRoom.stream ? "" : "hidden"}"></video>
-          <div id="liveStagePlaceholder" class="${s.liveRoom.stream ? "hidden" : ""}" style="padding:20px 10px">
-            <div style="font-size:34px;margin-bottom:8px">${status === "live" ? "🎥" : inPractice ? "🧪" : "🎓"}</div>
-            <div style="font-weight:800;font-size:15px;margin-bottom:6px">
-              ${status === "live"
-                ? (isHost ? "المحاضرة مفتوحة ومباشرة الآن للمتدربين" : "أنت متصل الآن داخل قاعة المحاضرة المباشرة")
-                : inPractice
-                  ? "أنت في الوضع التجريبي — اختبر الكاميرا والميكروفون ومشاركة الشاشة قبل دخول المتدربين"
-                  : isHost
-                    ? "اضغط «وضع تجريبي» للاختبار، أو «بدء المحاضرة مباشرة» لفتح القاعة للمتدربين"
-                    : "القاعة مغلقة حالياً — ستفتح تلقائياً فور بدء المدرب للمحاضرة"}
-            </div>
-            ${deckUrl ? `<a href="${escapeHtml(deckUrl)}" target="_blank" rel="noopener" class="btn-gold btn-sm" style="display:inline-block;text-decoration:none;margin-top:8px">📑 فتح البريزنتيشن المعتمد للمحاضرة</a>` : ""}
-          </div>
-        </div>
-
-        <div class="live-room-controls">
-          ${isHost ? `
-            ${status !== "live" ? `
-              <button type="button" id="btnLivePractice" class="live-ctrl-btn ${inPractice ? "active" : ""}">🧪 وضع تجريبي</button>
-              <button type="button" id="btnLiveGoOnAir" class="live-ctrl-btn success">🔴 بدء المحاضرة مباشرة</button>
-            ` : `
-              <button type="button" id="btnLiveEndSession" class="live-ctrl-btn danger">⏹️ إنهاء المحاضرة</button>
-            `}
-            <button type="button" id="btnLiveToggleCam" class="live-ctrl-btn">📷 كاميرا / صوت</button>
-            <button type="button" id="btnLiveShareScreen" class="live-ctrl-btn">🖥️ مشاركة الشاشة</button>
-            <button type="button" id="btnLiveHardMute" class="live-ctrl-btn ${hardMute ? "active" : ""}">
-              ${hardMute ? "🔒 فك قفل الميوت عن المتدربين" : "🔇 كتم الجميع ومنع فك الميوت"}
-            </button>
-            ${adminFlag && status === "live" ? `<button type="button" id="btnLiveAdminStop" class="live-ctrl-btn danger">⛔ إيقاف إداري فوري</button>` : ""}
-          ` : `
-            ${canShowStageControls ? `
-              <button type="button" id="btnStudentMic" class="live-ctrl-btn" ${hardMute ? "disabled style='opacity:0.5;cursor:not-allowed'" : ""}>
-                ${hardMute ? "🔒 الميكروفون مقفول من المدرب" : (s.liveRoom.micMuted ? "🔇 الميكروفون مكتوم" : "🎙️ الميكروفون متاح")}
-              </button>
-              <button type="button" id="btnStudentRaiseHand" class="live-ctrl-btn">✋ رفع اليد للسؤال</button>
-            ` : ""}
-          `}
-        </div>
-
-        <div class="live-room-meta">
-          ${!isHost && status === "live"
-            ? `<div>⏱️ <strong>تسجيل الحضور الأونلاين تلقائياً:</strong> <span id="liveAttendCounter">${Math.floor(s.liveRoom.attendedSec / 60)} دقيقة</span> (يشترط حضور 75% فأكتر لاستحقاق شهادة آفاق).</div>`
-            : ""}
-          <div>🛡️ <strong>إشراف منصة آفاق:</strong> يحق لإدارة المنصة الدخول للمتابعة وضمان جودة المحاضرة والالتزام بوضع لوجو آفاق.</div>
-        </div>
-      </div>
-    `;
-
-    const vidEl = document.getElementById("liveRoomVideo");
-    if (vidEl && s.liveRoom.stream) {
-      vidEl.srcObject = s.liveRoom.stream;
-      vidEl.play().catch(() => {});
-    }
-
-    if (!isHost && status === "live") {
-      if (!s.liveRoom.attendTimer) {
-        s.liveRoom.attendTimer = setInterval(() => {
-          s.liveRoom.attendedSec += 5;
-          const cnt = document.getElementById("liveAttendCounter");
-          if (cnt) {
-            const m = Math.floor(s.liveRoom.attendedSec / 60);
-            const sec = s.liveRoom.attendedSec % 60;
-            cnt.textContent = `${m} دقيقة و ${sec} ثانية`;
-          }
-          if (s.liveRoom.attendedSec % 60 === 0) saveTraineeOnlineAttendance(s);
-        }, 5000);
-      }
-    } else if (s.liveRoom.attendTimer) {
-      clearInterval(s.liveRoom.attendTimer);
-      s.liveRoom.attendTimer = null;
-    }
-
-    document.getElementById("btnLivePractice")?.addEventListener("click", () => {
-      s.liveRoom.practiceMode = !s.liveRoom.practiceMode;
-      renderRoomUI(liveData);
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+  if (isHost) {
+    await mod.launchCourseLiveSession({
+      sessionId: sid,
+      courseId: course.id,
+      courseTitle: titleAr,
+      lectureTitle: lec.title || `المحاضرة ${lecIdx + 1}`,
+      lectureNumber: lecIdx + 1,
+      scheduledDate: lec.date || course.startDate || "",
+      startTime: lec.timeFrom || course.timeFrom || "20:00",
+      endTime: lec.timeTo || course.timeTo || "22:00",
+      startAtMs: lec.startAtMs || course.startAtMs || 0,
+      trainerId: course.trainerId || state.user.uid,
+      trainerName: course.providerName || state.userData?.name || "المحاضر",
+      trainerPhone: course.trainerPhone || state.userData?.portfolio?.phone || "",
+      status: "live"
     });
-
-    document.getElementById("btnLiveGoOnAir")?.addEventListener("click", async () => {
-      try {
-        await updateDoc(doc(db, "home_posts", course.id), {
-          liveStatus: "live",
-          liveStartedAtMs: Date.now(),
-          hardMuteLocked: true
-        });
-        s.liveRoom.practiceMode = false;
-        showToast("بدأت المحاضرة المباشرة الآن وتم إشعار المتدربين 🔴");
-        const snap = await getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", course.id)));
-        snap.docs.forEach((d) => {
-          const b = d.data();
-          if (b.requestType === "course_booking" && b.status === "approved" && b.userId) {
-            sendNotification({
-              userId: b.userId,
-              type: "course_booked",
-              titleAr: `🔴 بدأت محاضرة (${titleAr}) الآن!`,
-              titleEn: `🔴 Live Session Started: ${titleAr}`,
-              bodyAr: "اضغط هنا للدخول إلى القاعة الأونلاين وتسجيل حضورك تلقائياً.",
-              bodyEn: "Tap to join the live online classroom now.",
-              route: { tab: "requests" }
-            });
-          }
-        });
-      } catch (err) { showToast(err.message); }
+  } else {
+    await mod.openLiveClassroom(sid, {
+      courseId: course.id,
+      courseTitle: titleAr,
+      lectureTitle: lec.title || `المحاضرة ${lecIdx + 1}`,
+      scheduledDate: lec.date || course.startDate || "",
+      startTime: lec.timeFrom || course.timeFrom || "20:00",
+      startAtMs: lec.startAtMs || course.startAtMs || 0,
+      trainerId: course.trainerId || "",
+      trainerName: course.providerName || "المدرب",
+      bookingId: options.bookingId || ""
     });
-
-    document.getElementById("btnLiveEndSession")?.addEventListener("click", async () => {
-      const ok = await core().showConfirm({
-        title: "إنهاء المحاضرة المباشرة",
-        bodyHtml: `هل تريد إنهاء البث المباشر لمحاضرة (<b>${escapeHtml(titleAr)}</b>)؟`
-      });
-      if (!ok) return;
-      try {
-        await updateDoc(doc(db, "home_posts", course.id), { liveStatus: "ended", liveEndedAtMs: Date.now() });
-        if (s.liveRoom.stream) {
-          s.liveRoom.stream.getTracks().forEach((tr) => tr.stop());
-          s.liveRoom.stream = null;
-        }
-        showToast("تم إنهاء المحاضرة المباشرة وحفظ سجلات الحضور ✓");
-      } catch (err) { showToast(err.message); }
-    });
-
-    document.getElementById("btnLiveAdminStop")?.addEventListener("click", async () => {
-      const ok = await core().showConfirm({
-        title: "⛔ إيقاف إداري فوري للمحاضرة",
-        bodyHtml: "سيتم إيقاف القاعة فوراً وإخطار المدرب."
-      });
-      if (!ok) return;
-      try {
-        await updateDoc(doc(db, "home_posts", course.id), { liveStatus: "ended", stoppedByAdmin: true, liveEndedAtMs: Date.now() });
-        showToast("تم إيقاف المحاضرة بقرار إداري ⛔");
-      } catch (err) { showToast(err.message); }
-    });
-
-    document.getElementById("btnLiveHardMute")?.addEventListener("click", async () => {
-      try {
-        await updateDoc(doc(db, "home_posts", course.id), { hardMuteLocked: !hardMute });
-        showToast(!hardMute ? "تم كتم الجميع وقفل فك الميوت 🔒" : "تم السماح للمتدربين بفتح الميكروفون 🔓");
-      } catch (err) { showToast(err.message); }
-    });
-
-    document.getElementById("btnLiveToggleCam")?.addEventListener("click", async () => {
-      if (s.liveRoom.stream) {
-        s.liveRoom.stream.getTracks().forEach((tr) => tr.stop());
-        s.liveRoom.stream = null;
-        renderRoomUI(liveData);
-        return;
-      }
-      try {
-        s.liveRoom.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        renderRoomUI(liveData);
-      } catch (_) {
-        showToast("يرجى السماح للمتصفح بالوصول للكاميرا والميكروفون.");
-      }
-    });
-
-    document.getElementById("btnLiveShareScreen")?.addEventListener("click", async () => {
-      if (!navigator.mediaDevices?.getDisplayMedia) {
-        showToast("مشاركة الشاشة مدعومة من الكمبيوتر؛ على الموبايل يمكنك فتح رابط البريزنتيشن مباشرة.");
-        return;
-      }
-      try {
-        if (s.liveRoom.stream) s.liveRoom.stream.getTracks().forEach((tr) => tr.stop());
-        s.liveRoom.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-        renderRoomUI(liveData);
-      } catch (_) {
-        showToast("تم إلغاء مشاركة الشاشة.");
-      }
-    });
-
-    document.getElementById("btnStudentMic")?.addEventListener("click", () => {
-      if (hardMute) return;
-      s.liveRoom.micMuted = !s.liveRoom.micMuted;
-      renderRoomUI(liveData);
-    });
-
-    document.getElementById("btnStudentRaiseHand")?.addEventListener("click", () => {
-      showToast("تم إرسال إشارة رفع اليد للمدرب ✋");
-    });
-  };
-
-  s.liveRoom.unsub = onSnapshot(doc(db, "home_posts", course.id), (snap) => {
-    const liveData = snap.exists() ? { id: snap.id, ...snap.data() } : course;
-    renderRoomUI(liveData);
-  }, () => {
-    renderRoomUI(course);
-  });
+  }
 }
 
 // ===== 2. الـ CV الملون الاحترافي (4 ثيمات + كود QR + Share + طباعة عمودية A4) =====
@@ -519,7 +305,11 @@ export async function openPublicCVByUid(uid, ctx) {
   }
 }
 
-// ===== 3. الدردشة الفردية والشات الجماعي للكورسات =====
+// ===== 3. الدردشة الفردية + جروب الكورسات + شات طلبات العمالة المباشر (mp_<id>) + إشعارات الجرس =====
+function isManpowerAdminUser(isSuperAdminFn) {
+  return Boolean((typeof isSuperAdminFn === "function" && isSuperAdminFn()) || window.AfaqRBAC?.can?.("manpower"));
+}
+
 export function stopChatListeners(s) {
   if (typeof s.chatsUnsub === "function") { s.chatsUnsub(); s.chatsUnsub = null; }
   if (typeof s.messagesUnsub === "function") { s.messagesUnsub(); s.messagesUnsub = null; }
@@ -533,12 +323,83 @@ export function startChatsListener(ctx) {
   if (typeof s.chatsUnsub === "function") { s.chatsUnsub(); s.chatsUnsub = null; }
   const user = core()?.state?.user;
   if (!user) { s.myChats = []; renderChatTab(ctx); return; }
-  const q = isSuperAdmin() ? collection(db, "chats") : query(collection(db, "chats"), where("participants", "array-contains", user.uid));
+
+  let q;
+  if (isSuperAdmin()) {
+    q = collection(db, "chats");
+  } else if (isManpowerAdminUser(isSuperAdmin)) {
+    q = query(collection(db, "chats"), where("participants", "array-contains-any", [user.uid, "ADMIN"]));
+  } else {
+    q = query(collection(db, "chats"), where("participants", "array-contains", user.uid));
+  }
+
   s.chatsUnsub = onSnapshot(q, (snap) => {
     s.myChats = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
     if (s.activeChatId) refreshActiveGroupControls(ctx);
     else renderChatTab(ctx);
   }, () => {});
+}
+
+// إنشاء أو فتح شات مباشر مربوط برقم طلب العمالة (للشركات ومكاتب إلحاق العمالة والسياحة <-> إدارة آفاق)
+export async function openOrCreateManpowerChat(req, ctx, autoNavigate = true) {
+  const { core, isSuperAdmin } = ctx;
+  const { state, showToast } = core();
+  if (!state.user || !req?.id) return null;
+
+  const chatId = `mp_${req.id}`;
+  const requesterUid = req.userId || state.user.uid;
+  const companyLabel = req.companyName || req.userName || "جهة طالبة عمالة";
+  const specLabel = req.neededSpec || "طلب عمالة";
+  const titleLabel = `🤝 طلب عمالة: ${companyLabel} (${specLabel})`;
+  const ref = doc(db, "chats", chatId);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const openingText =
+        `📋 تم فتح شات متابعة طلب العمالة مع إدارة منصة آفاق:\n` +
+        `• الجهة الطالبة: ${companyLabel}\n` +
+        `• التخصص المطلوب: ${specLabel}\n` +
+        `• العدد المطلوب: ${req.count || 1}\n` +
+        `• التفاصيل: ${req.details || "-"}`;
+
+      await setDoc(ref, {
+        isManpowerChat: true,
+        manpowerRequestId: req.id,
+        requesterUid,
+        companyName: companyLabel,
+        neededSpec: specLabel,
+        participants: Array.from(new Set([requesterUid, "ADMIN"])),
+        participantNames: {
+          [requesterUid]: companyLabel,
+          ADMIN: "إدارة منصة آفاق — قسم العمالة"
+        },
+        lastMessage: openingText.slice(0, 120),
+        updatedAt: serverTimestamp(),
+        updatedAtMs: Date.now()
+      });
+
+      await addDoc(collection(db, "chats", chatId, "messages"), {
+        senderId: requesterUid,
+        senderName: companyLabel,
+        text: openingText,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
+      });
+    }
+
+    if (autoNavigate) {
+      const peerTitle = isManpowerAdminUser(isSuperAdmin)
+        ? titleLabel
+        : `🤝 إدارة آفاق — طلب عمالة (${specLabel})`;
+      openChatThread(chatId, peerTitle, ctx);
+      core().openTab("chat");
+    }
+    return chatId;
+  } catch (err) {
+    if (autoNavigate) showToast(err.message);
+    return null;
+  }
 }
 
 export async function sendDirectChatMessageSilently(targetUid, targetName, messageText, ctx) {
@@ -599,13 +460,26 @@ export function openChatThread(chatId, peerName, ctx) {
   const { s } = ctx;
   if (typeof s.messagesUnsub === "function") { s.messagesUnsub(); s.messagesUnsub = null; }
   s.activeChatId = chatId;
-  s.activeChatPeerName = peerName;
+  s.activeChatPeerName = peerName || "محادثة آفاق";
   s.activeChatMessages = [];
   renderChatTab(ctx);
   s.messagesUnsub = onSnapshot(collection(db, "chats", chatId, "messages"), (snap) => {
     s.activeChatMessages = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
     renderChatMessagesOnly(ctx);
   }, () => {});
+}
+
+export function openChatById(chatId, peerName, ctx) {
+  if (!chatId) { ctx.core().openTab("chat"); return; }
+  const found = ctx.s.myChats.find((c) => c.id === chatId);
+  let resolvedName = peerName || "";
+  if (!resolvedName && found) {
+    if (found.isCourseGroup) resolvedName = `🎓 جروب: ${found.courseTitle || "كورس آفاق"}`;
+    else if (found.isManpowerChat) resolvedName = `🤝 طلب عمالة: ${found.companyName || found.neededSpec || "آفاق"}`;
+    else resolvedName = "محادثة مباشرة";
+  }
+  openChatThread(chatId, resolvedName || "محادثة آفاق", ctx);
+  ctx.core().openTab("chat");
 }
 
 export function refreshActiveGroupControls(ctx) {
@@ -618,7 +492,11 @@ export function refreshActiveGroupControls(ctx) {
   const { state, escapeHtml } = core();
   const chatObj = s.myChats.find((c) => c.id === s.activeChatId);
   if (!chatObj?.isCourseGroup) {
-    statusWrap.innerHTML = "";
+    if (chatObj?.isManpowerChat) {
+      statusWrap.innerHTML = `<div class="chat-lock-banner open">🤝 محادثة متابعة طلب عمالة مباشر مع إدارة منصة آفاق — ${escapeHtml(chatObj.neededSpec || "")}</div>`;
+    } else {
+      statusWrap.innerHTML = "";
+    }
     formEl?.classList.remove("hidden");
     lockedEl?.classList.add("hidden");
     return;
@@ -629,11 +507,10 @@ export function refreshActiveGroupControls(ctx) {
     <div class="chat-lock-banner ${ws.isOpenForStudents ? "open" : ""}">${escapeHtml(ws.statusText)}</div>
     ${ws.canControl ? `
       <div class="chat-group-controls">
-        <span class="muted-xs" style="font-weight:800;color:var(--navy)">تحكم الشات الجماعي:</span>
+        <span class="muted-xs" style="font-weight:800;color:var(--navy)">تحكم المدرب في الجروب:</span>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button type="button" class="${ws.mode === "open" ? "btn-success" : "btn-outline"} btn-sm btn-grp-mode" data-mode="open">🔓 فتح للكل</button>
-          <button type="button" class="${ws.mode === "locked" ? "btn-danger-outline" : "btn-outline"} btn-sm btn-grp-mode" data-mode="locked">🔒 قفل للمدرب فقط</button>
-          <button type="button" class="${ws.mode === "auto" ? "btn-gold" : "btn-outline"} btn-sm btn-grp-mode" data-mode="auto">⏳ تلقائي (3 أيام)</button>
+          <button type="button" class="${ws.mode === "open" ? "btn-success" : "btn-outline"} btn-sm btn-grp-mode" data-mode="open">🔓 فتح الجروب للطلاب</button>
+          <button type="button" class="${ws.mode === "locked" ? "btn-danger-outline" : "btn-outline"} btn-sm btn-grp-mode" data-mode="locked">🔒 قفل الجروب (للمدرب فقط)</button>
         </div>
       </div>
     ` : ""}
@@ -649,7 +526,7 @@ export function refreshActiveGroupControls(ctx) {
   } else {
     formEl?.classList.add("hidden");
     if (lockedEl) {
-      lockedEl.textContent = "🔒 الكتابة في هذا الجروب مقفولة حالياً للمتدربين — يمكنك قراءة تعليمات المدرب والمركز فقط.";
+      lockedEl.textContent = "🔒 الكتابة في هذا الجروب مقفولة حالياً من المدرب — يمكنك قراءة تعليمات المدرب وإدارة آفاق فقط.";
       lockedEl.classList.remove("hidden");
     }
   }
@@ -667,7 +544,7 @@ export function renderChatMessagesOnly(ctx) {
   area.innerHTML = s.activeChatMessages.map((m) => {
     const isMe = m.senderId === state.user?.uid;
     const timeStr = m.createdAtMs ? new Date(m.createdAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-    return `<div class="chat-bubble ${isMe ? "me" : "them"}"><div>${escapeHtml(m.text)}</div><span class="chat-bubble-time">${escapeHtml(m.senderName || "")} ${timeStr ? `• ${timeStr}` : ""}</span></div>`;
+    return `<div class="chat-bubble ${isMe ? "me" : "them"}"><div style="white-space:pre-line">${escapeHtml(m.text)}</div><span class="chat-bubble-time">${escapeHtml(m.senderName || "")} ${timeStr ? `• ${timeStr}` : ""}</span></div>`;
   }).join("");
   area.scrollTop = area.scrollHeight;
 }
@@ -676,7 +553,7 @@ export function renderChatTab(ctx) {
   const { core, s, isSuperAdmin, formatDateShort, getCourseGroupWriteState } = ctx;
   const tab = document.getElementById("tab-chat");
   if (!tab) return;
-  const { state, t, escapeHtml } = core();
+  const { state, t, escapeHtml, sendNotification } = core();
 
   if (!state.user) {
     tab.innerHTML = `<div class="card empty-state"><h2>${t("chatTitle")}</h2><p style="margin:10px 0 14px">${t("chatLoginPrompt")}</p><button id="btnChatLogin" class="btn-primary">${t("login")}</button></div>`;
@@ -709,26 +586,94 @@ export function renderChatTab(ctx) {
       s.activeChatId = null;
       renderChatTab(ctx);
     });
+
     document.getElementById("chatSendForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const chatObj = s.myChats.find((c) => c.id === s.activeChatId);
       if (chatObj?.isCourseGroup) {
         const ws = getCourseGroupWriteState(chatObj, state.user?.uid, isSuperAdmin());
-        if (!ws.canSend) { core().showToast("الكتابة غير متاحة حالياً في جروب الكورس."); return; }
+        if (!ws.canSend) { core().showToast("الكتابة مقفولة حالياً من المدرب في جروب الكورس."); return; }
       }
       const inp = document.getElementById("inpChatMsg");
       const text = inp.value.trim();
       if (!text || !s.activeChatId) return;
       inp.value = "";
       try {
-        const senderLabel = isSuperAdmin() ? "إدارة منصة آفاق" : (state.userData?.name || state.user.email);
-        await addDoc(collection(db, "chats", s.activeChatId, "messages"), {
+        const isAdmSender = isManpowerAdminUser(isSuperAdmin) && (chatObj?.isManpowerChat || isSuperAdmin());
+        const senderLabel = isAdmSender ? "إدارة منصة آفاق" : (state.userData?.name || state.user.email);
+        const chatIdNow = s.activeChatId;
+
+        await addDoc(collection(db, "chats", chatIdNow, "messages"), {
           senderId: state.user.uid, senderName: senderLabel, text,
           createdAt: serverTimestamp(), createdAtMs: Date.now()
         });
-        await updateDoc(doc(db, "chats", s.activeChatId), {
+        await updateDoc(doc(db, "chats", chatIdNow), {
           lastMessage: text.slice(0, 120), updatedAt: serverTimestamp(), updatedAtMs: Date.now()
         });
+
+        // إرسال إشعار جرس فوري للطرف الآخر (مربوط بنفس المحادثة)
+        if (chatObj?.isManpowerChat) {
+          if (isAdmSender && chatObj.requesterUid && chatObj.requesterUid !== state.user.uid) {
+            sendNotification({
+              userId: chatObj.requesterUid,
+              type: "new_chat_message",
+              titleAr: `💬 رد من إدارة آفاق على طلب العمالة (${chatObj.neededSpec || ""})`,
+              titleEn: `Reply from Afaq on Manpower Request`,
+              bodyAr: text.slice(0, 120),
+              bodyEn: text.slice(0, 120),
+              route: { tab: "chat", chatId: chatIdNow, peerName: `🤝 إدارة آفاق — ${chatObj.neededSpec || "طلب عمالة"}` }
+            });
+          } else {
+            sendNotification({
+              userId: "ADMIN",
+              type: "manpower_request",
+              titleAr: `🤝 رسالة جديدة في طلب عمالة: ${chatObj.companyName || senderLabel}`,
+              titleEn: `New Message on Manpower Request`,
+              bodyAr: text.slice(0, 120),
+              bodyEn: text.slice(0, 120),
+              route: { tab: "chat", chatId: chatIdNow, peerName: `🤝 طلب عمالة: ${chatObj.companyName || senderLabel}` }
+            });
+          }
+        } else if (chatObj?.isCourseGroup) {
+          const isHostOrAdm = isSuperAdmin() || chatObj.hostUid === state.user.uid;
+          if (!isHostOrAdm && chatObj.hostUid && chatObj.hostUid !== state.user.uid) {
+            sendNotification({
+              userId: chatObj.hostUid,
+              type: "new_chat_message",
+              titleAr: `🎓 رسالة في جروب كورس (${chatObj.courseTitle || ""})`,
+              titleEn: `New message in course group`,
+              bodyAr: `${senderLabel}: ${text.slice(0, 100)}`,
+              bodyEn: `${senderLabel}: ${text.slice(0, 100)}`,
+              route: { tab: "chat", chatId: chatIdNow, peerName: `🎓 جروب: ${chatObj.courseTitle || "كورس آفاق"}` }
+            });
+          } else if (isHostOrAdm) {
+            const members = (chatObj.participants || []).filter((uid) => uid && uid !== state.user.uid && uid !== "ADMIN").slice(0, 40);
+            members.forEach((uid) => {
+              sendNotification({
+                userId: uid,
+                type: "new_chat_message",
+                titleAr: `🎓 رسالة من المدرب في جروب (${chatObj.courseTitle || ""})`,
+                titleEn: `Instructor message in ${chatObj.courseTitle || "course"}`,
+                bodyAr: text.slice(0, 110),
+                bodyEn: text.slice(0, 110),
+                route: { tab: "chat", chatId: chatIdNow, peerName: `🎓 جروب: ${chatObj.courseTitle || "كورس آفاق"}` }
+              });
+            });
+          }
+        } else if (chatObj) {
+          const otherId = (chatObj.participants || []).find((p) => p !== state.user.uid);
+          if (otherId) {
+            sendNotification({
+              userId: otherId,
+              type: "new_chat_message",
+              titleAr: `💬 رسالة جديدة من ${senderLabel}`,
+              titleEn: `New message from ${senderLabel}`,
+              bodyAr: text.slice(0, 120),
+              bodyEn: text.slice(0, 120),
+              route: { tab: "chat", chatId: chatIdNow, peerName: senderLabel }
+            });
+          }
+        }
       } catch (err) { core().showToast(err.message); }
     });
     return;
@@ -748,7 +693,21 @@ export function renderChatTab(ctx) {
               return `
                 <div class="chat-list-item" data-cid="${c.id}" data-peer="${escapeHtml(title)}">
                   <div>
-                    <div class="chat-peer-name">${escapeHtml(title)} <span class="chat-group-badge">جماعي</span></div>
+                    <div class="chat-peer-name">${escapeHtml(title)} <span class="chat-group-badge">جروب كورس</span></div>
+                    <div class="chat-last-msg">${escapeHtml(c.lastMessage || "...")}</div>
+                  </div>
+                  <span class="muted-xs">${formatDateShort(c.updatedAtMs)}</span>
+                </div>
+              `;
+            }
+            if (c.isManpowerChat) {
+              const title = isManpowerAdminUser(isSuperAdmin)
+                ? `🤝 طلب عمالة: ${c.companyName || "جهة"} (${c.neededSpec || ""})`
+                : `🤝 إدارة آفاق — طلب عمالة (${c.neededSpec || ""})`;
+              return `
+                <div class="chat-list-item" data-cid="${c.id}" data-peer="${escapeHtml(title)}" style="border-inline-start:3px solid #D4AF37">
+                  <div>
+                    <div class="chat-peer-name">${escapeHtml(title)} <span class="chat-group-badge" style="background:#FEF3C7;color:#92400E">طلب عمالة</span></div>
                     <div class="chat-last-msg">${escapeHtml(c.lastMessage || "...")}</div>
                   </div>
                   <span class="muted-xs">${formatDateShort(c.updatedAtMs)}</span>
@@ -941,7 +900,8 @@ export function renderAtsApplicants(ctx) {
           userId: app.applicantId, type: "application_status",
           titleAr: "تحديث على طلب التوظيف", titleEn: "Job Application Status Update",
           bodyAr: `${app.jobTitle?.ar || ""} — الحالة: ${newStatus}${note ? ` (${note})` : ""}`,
-          bodyEn: `${app.jobTitle?.en || ""} — Status: ${newStatus}${note ? ` (${note})` : ""}`
+          bodyEn: `${app.jobTitle?.en || ""} — Status: ${newStatus}${note ? ` (${note})` : ""}`,
+          route: { tab: "requests" }
         });
       }
       core().showToast(t("statusUpdated"));
