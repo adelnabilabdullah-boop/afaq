@@ -1,9 +1,17 @@
-const CACHE_NAME = "afaq-pro-v28";
-const CORE_ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+/* ===== Afaq Service Worker (v29): Clean Cache + Offline Resilience ===== */
+const CACHE_NAME = "afaq-pwa-v29";
+const CORE_ASSETS = [
+  "./",
+  "./index.html",
+  "./css/afaq-pro.css?v=29",
+  "./logo.jpg"
+];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(CORE_ASSETS)).catch(() => {}));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS).catch(() => {}))
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -15,19 +23,21 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = event.request.url;
-  if (!url.startsWith(self.location.origin)) return;
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
 
+  // Network-first للملفات البرمجية والـ HTML عشان دايماً تجيب أحدث نسخة، ومع fallback للكاش لو النت فصل
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
   );
 });
