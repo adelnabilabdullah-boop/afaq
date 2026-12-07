@@ -1,4 +1,4 @@
-// ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v27): تمييز إعلان الباحث + تغيير العملة والرسوم + اعتماد الكورسات بالجدول + صلاحيات الموظفين =====
+// ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v28): السحب للمدربين والمراكز فقط + إيداع Paymob الأساسي + مجانية المكاتب حالياً + تغيير العملة والرسوم =====
 import { db } from "../config/firebase.js?v=15";
 import {
   doc,
@@ -22,7 +22,7 @@ import {
   toggleCourseFundsFreeze,
   approveAndIssueCertificateFromBooking,
   ensureCourseGroupAndJoin
-} from "./courses-system.js?v=27";
+} from "./courses-system.js?v=28";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -161,12 +161,13 @@ export function renderAccountExtrasView(ctx) {
   else if (s.accountSubTab === "admin" && access.isStaff) renderAdminPanelSection(body, ctx, access);
 }
 
-// ===== 1-أ. استوديو المكاتب والشركات والسياحة (بديل البورتفوليو الشخصي — مقفول حتى التوثيق) =====
+// ===== 1-أ. استوديو المكاتب والشركات والسياحة (الشركات: طلب عمالة فقط | المكاتب والسياحة: نشر مجاني حالياً + تمييز بالفلوس) =====
 function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
   const { core, s, compressImageFile, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast } = core();
   const u = state.userData;
   const role = u.role || "agency";
+  const isCompany = role === "company";
   const myPage = (s.agencyPages || []).find((p) => p.id === state.user.uid) || {};
 
   let coverData = u.coverData || myPage.coverData || "";
@@ -177,18 +178,28 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <div>
           <div class="section-title" style="margin:0">🏢 استوديو صفحتك الرسمية (${ROLE_LABELS_AR[role] || role})</div>
-          <div class="muted-xs">صفحتك الرسمية بنظام الفيسبوك لنشر العروض والوظائف والتأشيرات والتواصل مع العملاء.</div>
+          <div class="muted-xs">
+            ${isCompany
+              ? "حساب الشركات مجاني — تظهر شركتك في الدليل وتطلب احتياجاتك من العمالة مباشرة عبر منصة آفاق."
+              : "التسجيل والنشر مجاني حالياً بعد التوثيق — ويمكنك تمييز أي إعلان ⭐ لتصدّر الصفحة الرئيسية."}
+          </div>
         </div>
         ${needsVerifyLock
-          ? `<button type="button" id="bsGoVerifyBtn" class="btn-danger btn-sm">🔒 وثّق حسابك لفتح الصفحة والنشر</button>`
-          : `<button type="button" id="bsOpenFbPageBtn" class="btn-primary btn-sm">🚀 فتح صفحتي الرسمية والنشر الآن</button>`}
+          ? `<button type="button" id="bsGoVerifyBtn" class="btn-danger btn-sm">🔒 وثّق حسابك لتفعيل الصفحة</button>`
+          : (isCompany
+              ? `<button type="button" id="bsOpenFbPageBtn" class="btn-primary btn-sm">👁️ معاينة صفحة شركتي</button>`
+              : `<button type="button" id="bsOpenFbPageBtn" class="btn-primary btn-sm">🚀 فتح صفحتي الرسمية والنشر الآن</button>`)}
       </div>
 
       ${needsVerifyLock ? `
         <div class="note-box" style="background:#FEF2F2;border-color:#FCA5A5;color:#991B1B;margin-bottom:10px">
-          ⛔ <b>النشر والتعامل متوقفان لحين التوثيق:</b> يمكنك تجهيز بيانات صفحتك الآن كمسوّدة، ولكن لن تظهر للجمهور ولن تتمكن من نشر أي منشور أو طلب عمالة إلا بعد موافقة الإدارة.
+          ⛔ <b>الحساب مقفول لحين التوثيق:</b> جهّز بيانات صفحتك الآن كمسوّدة، ولن تظهر للجمهور إلا بعد رفع أوراقك في تبويب «التوثيق» وموافقة إدارة آفاق.
         </div>
-      ` : ""}
+      ` : (isCompany ? `
+        <div class="company-info-banner" style="margin-bottom:10px">
+          🏬 <b>نظام الشركات (داخل وخارج مصر):</b> حسابك مسجّل ومعتمد لدينا، ولا يُتاح النشر المباشر للشركات — يمكنك إرسال طلب توفير عمالة لفريق آفاق في أي وقت من زر «اطلب عمالة من آفاق» في الرئيسية.
+        </div>
+      ` : "")}
 
       <div class="pro-studio-cover" id="bsCoverPrev" style="${coverData ? `background-image:url('${escapeHtml(coverData)}');color:#fff;text-shadow:0 1px 4px #000` : ""}">
         ${coverData ? "غلاف الصفحة محمّل ✅" : "صورة غلاف الصفحة (Cover) — اضغط الزر بالأسفل للرفع"}
@@ -204,7 +215,7 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
         <input type="text" id="bsTagline" class="input" value="${escapeHtml(u.tagline || "")}" placeholder="شعار مختصر جذاب" />
         <textarea id="bsBio" class="textarea" rows="2" placeholder="نبذة رسمية عن المكتب/الشركة والخدمات...">${escapeHtml(u.bio || getLocalizedText(myPage.about) || "")}</textarea>
         <div class="form-row">
-          <input type="text" id="bsCity" class="input" value="${escapeHtml(u.city || getLocalizedText(myPage.city) || "")}" placeholder="المحافظة / المدينة" />
+          <input type="text" id="bsCity" class="input" value="${escapeHtml(u.city || getLocalizedText(myPage.city) || "")}" placeholder="الدولة / المحافظة" />
           <input type="text" id="bsLicense" class="input" value="${escapeHtml(u.licenseNumber || myPage.license || "")}" placeholder="رقم الترخيص / السجل التجاري" />
         </div>
         <input type="text" id="bsAddress" class="input" value="${escapeHtml(u.address || getLocalizedText(myPage.address) || "")}" placeholder="العنوان التفصيلي للمقر" />
@@ -213,8 +224,8 @@ function renderBusinessStudioSection(body, ctx, needsVerifyLock) {
           <input type="tel" id="bsWa" class="input" value="${escapeHtml(u.whatsapp || "")}" placeholder="واتساب (مثل 2010...)" />
         </div>
         <input type="text" id="bsHours" class="input" value="${escapeHtml(u.workingHours || getLocalizedText(myPage.workingHours) || "")}" placeholder="مواعيد العمل" />
-        <input type="text" id="bsServices" class="input" value="${escapeHtml((u.services || []).join("، "))}" placeholder="الخدمات (افصل بفاصلة: عقود عمل، تأشيرات سياحة، عمرة...)" />
-        <input type="text" id="bsCountries" class="input" value="${escapeHtml((u.countries || []).join("، "))}" placeholder="الدول المتاحة (افصل بفاصلة: السعودية، الإمارات، الكويت...)" />
+        <input type="text" id="bsServices" class="input" value="${escapeHtml((u.services || []).join("، "))}" placeholder="الخدمات / مجالات العمل (افصل بفاصلة)" />
+        <input type="text" id="bsCountries" class="input" value="${escapeHtml((u.countries || []).join("، "))}" placeholder="الدول (افصل بفاصلة: السعودية، الإمارات، الكويت...)" />
         <button type="submit" id="bsSaveBtn" class="btn-primary full-width">💾 حفظ بيانات صفحتي الرسمية</button>
       </form>
     </div>
@@ -304,7 +315,7 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
           <div class="muted-xs">
             ${isCenter
               ? "حمّل بنر منصة آفاق الرسمي واطبعه وعلّقه في القاعة الأوفلاين، وصوّر القاعة وارفعها من داشبورد الكورس."
-              : "يُدمج لوجو منصة آفاق تلقائياً وإجبارياً داخل كل شرائح البريزنتيشن في القاعة الأونلاين."}
+              : "يُدمج لوجو منصة آفاق تلقائياً وإجبارياً داخل كل شرائح البريزنتيشن والـ PDF في القاعة الأونلاين."}
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -319,7 +330,7 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
         <div style="font-size:28px;margin-bottom:6px">🔒</div>
         <div style="font-weight:800;font-size:15px;color:#991B1B;margin-bottom:6px">استوديو إنشاء الكورسات والبث مقفول لحين التوثيق</div>
         <p class="muted-sm" style="color:#7F1D1D;margin-bottom:12px">
-          لا يمكن لـ <b>${ROLE_LABELS_AR[role] || role}</b> إضافة كورسات أو فتح بث مباشر أو نشر منشورات إلا بعد رفع أوراق الاعتماد وموافقة إدارة منصة آفاق.
+          لا يمكن لـ <b>${ROLE_LABELS_AR[role] || role}</b> إضافة كورسات أو فتح بث مباشر إلا بعد رفع أوراق الاعتماد وموافقة إدارة آفاق.
         </p>
         <button type="button" id="tsGoVerifyBtn" class="btn-primary">الانتقال لرفع أوراق التوثيق الآن ←</button>
       </div>
@@ -436,14 +447,13 @@ function renderPortfolioSection(body, ctx) {
   };
 
   body.innerHTML = `
-    <!-- كارت الإعلان المميز للباحثين عن عمل -->
     <div class="section-card" style="margin-top:0;border:1.5px solid #D4AF37;background:linear-gradient(135deg,#FFFDF5,#FFFBEB)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <div class="section-title" style="margin:0;color:#92400E">⭐ الإعلان المميز للباحثين عن عمل</div>
         ${activeFeaturedAd ? `<span class="featured-ribbon">⭐ مميز حتى ${formatDateShort(activeFeaturedAd.featuredUntilMs)}</span>` : `<span class="status-badge status-new">7 أيام: ${p7} ${cur} • شهر: ${p30} ${cur}</span>`}
       </div>
       <p class="muted-xs" style="color:#78350F;line-height:1.65;margin-bottom:9px">
-        اجعل إعلانك وملف الـ CV الخاص بك يظهران بشارة ذهبية في <b>الشاشة الرئيسية</b> وفي <b>أول قائمة البحث</b> أمام الشركات ومكاتب إلحاق العمالة المعتمدة.
+        اجعل إعلانك وملف الـ CV يظهران بشارة ذهبية في <b>الشاشة الرئيسية</b> وفي <b>أول قائمة البحث</b> أمام الشركات ومكاتب إلحاق العمالة.
       </p>
       <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
         ${latestNormalAd ? `<button type="button" id="btnPfBoostExistingAd" class="btn-gold btn-sm">⭐ ميّز إعلانك المنشور الآن</button>` : ""}
@@ -616,132 +626,187 @@ function renderPortfolioSection(body, ctx) {
   );
 }
 
-// ===== 2. المحفظة (العملة المتغيرة + Paymob + الشحن اليدوي + السحب) =====
+// ===== 2. المحفظة: الإيداع المباشر بالفيزا/المحفظة (Paymob) دائماً + السحب للمدربين ومراكز التدريب فقط =====
 function renderWalletSection(body, ctx) {
   const { core, s, compressImageFile, loadAllData, getCourseCommissionPct } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
   const isAr = state.lang === "ar";
   const cur = getCur(ctx);
   const role = state.userData?.role || "seeker";
+  // السحب مخصص للمدربين ومراكز التدريب فقط (لا يظهر لأي حساب آخر)
   const isTrainingProvider = TRAINING_ROLES.includes(role);
-  const canWithdraw = isTrainingProvider || ctx.isSuperAdmin?.();
   const availableBal = Number(state.userData?.balanceEGP || 0);
   const pendingBal = Number(state.userData?.pendingBalanceEGP || 0);
   const commPct = getCourseCommissionPct ? getCourseCommissionPct() : 15;
-  const paymobUrl = String(s.transferSettings?.paymobWorkerUrl || "").trim().replace(/\/+$/, "");
-  const paymobReady = Boolean(s.transferSettings?.paymobEnabled && paymobUrl);
+  const paymobWorker = String(s.transferSettings?.paymobWorkerUrl || "").trim().replace(/\/+$/, "");
+  const paymobDirectLink = String(s.transferSettings?.paymobPaymentLink || "").trim();
   s.tempWalletProofBase64 = "";
 
   body.innerHTML = `
     <div class="section-card" style="margin-top:0">
-      <div class="wallet-box" style="margin-bottom:8px">
-        <span>${isAr ? "💳 الرصيد المتاح / القابل للسحب" : "💳 Available Balance"}</span>
+      <div class="wallet-box" style="margin-bottom:10px">
+        <span>${isTrainingProvider ? "💳 الرصيد المتاح / القابل للسحب" : "💳 رصيد محفظتك الحالي"}</span>
         <span class="wallet-amount">${availableBal} ${cur}</span>
       </div>
 
-      ${(isTrainingProvider || pendingBal > 0 || ctx.isSuperAdmin?.()) ? `
-        <div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-bottom:10px">
+      ${isTrainingProvider ? `
+        <div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-bottom:12px">
           <div>
             <div style="font-weight:800;color:#92400E">⏳ الرصيد المعلّق (مستحقات الكورسات الجارية)</div>
-            <div class="muted-xs" style="color:#78350F">صافي مستحقاتك بعد عمولة آفاق (${commPct}%) — يُتاح للسحب بعد انتهاء الكورس.</div>
+            <div class="muted-xs" style="color:#78350F">صافي مستحقاتك بعد عمولة آفاق (${commPct}%) — يُتاح للسحب بعد انتهاء الكورس واعتماده.</div>
           </div>
           <span class="wallet-amount" style="color:#B45309">${pendingBal} ${cur}</span>
         </div>
       ` : ""}
 
-      ${paymobReady ? `
-        <div class="doc-capture-box" style="background:#F0FDF4;border-color:#22C55E;margin-bottom:14px">
-          <div class="section-title" style="color:#15803D;margin-bottom:4px">⚡ شحن فوري أوتوماتيك (Paymob)</div>
-          <form id="paymobAutoForm">
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">${t("topUpAmount")} (${cur})</label><input type="number" id="inpPaymobAmount" class="input" min="20" required placeholder="500" /></div>
-              <div class="form-group"><label class="form-label">وسيلة الدفع</label><select id="inpPaymobMethod" class="select-input"><option value="card">💳 Visa / Mastercard</option><option value="wallet">📱 محفظة إلكترونية</option></select></div>
+      <!-- الإيداع الفوري بالفيزا والمحفظة الإلكترونية عبر Paymob (دائماً في الأعلى) -->
+      <div class="doc-capture-box" style="background:linear-gradient(135deg,#F0FDF4,#ECFDF5);border:1.5px solid #16A34A;margin-bottom:14px">
+        <div class="section-title" style="color:#15803D;margin-bottom:4px">💳 إيداع وشحن فوري بالفيزا والمحفظة (Paymob)</div>
+        <p class="muted-xs" style="margin-bottom:10px;color:#166534;line-height:1.6">
+          اشحن رصيدك فوراً باستخدام <b>بطاقة الفيزا / ماستركارد</b> أو <b>المحفظة الإلكترونية</b> بالتحويل المباشر إلى بوابة <b>Paymob</b> الآمنة.
+        </p>
+        <form id="paymobAutoForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">مبلغ الإيداع (${cur}) *</label>
+              <input type="number" id="inpPaymobAmount" class="input" min="10" required placeholder="200" />
             </div>
-            <div id="paymobWalletPhoneWrap" class="form-group hidden"><label class="form-label">رقم المحفظة الإلكترونية *</label><input type="tel" id="inpPaymobPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || "")}" /></div>
-            <button type="submit" id="btnPaymobPayNow" class="btn-success full-width">⚡ ادفع واشحن رصيدك فوراً الآن</button>
+            <div class="form-group">
+              <label class="form-label">وسيلة الدفع (Paymob)</label>
+              <select id="inpPaymobMethod" class="select-input">
+                <option value="card">💳 فيزا / ماستركارد (Visa / Mastercard)</option>
+                <option value="wallet">📱 محفظة إلكترونية (فودافون / اتصالات / أورنج)</option>
+              </select>
+            </div>
+          </div>
+          <div id="paymobWalletPhoneWrap" class="form-group hidden">
+            <label class="form-label">رقم المحفظة الإلكترونية *</label>
+            <input type="tel" id="inpPaymobPhone" class="input" placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || state.userData?.phone || "")}" />
+          </div>
+          <button type="submit" id="btnPaymobPayNow" class="btn-success full-width" style="padding:11px;font-size:14px">
+            ⚡ التحويل للدفع والإيداع فوراً عبر Paymob
+          </button>
+        </form>
+      </div>
+
+      <!-- خيار بديل للتحويل اليدوي (مطوي لتبقى الشاشة نظيفة ومرتبطة بـ Paymob أولاً) -->
+      <details style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:10px">
+        <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#0B1F3A">🏦 خيار بديل: إيداع بتحويل مباشر (InstaPay / محفظة / بنك) مع إرفاق الإيصال</summary>
+        <div style="margin-top:10px">
+          <div class="note-box" style="margin-bottom:10px">
+            <strong>${t("transferInfoHeading")}</strong><br/>
+            • ${t("methodInstaPay")}: <b>${escapeHtml(s.transferSettings.instapay)}</b><br/>
+            • ${t("methodEWallet")}: <b>${escapeHtml(s.transferSettings.ewallet)}</b><br/>
+            • ${t("methodBank")}: <b>${escapeHtml(s.transferSettings.bank)}</b>
+          </div>
+          <form id="topUpForm">
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">${t("topUpAmount")} (${cur})</label><input type="number" id="inpTopUpAmount" class="input" min="10" required placeholder="500" /></div>
+              <div class="form-group"><label class="form-label">${t("topUpMethod")}</label><select id="inpTopUpMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
+            </div>
+            <div id="walletDynamicFields"></div>
+            <div class="form-group">
+              <label class="form-label">${t("proofScreenshotLabel")}</label>
+              <input type="file" id="inpWalletProof" accept="image/*" required style="font-size:12px;max-width:100%" />
+              <img id="walletProofPreview" class="doc-preview-img hidden" alt="Proof" />
+            </div>
+            <button type="submit" id="btnSendTopUp" class="btn-primary full-width">${t("sendTopUpBtn")}</button>
           </form>
         </div>
-      ` : `
-        <div class="note-box" style="margin-top:0;margin-bottom:12px">⚡ <b>الشحن الفوري (Paymob):</b> سيتم تفعيله قريباً — يمكنك حالياً الشحن بالتحويل المباشر أدناه.</div>
-      `}
-
-      <div class="section-title">${t("topUpTitle")}</div>
-      <div class="note-box" style="margin-bottom:12px">
-        <strong>${t("transferInfoHeading")}</strong><br/>
-        • ${t("methodInstaPay")}: <b>${escapeHtml(s.transferSettings.instapay)}</b><br/>
-        • ${t("methodEWallet")}: <b>${escapeHtml(s.transferSettings.ewallet)}</b><br/>
-        • ${t("methodBank")}: <b>${escapeHtml(s.transferSettings.bank)}</b>
-      </div>
-
-      <form id="topUpForm">
-        <div class="form-row">
-          <div class="form-group"><label class="form-label">${t("topUpAmount")} (${cur})</label><input type="number" id="inpTopUpAmount" class="input" min="10" required placeholder="500" /></div>
-          <div class="form-group"><label class="form-label">${t("topUpMethod")}</label><select id="inpTopUpMethod" class="select-input"><option value="instapay">${t("methodInstaPay")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="bank">${t("methodBank")}</option></select></div>
-        </div>
-        <div id="walletDynamicFields"></div>
-        <div class="form-group">
-          <label class="form-label">${t("proofScreenshotLabel")}</label>
-          <input type="file" id="inpWalletProof" accept="image/*" required style="font-size:12px;max-width:100%" />
-          <img id="walletProofPreview" class="doc-preview-img hidden" alt="Proof" />
-        </div>
-        <button type="submit" id="btnSendTopUp" class="btn-primary full-width">${t("sendTopUpBtn")}</button>
-      </form>
+      </details>
     </div>
 
-    <div class="section-card">
-      <div class="section-title">⬇️ ${t("withdrawTitle")}</div>
-      <div class="note-box" style="margin-top:8px;margin-bottom:10px">
-        • السحب متاح <b>للمدربين والأكاديميات ومراكز التدريب</b> من الرصيد القابل للسحب (أو استرداد الرصيد في حالة إلغاء كورس).
-      </div>
-      ${canWithdraw || availableBal > 0 ? `
+    <!-- قسم السحب: يظهر للمدربين ومراكز التدريب والأكاديميات فقط -->
+    ${isTrainingProvider ? `
+      <div class="section-card" style="border:1.5px solid #0B1F3A">
+        <div class="section-title">⬇️ سحب مستحقات التدريب (حصري للمدربين ومراكز التدريب)</div>
+        <div class="note-box" style="margin-top:8px;margin-bottom:10px">
+          • السحب متاح من <b>الرصيد القابل للسحب</b> بعد انتهاء الكورس، ويُحوَّل خلال <b>يوم عمل واحد</b> باسم صاحب الحساب المسجّل (<b>${escapeHtml(state.userData?.name || "")}</b>).
+        </div>
         <form id="withdrawForm" style="margin-top:8px">
           <div class="form-row">
             <div class="form-group"><label class="form-label">${t("withdrawAmountLabel")} (${cur})</label><input type="number" id="inpWithdrawAmount" class="input" min="10" required placeholder="200" /></div>
             <div class="form-group"><label class="form-label">${t("withdrawMethodLabel")}</label><select id="inpWithdrawMethod" class="select-input"><option value="bank">${t("methodBank")}</option><option value="ewallet">${t("methodEWallet")}</option><option value="instapay">${t("methodInstaPay")}</option></select></div>
           </div>
           <div class="form-group"><label class="form-label">اسم صاحب الحساب البنكي / المحفظة *</label><input type="text" id="inpWithdrawHolderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" /></div>
-          <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="اسم البنك + رقم الحساب / المحفظة" /></div>
-          <button type="submit" id="btnSendWithdraw" class="btn-outline full-width">${t("sendWithdrawBtn")}</button>
+          <div class="form-group"><label class="form-label">${t("withdrawDestLabel")}</label><input type="text" id="inpWithdrawDest" class="input" required placeholder="اسم البنك + رقم الحساب / رقم المحفظة" /></div>
+          <button type="submit" id="btnSendWithdraw" class="btn-primary full-width">${t("sendWithdrawBtn")}</button>
         </form>
-      ` : `<p class="muted-sm">لا يوجد رصيد قابل للسحب حالياً.</p>`}
-    </div>
+      </div>
+    ` : ""}
   `;
 
-  if (paymobReady) {
-    const methodSel = document.getElementById("inpPaymobMethod");
-    const phoneWrap = document.getElementById("paymobWalletPhoneWrap");
-    methodSel?.addEventListener("change", () => phoneWrap?.classList.toggle("hidden", methodSel.value !== "wallet"));
-    document.getElementById("paymobAutoForm")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const amountEGP = Number(document.getElementById("inpPaymobAmount")?.value || 0);
-      const method = methodSel?.value || "card";
-      const phone = (document.getElementById("inpPaymobPhone")?.value || state.userData?.portfolio?.phone || "01000000000").trim();
-      const btn = document.getElementById("btnPaymobPayNow");
-      btn.disabled = true;
-      try {
-        const res = await fetch(`${paymobUrl}/create-payment`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amountEGP, method, phone, userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "Afaq User" })
+  // تشغيل الإيداع الفوري عبر Paymob (يدعم الـ Worker الأوتوماتيك أو رابط الدفع المباشر)
+  const methodSel = document.getElementById("inpPaymobMethod");
+  const phoneWrap = document.getElementById("paymobWalletPhoneWrap");
+  methodSel?.addEventListener("change", () => phoneWrap?.classList.toggle("hidden", methodSel.value !== "wallet"));
+
+  document.getElementById("paymobAutoForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amountEGP = Number(document.getElementById("inpPaymobAmount")?.value || 0);
+    const method = methodSel?.value || "card";
+    const phone = (document.getElementById("inpPaymobPhone")?.value || state.userData?.portfolio?.phone || "01000000000").trim();
+    if (amountEGP < 10) return showToast(`الحد الأدنى للإيداع 10 ${cur}.`);
+    if (method === "wallet" && phone.length < 10) return showToast("أدخل رقم المحفظة الإلكترونية بشكل صحيح.");
+
+    const btn = document.getElementById("btnPaymobPayNow");
+    btn.disabled = true;
+    btn.textContent = "⏳ جاري التحويل إلى بوابة Paymob الآمنة...";
+
+    try {
+      if (paymobWorker) {
+        const res = await fetch(`${paymobWorker}/create-payment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountEGP, method, phone,
+            userId: state.user.uid,
+            userEmail: state.user.email,
+            userName: state.userData?.name || "Afaq User"
+          })
         });
         const data = await res.json();
-        if (!res.ok || !data?.paymentUrl) throw new Error(data?.error || "تعذّر إنشاء رابط الدفع");
+        if (!res.ok || !data?.paymentUrl) throw new Error(data?.error || "تعذّر إنشاء رابط دفع Paymob");
         window.open(data.paymentUrl, "_blank", "noopener");
-        showToast("تم فتح صفحة الدفع الآمنة ✓");
-      } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
-    });
-  }
+        showToast("تم فتح بوابة Paymob الآمنة — سينزل الرصيد فور إتمام الدفع ✓");
+      } else if (paymobDirectLink) {
+        await addDoc(collection(db, "wallet_requests"), {
+          requestType: "topup",
+          userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
+          amountEGP, method: `paymob_${method}`, senderInfo: phone,
+          reference: `Paymob Direct (${method})`,
+          status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+        }).catch(() => {});
+        const sep = paymobDirectLink.includes("?") ? "&" : "?";
+        window.open(`${paymobDirectLink}${sep}amount=${encodeURIComponent(amountEGP)}`, "_blank", "noopener");
+        showToast("تم تحويلك لبوابة Paymob الآمنة لإتمام الإيداع ✓");
+      } else {
+        showToast(
+          ctx.isSuperAdmin?.()
+            ? "أضف رابط Paymob (Worker أو Payment Link) من لوحة الإدارة ← الرسوم والعملات ليتم التحويل الفوري."
+            : "جاري ربط بوابة Paymob الآن — يمكنك مؤقتاً استخدام خيار التحويل المباشر بالأسفل."
+        );
+      }
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "⚡ التحويل للدفع والإيداع فوراً عبر Paymob";
+    }
+  });
 
   const renderMethodInputs = () => {
-    const method = document.getElementById("inpTopUpMethod").value;
+    const method = document.getElementById("inpTopUpMethod")?.value;
     const dyn = document.getElementById("walletDynamicFields");
+    if (!dyn) return;
     if (method === "instapay") dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderInstaLabel")}</label><input type="text" id="inpSenderAccount" class="input" required placeholder="name@instapay" /></div>`;
     else if (method === "ewallet") dyn.innerHTML = `<div class="form-group"><label class="form-label">${t("senderWalletLabel")}</label><input type="tel" id="inpSenderPhone" class="input" required placeholder="01xxxxxxxxx" /></div>`;
     else dyn.innerHTML = `<div class="form-row"><div class="form-group"><label class="form-label">${t("senderBankAccountLabel")}</label><input type="text" id="inpSenderAccount" class="input" /></div><div class="form-group"><label class="form-label">${t("bankRefLabel")}</label><input type="text" id="inpBankRef" class="input" /></div></div>`;
   };
-  document.getElementById("inpTopUpMethod").addEventListener("change", renderMethodInputs);
+  document.getElementById("inpTopUpMethod")?.addEventListener("change", renderMethodInputs);
   renderMethodInputs();
 
-  document.getElementById("inpWalletProof").addEventListener("change", async (e) => {
+  document.getElementById("inpWalletProof")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     s.tempWalletProofBase64 = await compressImageFile(file, 640, 640, 0.7);
@@ -750,7 +815,7 @@ function renderWalletSection(body, ctx) {
     prev.classList.remove("hidden");
   });
 
-  document.getElementById("topUpForm").addEventListener("submit", async (e) => {
+  document.getElementById("topUpForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!s.tempWalletProofBase64) return showToast(t("proofRequiredErr"));
     const btn = document.getElementById("btnSendTopUp");
@@ -766,7 +831,7 @@ function renderWalletSection(body, ctx) {
         reference: [senderInfo, bankRef].filter(Boolean).join(" • ") || "Screenshot",
         proofBase64: s.tempWalletProofBase64, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      sendNotification({ userId: "ADMIN", type: "wallet_topup", titleAr: "طلب شحن محفظة جديد", titleEn: "New Top-Up", bodyAr: `${state.userData?.name || state.user.email} طلب شحن ${amount} ${cur}`, bodyEn: `Requested ${amount}` });
+      sendNotification({ userId: "ADMIN", type: "wallet_topup", titleAr: "طلب إيداع محفظة جديد", titleEn: "New Deposit", bodyAr: `${state.userData?.name || state.user.email} طلب إيداع ${amount} ${cur}`, bodyEn: `Deposit ${amount}` });
       showToast(t("topUpSent"));
       document.getElementById("topUpForm").reset();
       s.tempWalletProofBase64 = "";
@@ -778,6 +843,7 @@ function renderWalletSection(body, ctx) {
 
   document.getElementById("withdrawForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!isTrainingProvider) return showToast("السحب مخصص للمدربين ومراكز التدريب فقط.");
     const amount = Number(document.getElementById("inpWithdrawAmount").value || 0);
     if (amount > Number(state.userData?.balanceEGP || 0)) return showToast(t("withdrawInsufficient"));
     const btn = document.getElementById("btnSendWithdraw");
@@ -791,7 +857,7 @@ function renderWalletSection(body, ctx) {
         accountHolderName: holderName, amountEGP: amount, method, destination: dest,
         reference: `${holderName} — ${dest}`, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      sendNotification({ userId: "ADMIN", type: "wallet_withdrawal", titleAr: "طلب سحب رصيد جديد", titleEn: "New Withdrawal", bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ${cur} إلى (${dest})`, bodyEn: `Requested ${amount}` });
+      sendNotification({ userId: "ADMIN", type: "wallet_withdrawal", titleAr: "طلب سحب مستحقات مدرب/مركز", titleEn: "New Trainer Withdrawal", bodyAr: `${state.userData?.name || state.user.email} طلب سحب ${amount} ${cur} إلى (${dest})`, bodyEn: `Requested ${amount}` });
       showToast(t("withdrawSent"));
       document.getElementById("withdrawForm").reset();
       await loadAllData();
@@ -799,7 +865,7 @@ function renderWalletSection(body, ctx) {
   });
 }
 
-// ===== 3. التوثيق الديناميكي الإلزامي =====
+// ===== 3. التوثيق الديناميكي الإلزامي (مع إظهار مجانية الحسابات حالياً) =====
 function getRequiredDocsForRole(role, companyScope) {
   if (role === "company") {
     if (companyScope === "outside_egypt") return [{ key: "foreignProof", title: "📄 ما يثبت تسجيل/ملكية الشركة خارج مصر", fieldLabel: "رقم تسجيل الشركة بالخارج" }];
@@ -821,13 +887,14 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
   const {
     core, s, compressImageFile, loadTesseract, extractMainNumber,
     openImageLightbox, formatDateShort, getSubscriptionPrice, getTrialDays,
-    isPageOwnerAccount, loadAllData
+    isPageOwnerAccount, isSubscriptionsFreeNow, loadAllData
   } = ctx;
   const { state, t, escapeHtml, showToast, sendNotification } = core();
   const cur = getCur(ctx);
   const role = state.userData?.role || "seeker";
   const sub = core().getSubscriptionInfo(state.userData);
   const subPrice = getSubscriptionPrice(role);
+  const freeNow = Boolean(isSubscriptionsFreeNow?.()) || subPrice <= 0;
   const trialDays = getTrialDays();
   const docsConfig = getRequiredDocsForRole(role, s.verifyCompanyScope || "inside_egypt");
 
@@ -835,19 +902,34 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
     if (!s.verifyDocs[d.key]) s.verifyDocs[d.key] = { img: "", ocrRaw: "", ocrNum: "", val: "", edited: false };
   });
 
-  const subCardHtml = sub.needed ? `
-    <div class="sub-card ${sub.status === "active" ? "active" : sub.status === "trial" ? "trial" : sub.status === "expired" ? "expired" : ""}">
-      <div class="sub-title">⭐ اشتراك الحساب الشهري (${subPrice} ${cur} / شهر)</div>
-      <div class="sub-meta">${trialDays > 0 ? `• يشمل <b>${trialDays} يوم مجاني</b> عند التوثيق الأول، وبعدها اشتراك شهري <b>${subPrice} ${cur}</b>.` : `• الاشتراك الشهري الحالي: <b>${subPrice} ${cur}</b>.`}</div>
-      <div class="sub-meta" style="margin-top:6px;font-weight:800">
-        ${sub.status === "trial" ? `${t("subStatusTrial")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
-          : sub.status === "active" ? `${t("subStatusActive")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
-          : sub.status === "expired" ? "⛔ الاشتراك منتهي — حالتك الآن «غير مسجل من آفاق»"
-          : t("subStatusPending")}
+  let subCardHtml = "";
+  if (role === "company") {
+    subCardHtml = `<div class="company-info-banner">🏬 <b>حساب الشركات مجاني بالكامل</b> — بعد التوثيق يظهر حساب شركتك لدينا وتطلب احتياجاتك من العمالة عبر منصة آفاق مجاناً.</div>`;
+  } else if (sub.needed && freeNow) {
+    subCardHtml = `
+      <div class="sub-card active">
+        <div class="sub-title">🎉 التسجيل والنشر مجاني حالياً (${ROLE_LABELS_AR[role] || role})</div>
+        <div class="sub-meta">
+          • بعد اعتماد أوراق التوثيق أدناه تفتح صفحتك وتنشر عروضك وإعلاناتك <b>مجاناً بالكامل</b>.<br/>
+          • يمكنك في أي وقت استخدام ميزة <b>⭐ تمييز الإعلان</b> لتصدّر الصفحة الرئيسية وأول البحث.
+        </div>
       </div>
-      ${state.userData?.verified ? `<button id="btnRenewOfficeSub" class="btn-primary btn-sm" style="margin-top:10px">تجديد الاشتراك 30 يوماً (${subPrice} ${cur})</button>` : ""}
-    </div>
-  ` : (role === "company" ? `<div class="company-info-banner">🏬 <b>حساب الشركات مجاني بالكامل</b> — بعد التوثيق تظهر صفحتك وتطلب عمالة من آفاق مجاناً.</div>` : "");
+    `;
+  } else if (sub.needed) {
+    subCardHtml = `
+      <div class="sub-card ${sub.status === "active" ? "active" : sub.status === "trial" ? "trial" : sub.status === "expired" ? "expired" : ""}">
+        <div class="sub-title">⭐ اشتراك الحساب الشهري (${subPrice} ${cur} / شهر)</div>
+        <div class="sub-meta">${trialDays > 0 ? `• يشمل <b>${trialDays} يوم مجاني</b> عند التوثيق الأول، وبعدها اشتراك شهري <b>${subPrice} ${cur}</b>.` : `• الاشتراك الشهري الحالي: <b>${subPrice} ${cur}</b>.`}</div>
+        <div class="sub-meta" style="margin-top:6px;font-weight:800">
+          ${sub.status === "trial" ? `${t("subStatusTrial")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
+            : sub.status === "active" ? `${t("subStatusActive")} — ${t("subEndsAt")} ${formatDateShort(sub.endsAtMs)}`
+            : sub.status === "expired" ? "⛔ الاشتراك منتهي — حالتك الآن «غير مسجل من آفاق»"
+            : t("subStatusPending")}
+        </div>
+        ${state.userData?.verified ? `<button id="btnRenewOfficeSub" class="btn-primary btn-sm" style="margin-top:10px">تجديد الاشتراك 30 يوماً (${subPrice} ${cur})</button>` : ""}
+      </div>
+    `;
+  }
 
   const isRenewal = Boolean(state.userData?.verified);
 
@@ -862,7 +944,7 @@ function renderDynamicVerifyAndSubSection(body, ctx) {
           <label class="form-label">نطاق الشركة</label>
           <select id="selVerifyCompanyScope" class="select-input">
             <option value="inside_egypt" ${s.verifyCompanyScope !== "outside_egypt" ? "selected" : ""}>شركة داخل مصر</option>
-            <option value="outside_egypt" ${s.verifyCompanyScope === "outside_egypt" ? "selected" : ""}>شركة خارج مصر</option>
+            <option value="outside_egypt" ${s.verifyCompanyScope === "outside_egypt" ? "selected" : ""}>شركة خارج مصر (لطلب عمالة من آفاق)</option>
           </select>
         </div>
       ` : ""}
@@ -1074,10 +1156,10 @@ function renderAccountSettingsSection(body, ctx) {
       <div class="form-group" style="margin-top:8px">
         <select id="selectNewRole" class="select-input">
           <option value="seeker" ${curRole === "seeker" ? "selected" : ""}>${t("roleSeeker")} (بدون توثيق)</option>
-          <option value="company" ${curRole === "company" ? "selected" : ""}>شركة (داخل أو خارج مصر — مجاني)</option>
-          <option value="agency" ${curRole === "agency" ? "selected" : ""}>${t("roleAgency")}</option>
-          <option value="tourism" ${curRole === "tourism" ? "selected" : ""}>${t("roleTourism")}</option>
-          <option value="service" ${curRole === "service" ? "selected" : ""}>${t("roleService")}</option>
+          <option value="company" ${curRole === "company" ? "selected" : ""}>شركة (داخل أو خارج مصر — طلب عمالة من آفاق فقط)</option>
+          <option value="agency" ${curRole === "agency" ? "selected" : ""}>${t("roleAgency")} (مجاني حالياً)</option>
+          <option value="tourism" ${curRole === "tourism" ? "selected" : ""}>${t("roleTourism")} (مجاني حالياً)</option>
+          <option value="service" ${curRole === "service" ? "selected" : ""}>${t("roleService")} (مجاني حالياً)</option>
           <option value="trainer" ${curRole === "trainer" ? "selected" : ""}>مدرب معتمد (أونلاين فقط)</option>
           <option value="center" ${curRole === "center" ? "selected" : ""}>مركز تدريب وتأهيل / أكاديمية (أونلاين وأوفلاين)</option>
         </select>
@@ -1143,7 +1225,7 @@ async function renderAdminPanelSection(body, ctx, access) {
   const {
     core, s, getReqStatusBadge, openImageLightbox, formatCourseProviderLine,
     formatCourseModeLine, openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat,
-    loadAllData, renderHomeTab, getTrialDays, getCourseCommissionPct,
+    loadAllData, getTrialDays, getCourseCommissionPct,
     refundTrainerDepositIfPaid, getEffectiveCourses, getCoursesCtx,
     openTrainerAttendanceDashboard, handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone
   } = ctx;
@@ -1288,7 +1370,7 @@ async function renderAdminPanelSection(body, ctx, access) {
               await setDoc(doc(db, "agency_pages", u.id), { ownerId: u.id, officeType: u.role || "agency", name: nameBi, verified: nextVer, activated: nextVer, subTrialEndsAtMs: trialEnd, updatedAtMs: Date.now() }, { merge: true });
             } catch (_) {}
             window.AfaqRBAC?.logAction(nextVer ? "توثيق حساب يدوياً" : "سحب توثيق حساب", u.email || u.id);
-            sendNotification({ userId: u.id, type: nextVer ? "office_verified" : "office_rejected", titleAr: nextVer ? "تم توثيق وتفعيل حسابك على آفاق ✓" : "تم سحب توثيق حسابك مؤقتاً", titleEn: nextVer ? "Account Verified ✓" : "Verification Removed", bodyAr: nextVer ? "تم اعتماد حسابك وفتح جميع صلاحيات النشر والتعامل." : "يرجى التواصل مع الإدارة." });
+            sendNotification({ userId: u.id, type: nextVer ? "office_verified" : "office_rejected", titleAr: nextVer ? "تم توثيق وتفعيل حسابك على آفاق ✓" : "تم سحب توثيق حسابك مؤقتاً", titleEn: nextVer ? "Account Verified ✓" : "Verification Removed", bodyAr: nextVer ? "تم اعتماد حسابك وفتح جميع صلاحيات حسابك." : "يرجى التواصل مع الإدارة." });
             showToast(nextVer ? "تم التوثيق بنجاح ✓" : "تم سحب التوثيق.");
             await loadAllData();
           } catch (err) { showToast(err.message); }
@@ -1536,12 +1618,12 @@ async function renderAdminPanelSection(body, ctx, access) {
       ` : ""}
 
       ${ops.length ? `
-        <div class="section-title" style="margin:10px 0 8px">💳 عمليات الشحن والسحب والاشتراكات</div>
+        <div class="section-title" style="margin:10px 0 8px">💳 عمليات الإيداع والسحب (السحب للمدربين والمراكز فقط)</div>
         ${ops.map((w) => `
           <div class="admin-audit-card">
             <div class="applicant-head">
               <div>
-                <div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب" : w.requestType === "subscription_payment" ? "⭐ اشتراك / تمييز" : "⬆️ شحن"}: ${w.amountEGP} ${cur}</div>
+                <div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب مدرب/مركز" : w.requestType === "subscription_payment" ? "⭐ تمييز / اشتراك" : "⬆️ إيداع"}: ${w.amountEGP} ${cur}</div>
                 <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
               </div>
               ${getReqStatusBadge(w.status)}
@@ -1705,7 +1787,6 @@ async function renderAdminPanelSection(body, ctx, access) {
       btn.addEventListener("click", () => window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: true }))
     );
 
-    // اعتماد فوري للكورس مع الحفاظ الكامل على جدول المحاضرات والأيام والساعات
     sub.querySelectorAll(".btn-adm-fast-approve-crs").forEach((btn) =>
       btn.addEventListener("click", async () => {
         const c = s.adminPendingCourses.find((x) => x.id === btn.dataset.id);
@@ -1713,20 +1794,15 @@ async function renderAdminPanelSection(body, ctx, access) {
         btn.disabled = true;
         try {
           await updateDoc(doc(db, "home_posts", c.id), {
-            type: "course",
-            category: "courses",
-            approvalStatus: "approved",
-            cancelled: false,
-            publishedBy: "آفاق للتدريب | Afaq",
-            approvedAtMs: Date.now()
+            type: "course", category: "courses", approvalStatus: "approved",
+            cancelled: false, publishedBy: "آفاق للتدريب | Afaq", approvedAtMs: Date.now()
           });
           await ensureCourseGroupAndJoin(c, c.trainerId || core().state.user.uid, c.providerName || "مدرب آفاق", true);
           if (c.trainerId) {
             sendNotification({
               userId: c.trainerId, type: "trainer_course_approved",
               titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-              bodyAr: `تم اعتماد ونشر كورس (${getLocalizedText(c.title)}) بكامل جدوله وإنشاء الشات الجماعي الخاص به.`,
-              bodyEn: `Course (${getLocalizedText(c.title)}) is now live.`
+              bodyAr: `تم اعتماد ونشر كورس (${getLocalizedText(c.title)}) بكامل جدوله.`, bodyEn: `Course (${getLocalizedText(c.title)}) is now live.`
             });
           }
           window.AfaqRBAC?.logAction("اعتماد ونشر كورس بالجدول", getLocalizedText(c.title));
@@ -1773,7 +1849,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 6. خلاصة طلبات العمالة (بحث + ترشيح المختارين + CSV)
+  // 6. خلاصة طلبات العمالة
   if (s.adminSubTab === "manpower") {
     const allMp = s.adminManpowerReqs || [];
     if (!allMp.length) { sub.innerHTML = `<div class="card empty-state"><p>${t("noMyRequestsYet")}</p></div>`; return; }
@@ -1875,7 +1951,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 7. اعتماد الشهادات بعد الحضور + إصدار يدوي + لوجو وبنر الأوفلاين
+  // 7. اعتماد الشهادات بعد الحضور + إصدار يدوي
   if (s.adminSubTab === "certs") {
     sub.innerHTML = `
       <div class="section-card" style="margin-top:0;margin-bottom:12px;border:1.5px solid #16A34A;background:#F0FDF4">
@@ -1976,7 +2052,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     return;
   }
 
-  // 8. تبويب الرسوم والعملات (تغيير في ثانية) + Paymob + الشريط العاجل + الإشعارات
+  // 8. تبويب الرسوم والعملات + Paymob + مجانية المكاتب حالياً + الشريط العاجل + الإشعارات
   const ts = s.transferSettings || {};
   const globalSnap = await getDoc(doc(db, "app_settings", "global")).catch(() => null);
   const gSet = globalSnap?.exists() ? globalSnap.data() : {};
@@ -1991,8 +2067,7 @@ async function renderAdminPanelSection(body, ctx, access) {
     </div>
 
     <div class="section-card">
-      <div class="section-title">💱 التحكم في العملة الأساسية وكل الرسوم والأسعار في ثانية</div>
-      <p class="muted-xs" style="margin-bottom:8px">أي تعديل للعملة أو الأسعار هنا يتطبق فوراً في كل شاشات التطبيق بدون تعديل كود.</p>
+      <div class="section-title">💱 التحكم في العملة، Paymob، ومجانية المكاتب في ثانية</div>
       <div style="margin:10px 0">
         <button type="button" id="btnAdmBrandAssetsSettings" class="btn-gold full-width">🎨 إدارة لوجو الأونلاين وبنر قاعات الأوفلاين</button>
       </div>
@@ -2004,46 +2079,62 @@ async function renderAdminPanelSection(body, ctx, access) {
               ${CURRENCY_PRESETS.map((c) => `<option value="${c.val}" ${currentCurrency === c.val ? "selected" : ""}>${c.label}</option>`).join("")}
               <option value="__custom__" ${!CURRENCY_PRESETS.some((c) => c.val === currentCurrency) ? "selected" : ""}>عملة أخرى (كتابة يدوية)</option>
             </select>
-            <input type="text" id="inpCurrencySymbol" class="input" value="${escapeHtml(currentCurrency)}" placeholder="رمز العملة (مثلاً ج.م / ر.س / $)" required />
+            <input type="text" id="inpCurrencySymbol" class="input" value="${escapeHtml(currentCurrency)}" placeholder="رمز العملة" required />
           </div>
         </div>
 
-        <div class="doc-capture-box" style="background:#F0FDF4;border-color:#22C55E">
-          <div class="form-label" style="color:#15803D">⚡ الدفع الأوتوماتيك (Paymob)</div>
-          <label class="checkbox-row"><input type="checkbox" id="chkSetPaymobOn" ${ts.paymobEnabled ? "checked" : ""} /><span>تفعيل زر الشحن الأوتوماتيك (Paymob)</span></label>
-          <input type="url" id="inpSetPaymobUrl" class="input" dir="ltr" style="margin-bottom:0" placeholder="https://afaq-paymob.yourname.workers.dev" value="${escapeHtml(ts.paymobWorkerUrl || "")}" />
+        <div class="doc-capture-box" style="background:#F0FDF4;border-color:#16A34A">
+          <div class="form-label" style="color:#15803D">💳 إعدادات الإيداع الفوري عبر Paymob (فيزا ومحافظ)</div>
+          <label class="checkbox-row"><input type="checkbox" id="chkSetPaymobOn" ${ts.paymobEnabled !== false ? "checked" : ""} /><span>تفعيل بوابة الإيداع المباشر Paymob</span></label>
+          <div class="form-group">
+            <label class="form-label">رابط الدفع المباشر (Paymob Payment Link — للتحويل الفوري):</label>
+            <input type="url" id="inpSetPaymobLink" class="input" dir="ltr" placeholder="https://accept.paymob.com/..." value="${escapeHtml(ts.paymobPaymentLink || "")}" />
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">رابط الربط الأوتوماتيك (Paymob Worker URL — اختياري):</label>
+            <input type="url" id="inpSetPaymobUrl" class="input" dir="ltr" style="margin-bottom:0" placeholder="https://afaq-paymob.yourname.workers.dev" value="${escapeHtml(ts.paymobWorkerUrl || "")}" />
+          </div>
+        </div>
+
+        <div class="doc-capture-box" style="background:#FFFBEB;border-color:#F59E0B">
+          <div class="form-label" style="color:#92400E">🎉 سياسة مكاتب السياحة وإلحاق العمالة وخدمات السفر</div>
+          <label class="checkbox-row" style="font-weight:800;margin-bottom:6px">
+            <input type="checkbox" id="chkSetSubsFreeNow" ${ts.subscriptionsFreeNow !== false ? "checked" : ""} />
+            <span>جعل التسجيل والنشر مجاني حالياً لجميع المكاتب والسياحة (مع بقاء تمييز الإعلانات مدفوعاً ⭐)</span>
+          </label>
+          <div class="muted-xs">لو ألغيت التحديد لاحقاً ستعمل أسعار الاشتراكات الشهرية بالأسفل تلقائياً.</div>
         </div>
 
         <div class="doc-capture-box">
-          <div class="form-label">💰 رسوم الاشتراكات، تمييز الباحثين والمكاتب، والكورسات (${escapeHtml(currentCurrency)})</div>
+          <div class="form-label">💰 رسوم التمييز، الكورسات، والاشتراكات (${escapeHtml(currentCurrency)})</div>
           <label class="checkbox-row"><input type="checkbox" id="chkSetTrialOn" ${ts.freeTrialEnabled !== false ? "checked" : ""} /><span>تفعيل الفترة المجانية عند التوثيق الأول</span></label>
           <div class="form-row">
             <div class="form-group"><label class="form-label">أيام المجاني</label><input type="number" id="inpSetTrialDays" class="input" min="0" value="${Number(ts.freeTrialDays ?? 15)}" /></div>
             <div class="form-group"><label class="form-label">عمولة الكورسات (%)</label><input type="number" id="inpSetCourseComm" class="input" min="0" max="90" value="${Number(ts.courseCommissionPct ?? 15)}" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">اشتراك إلحاق عمالة</label><input type="number" id="inpSetSubAgency" class="input" min="0" value="${Number(ts.subPriceAgency ?? 100)}" /></div>
-            <div class="form-group"><label class="form-label">اشتراك السياحة</label><input type="number" id="inpSetSubTourism" class="input" min="0" value="${Number(ts.subPriceTourism ?? 100)}" /></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group"><label class="form-label">اشتراك خدمات السفر</label><input type="number" id="inpSetSubService" class="input" min="0" value="${Number(ts.subPriceService ?? 50)}" /></div>
-            <div class="form-group"><label class="form-label">الشهادة الورقية والشحن</label><input type="number" id="inpSetHardcopyPrice" class="input" min="0" value="${Number(ts.hardcopyCertPriceEGP ?? 300)}" /></div>
-          </div>
-          <div class="form-row">
             <div class="form-group"><label class="form-label">⭐ تمييز إعلان 7 أيام (باحث/مكتب)</label><input type="number" id="inpSetFeat7" class="input" min="0" value="${Number(ts.featuredPrice7d ?? 100)}" /></div>
             <div class="form-group"><label class="form-label">👑 تمييز إعلان 30 يوم (باحث/مكتب)</label><input type="number" id="inpSetFeat30" class="input" min="0" value="${Number(ts.featuredPrice30d ?? 250)}" /></div>
           </div>
-          <div class="form-group" style="margin-bottom:0"><label class="form-label">جدية الكورس (مدرب/مركز)</label><input type="number" id="inpSetTrDeposit" class="input" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">الشهادة الورقية والشحن</label><input type="number" id="inpSetHardcopyPrice" class="input" min="0" value="${Number(ts.hardcopyCertPriceEGP ?? 300)}" /></div>
+            <div class="form-group"><label class="form-label">جدية الكورس (مدرب/مركز)</label><input type="number" id="inpSetTrDeposit" class="input" min="0" value="${Number(ts.trainerDepositEGP ?? 100)}" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">اشتراك إلحاق عمالة (عند التفعيل)</label><input type="number" id="inpSetSubAgency" class="input" min="0" value="${Number(ts.subPriceAgency ?? 0)}" /></div>
+            <div class="form-group"><label class="form-label">اشتراك السياحة (عند التفعيل)</label><input type="number" id="inpSetSubTourism" class="input" min="0" value="${Number(ts.subPriceTourism ?? 0)}" /></div>
+          </div>
+          <div class="form-group" style="margin-bottom:0"><label class="form-label">اشتراك خدمات السفر (عند التفعيل)</label><input type="number" id="inpSetSubService" class="input" style="margin-bottom:0" min="0" value="${Number(ts.subPriceService ?? 0)}" /></div>
         </div>
 
         <div class="doc-capture-box">
-          <div class="form-label">🏦 حسابات التحويل ورابط الفيسبوك</div>
+          <div class="form-label">🏦 حسابات التحويل البديلة ورابط الفيسبوك</div>
           <input type="text" id="inpSetInsta" class="input" placeholder="InstaPay" value="${escapeHtml(ts.instapay || "")}" required />
           <input type="text" id="inpSetWallet" class="input" placeholder="محفظة إلكترونية" value="${escapeHtml(ts.ewallet || "")}" required />
           <input type="text" id="inpSetBank" class="input" placeholder="الحساب البنكي" value="${escapeHtml(ts.bank || "")}" required />
           <input type="url" id="inpSetFb" class="input" style="margin-bottom:0" placeholder="رابط صفحة فيسبوك آفاق" value="${escapeHtml(ts.facebookUrl || "")}" />
         </div>
-        <button type="submit" id="btnSaveTransferSettings" class="btn-gold full-width">💾 حفظ العملة والرسوم وتطبيقها فوراً ✓</button>
+        <button type="submit" id="btnSaveTransferSettings" class="btn-gold full-width">💾 حفظ العملة وPaymob وكل الرسوم فوراً ✓</button>
       </form>
     </div>
 
@@ -2070,9 +2161,7 @@ async function renderAdminPanelSection(body, ctx, access) {
   `;
 
   document.getElementById("selCurrencyPreset")?.addEventListener("change", (e) => {
-    if (e.target.value !== "__custom__") {
-      document.getElementById("inpCurrencySymbol").value = e.target.value;
-    }
+    if (e.target.value !== "__custom__") document.getElementById("inpCurrencySymbol").value = e.target.value;
   });
 
   document.getElementById("btnSaveUrgentBanner")?.addEventListener("click", async () => {
@@ -2094,7 +2183,9 @@ async function renderAdminPanelSection(body, ctx, access) {
     const updated = {
       currencySymbol: document.getElementById("inpCurrencySymbol").value.trim() || "ج.م",
       paymobEnabled: document.getElementById("chkSetPaymobOn").checked,
+      paymobPaymentLink: document.getElementById("inpSetPaymobLink").value.trim(),
       paymobWorkerUrl: document.getElementById("inpSetPaymobUrl").value.trim(),
+      subscriptionsFreeNow: document.getElementById("chkSetSubsFreeNow").checked,
       instapay: document.getElementById("inpSetInsta").value.trim(),
       ewallet: document.getElementById("inpSetWallet").value.trim(),
       bank: document.getElementById("inpSetBank").value.trim(),
@@ -2113,8 +2204,8 @@ async function renderAdminPanelSection(body, ctx, access) {
     };
     await setDoc(doc(db, "settings", "transfer_accounts"), updated, { merge: true });
     s.transferSettings = { ...s.transferSettings, ...updated };
-    window.AfaqRBAC?.logAction("تعديل العملة والأسعار", updated.currencySymbol);
-    showToast(`تم حفظ العملة (${updated.currencySymbol}) وكل الرسوم بنجاح ✓`);
+    window.AfaqRBAC?.logAction("تعديل العملة وPaymob والأسعار", updated.currencySymbol);
+    showToast(`تم حفظ العملة (${updated.currencySymbol}) وكل الإعدادات بنجاح ✓`);
     await loadAllData();
   });
 
