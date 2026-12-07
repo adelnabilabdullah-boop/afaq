@@ -1,5 +1,5 @@
-// ===== نظام الكورسات الموحّد (v27): قفل الـ 3 ساعات، العملة المتغيرة، الحضور الأوفلاين + صور القاعة والمراقب، اعتماد الشهادة بواسطة الإدارة، والرصيد المعلّق =====
-import { db } from "../config/firebase.js?v=15";
+// ===== نظام الكورسات الموحّد (v29): قفل الـ 3 ساعات بتوقيت القاهرة، التحويل المباشر للمحفظة، التحويل الفوري لجروب الكورس، استرداد 85% للمتدرب، ومصادرة 100% جدية + تقييم 1★ لإلغاء المدرب =====
+import { db } from "../config/firebase.js?v=29";
 import {
   doc,
   getDoc,
@@ -15,8 +15,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const DEFAULT_HARDCOPY_PRICE = 300;
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 
 const AFAQ_CERT_ASSETS = {
@@ -25,12 +25,32 @@ const AFAQ_CERT_ASSETS = {
   signature: "./signature.jpg"
 };
 
+export function parseCairoDateTimeMs(dateStr, timeStr = "20:00") {
+  const d = String(dateStr || "").trim();
+  if (!d) return 0;
+  const cleanTime = /^\d{2}:\d{2}$/.test(String(timeStr || "").trim()) ? String(timeStr).trim() : "20:00";
+  const ms = Date.parse(`${d}T${cleanTime}:00+02:00`);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function getCourseStartMs(course) {
+  if (!course) return 0;
+  if (Number(course.startAtMs) > 0) return Number(course.startAtMs);
+  if (Array.isArray(course.schedule) && course.schedule.length) {
+    const first = course.schedule[0];
+    if (Number(first?.startAtMs) > 0) return Number(first.startAtMs);
+    const ms = parseCairoDateTimeMs(first?.date || course.startDate, first?.timeFrom || course.timeFrom || "20:00");
+    if (ms) return ms;
+  }
+  return parseCairoDateTimeMs(course.startDate || course.courseStartDate, course.timeFrom || course.courseTimeFrom || course.startTime || "20:00");
+}
+
 function getCur(ctx) {
   return (
     ctx?.getCurrency?.() ||
     ctx?.s?.transferSettings?.currencySymbol ||
     window.AfaqStep3?.getCurrency?.() ||
-    ctx?.core?.()?.t?.("egp") ||
+    window.AfaqCore?.getCurrency?.() ||
     "ج.م"
   );
 }
@@ -44,17 +64,13 @@ function getCommissionPct(ctx) {
   return Math.max(0, Number(ctx?.s?.transferSettings?.courseCommissionPct ?? 15));
 }
 
-function isCourseCutoffPassed(course, ctx) {
-  if (typeof ctx?.isCourseRegistrationClosed === "function") return ctx.isCourseRegistrationClosed(course);
-  if (typeof window.AfaqStep3?.isCourseRegistrationClosed === "function") return window.AfaqStep3.isCourseRegistrationClosed(course);
+export function isCourseCutoffPassed(course, ctx) {
   if (!course) return false;
-  if (course.cancelled) return true;
-  const dateStr = String(course.startDate || "").trim();
-  if (!dateStr) return false;
-  const timeStr = String(course.timeFrom || course.startTime || "18:00").trim();
-  const dt = new Date(`${dateStr}T${/^\d{2}:\d{2}$/.test(timeStr) ? `${timeStr}:00` : "18:00:00"}`);
-  if (Number.isNaN(dt.getTime())) return false;
-  return Date.now() >= dt.getTime() - THREE_HOURS_MS;
+  if (course.cancelled || course.completedDemo) return true;
+  if (typeof ctx?.isCourseRegistrationClosed === "function") return ctx.isCourseRegistrationClosed(course);
+  const startMs = getCourseStartMs(course);
+  if (!startMs) return false;
+  return Date.now() >= startMs - THREE_HOURS_MS;
 }
 
 function calculateCourseSplit(priceEGP, commPct) {
@@ -63,12 +79,6 @@ function calculateCourseSplit(priceEGP, commPct) {
   const afaqCommissionEGP = Math.round((gross * pct) / 100);
   const trainerNetEGP = Math.max(0, gross - afaqCommissionEGP);
   return { gross, pct, afaqCommissionEGP, trainerNetEGP };
-}
-
-function parseDateStartMs(dateStr) {
-  if (!dateStr) return 0;
-  const d = new Date(`${dateStr}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
 function ensurePrintContainer() {
@@ -106,10 +116,20 @@ function compressUploadImage(file, maxWidth = 1000, quality = 0.78) {
   });
 }
 
+function redirectToWalletWithAmount(deficit, reason, ctx) {
+  if (window.AfaqStep3?.openWalletWithPrefill) {
+    window.AfaqStep3.openWalletWithPrefill(deficit, reason);
+  } else if (typeof ctx?.openAccountWithTab === "function") {
+    ctx.openAccountWithTab("wallet");
+  } else {
+    window.AfaqStep3?.openAccountWithTab?.("wallet");
+  }
+}
+
 // ===== دوال الرصيد المعلّق =====
 export async function creditTrainerPendingBalance(trainerId, netAmountEGP, courseTitleAr, commPct, coreFn) {
   const amt = Math.max(0, Number(netAmountEGP || 0));
-  const cur = window.AfaqStep3?.getCurrency?.() || "ج.م";
+  const cur = window.AfaqStep3?.getCurrency?.() || window.AfaqCore?.getCurrency?.() || "ج.م";
   if (!trainerId || trainerId === "ADMIN" || amt <= 0) return;
   try {
     const ref = doc(db, "users", trainerId);
@@ -505,7 +525,7 @@ export async function openAdminBrandAssetsUploadModal(ctx) {
   });
 }
 
-// ===== 2. الشات الجماعي للكورس =====
+// ===== 2. الشات الجماعي للكورس (مفتوح افتراضياً مع تحكم كامل للمدرب في الفتح والقفل) =====
 export async function ensureCourseGroupAndJoin(course, userId, userName, isHost = false) {
   if (!course?.id || !userId) return null;
   const chatId = `course_${course.id}`;
@@ -521,8 +541,16 @@ export async function ensureCourseGroupAndJoin(course, userId, userName, isHost 
       await setDoc(ref, {
         isCourseGroup: true, courseId: course.id, courseTitle: titleAr,
         courseStartDate: course.startDate || course.courseStartDate || "2027-01-15",
-        hostUid, chatManualMode: "auto", participants, participantNames,
-        lastMessage: "تم إنشاء جروب الكورس التدريبي 🎓", updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+        hostUid, chatManualMode: "open", participants, participantNames,
+        lastMessage: `🎓 مرحباً بكم في جروب كورس (${titleAr}) — تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات.`,
+        updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+      });
+      await addDoc(collection(db, "chats", chatId, "messages"), {
+        senderId: "ADMIN",
+        senderName: "إدارة منصة آفاق",
+        text: `🎓 أهلاً بكم في الشات الجماعي لكورس (${titleAr}).\n• موعد البداية: ${course.startDate || "-"} ${course.timeFrom ? `(${course.timeFrom} بتوقيت القاهرة)` : ""}\n• تُفتح القاعة اللايف تلقائياً قبل كل محاضرة بـ 3 ساعات.\n• يمكن للمدرب التحكم في فتح وقفل الكتابة في الجروب.`,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
       });
     } else {
       const cur = snap.data() || {};
@@ -537,35 +565,26 @@ export async function ensureCourseGroupAndJoin(course, userId, userName, isHost 
 }
 
 export function getCourseGroupWriteState(chat, currentUid, isAdmin) {
-  if (!chat?.isCourseGroup) return { canSend: true, canControl: false, statusText: "", isOpenForStudents: true };
+  if (!chat?.isCourseGroup) return { canSend: true, canControl: false, statusText: "", isOpenForStudents: true, mode: "open" };
   const isHost = Boolean(currentUid && chat.hostUid === currentUid);
   const canControl = Boolean(isAdmin || isHost);
-  const mode = chat.chatManualMode || "auto";
-  const startMs = parseDateStartMs(chat.courseStartDate);
-  const unlockMs = startMs ? startMs - THREE_DAYS_MS : 0;
-  const isAutoOpen = !unlockMs || Date.now() >= unlockMs;
-
-  let isOpenForStudents = false;
-  let statusText = "";
-  if (mode === "open") { isOpenForStudents = true; statusText = "🔓 الشات الجماعي مفتوح حالياً لجميع المتدربين."; }
-  else if (mode === "locked") { isOpenForStudents = false; statusText = "🔒 الشات الجماعي مقفول حالياً — للمدرب والإدارة فقط."; }
-  else {
-    isOpenForStudents = isAutoOpen;
-    statusText = isAutoOpen
-      ? "🔓 الشات الجماعي مفتوح الآن للجميع."
-      : `⏳ الشات للقراءة فقط حالياً — يُفتح للمتدربين تلقائياً قبل الكورس بـ 3 أيام (متبقي ${Math.ceil((unlockMs - Date.now()) / (24 * 60 * 60 * 1000))} يوم).`;
-  }
+  const mode = chat.chatManualMode === "locked" ? "locked" : "open";
+  const isOpenForStudents = mode !== "locked";
+  const statusText = isOpenForStudents
+    ? "🔓 جروب الكورس مفتوح حالياً لجميع المتدربين والمدرب."
+    : "🔒 جروب الكورس مقفول حالياً من المدرب — للمدرب وإدارة آفاق فقط.";
   return { canSend: canControl || isOpenForStudents, canControl, isOpenForStudents, mode, statusText };
 }
 
 export async function toggleCourseGroupLock(chat, newMode, ctx) {
+  const cleanMode = newMode === "locked" ? "locked" : "open";
   try {
-    await updateDoc(doc(db, "chats", chat.id), { chatManualMode: newMode, updatedAtMs: Date.now() });
-    ctx.core().showToast(newMode === "open" ? "تم فتح الشات الجماعي 🔓" : newMode === "locked" ? "تم قفل الشات الجماعي 🔒" : "تم تفعيل الوضع التلقائي ⏳");
+    await updateDoc(doc(db, "chats", chat.id), { chatManualMode: cleanMode, updatedAtMs: Date.now() });
+    ctx.core().showToast(cleanMode === "open" ? "تم فتح الجروب للطلاب 🔓" : "تم قفل الجروب (للمدرب والإدارة فقط) 🔒");
   } catch (err) { ctx.core().showToast(err.message); }
 }
 
-// ===== 3. نافذة حجز الكورس (بقاعدة غلق الاشتراك قبل 3 ساعات + العملة الديناميكية) =====
+// ===== 3. نافذة حجز الكورس (تحويل فوري للمحفظة عند نقص الرصيد + تحويل مباشر لجروب الكورس بعد الدفع + منع الخصم المزدوج) =====
 export function openCourseBookingModalV2(course, ctx) {
   const { core, formatCourseProviderLine, formatCourseModeLine, loadAllData } = ctx;
   const { state, t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
@@ -581,6 +600,7 @@ export function openCourseBookingModalV2(course, ctx) {
   const price = Number(course.priceEGP || 0);
   const bal = Number(state.userData?.balanceEGP || 0);
   const hasBalance = bal >= price;
+  const deficit = Math.max(0, price - bal);
   const commPct = getCommissionPct(ctx);
   const split = calculateCourseSplit(price, commPct);
   const provLine = formatCourseProviderLine(course);
@@ -594,7 +614,7 @@ export function openCourseBookingModalV2(course, ctx) {
   document.getElementById("courseBookingBody").innerHTML = `
     <div style="background:#F8FAFC;border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px">
       <div style="font-size:15.5px;font-weight:800;color:var(--navy);margin-bottom:5px">${escapeHtml(getLocalizedText(course.title))}</div>
-      <div class="muted-xs">📅 ${t("courseStarts")} <b>${escapeHtml(course.startDate || "")}</b> ${course.timeFrom ? `⏰ ${escapeHtml(course.timeFrom)} - ${escapeHtml(course.timeTo || "")}` : ""}${course.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(course.duration))}` : ""}</div>
+      <div class="muted-xs">📅 ${t("courseStarts")} <b>${escapeHtml(course.startDate || "")}</b> ${course.timeFrom ? `⏰ ${escapeHtml(course.timeFrom)} - ${escapeHtml(course.timeTo || "")} (بتوقيت القاهرة)` : ""}${course.duration ? ` • ⏱ ${escapeHtml(getLocalizedText(course.duration))}` : ""}</div>
       ${course.days?.length ? `<div class="muted-xs" style="margin-top:3px">🗓️ الأيام: <b>${escapeHtml(Array.isArray(course.days) ? course.days.join("، ") : course.days)}</b></div>` : ""}
       <div class="muted-xs" style="margin-top:4px;font-weight:800;color:var(--navy)">👨‍🏫 ${escapeHtml(provLine)}</div>
       <div class="muted-xs" style="margin-top:3px;font-weight:700;color:#1D4ED8">${escapeHtml(modeLine)}</div>
@@ -610,36 +630,41 @@ export function openCourseBookingModalV2(course, ctx) {
     </div>
 
     ${!hasBalance ? `
-      <div class="expiry-banner warn" style="margin-bottom:10px">
-        ⚠️ <b>ليس لديك رصيد كافٍ</b> (مطلوب ${price} ${cur}، رصيدك ${bal} ${cur}).<br/>
-        سيتم تسجيل <b>حجز مبدئي</b> — اشحن محفظتك وأكّد الحجز من «طلباتي» قبل بدء الكورس بـ <b>3 ساعات</b> على الأقل.
+      <div class="expiry-banner warn" style="margin-bottom:12px">
+        ⚠️ <b>رصيد محفظتك غير كافٍ حالياً</b> (المطلوب ${price} ${cur}، رصيدك ${bal} ${cur} — المتبقي للشحن <b>${deficit} ${cur}</b>).<br/>
+        اضغط بالأسفل للتحويل فوراً لشحن المحفظة والمبلغ الناقص مكتوب جاهز، ثم ارجع لتأكيد الاشتراك فوراً.
       </div>
-    ` : ""}
-
-    <form id="courseBookQuadForm">
-      <div class="form-group">
-        <label class="form-label">الاسم الرباعي بالعربية (إلزامي) *</label>
-        <input type="text" id="inpBookQuadAr" class="input" required placeholder="مثال: عادل نبيل عبدالله محمد" value="${escapeHtml(defaultAr)}" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Full Quadruple Name in English (للشهادة المعتمدة) *</label>
-        <input type="text" id="inpBookQuadEn" class="input" dir="ltr" required placeholder="e.g., Adel Nabil Abdalla Mohamed" value="${escapeHtml(defaultEn)}" />
-      </div>
-      <div class="note-box" style="margin-bottom:12px">
-        • آخر موعد للاشتراك وتأكيد الحجز هو <b>قبل بداية الكورس بـ 3 ساعات</b>.<br/>
-        • جميع شهادات آفاق تصدر <b>باللغة الإنجليزية</b> بعد تأكيد حضورك وموافقة إدارة آفاق.
-      </div>
-      <div class="actions-row" style="margin-top:0">
-        ${hasBalance
-          ? `<button type="submit" id="btnBookConfirmPay" class="btn-primary full-width">تأكيد الحجز والدفع (${price} ${cur}) والانضمام للجروب ✓</button>`
-          : `<button type="submit" id="btnBookProvisional" class="btn-gold full-width">تسجيل حجز مبدئي لحين شحن المحفظة ⏳</button>`}
-      </div>
-    </form>
+      <button type="button" id="btnBookGoWalletNow" class="btn-gold full-width">💳 شحن المحفظة الآن (${deficit} ${cur}) ←</button>
+    ` : `
+      <form id="courseBookQuadForm">
+        <div class="form-group">
+          <label class="form-label">الاسم الرباعي بالعربية (إلزامي) *</label>
+          <input type="text" id="inpBookQuadAr" class="input" required placeholder="مثال: عادل نبيل عبدالله محمد" value="${escapeHtml(defaultAr)}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Full Quadruple Name in English (للشهادة المعتمدة) *</label>
+          <input type="text" id="inpBookQuadEn" class="input" dir="ltr" required placeholder="e.g., Adel Nabil Abdalla Mohamed" value="${escapeHtml(defaultEn)}" />
+        </div>
+        <div class="note-box" style="margin-bottom:12px">
+          • فور الدفع يتم <b>تحويلك تلقائياً لجروب الكورس المباشر</b>، وتُفتح القاعة اللايف قبل المحاضرة بـ <b>3 ساعات</b>.<br/>
+          • <b>سياسة الاسترداد:</b> إذا ألغيت حجزك قبل بدء الكورس بـ <b>24 ساعة أو أكثر</b> يُخصم <b>15%</b> ويُرد <b>85%</b> لمحفظتك (وفي آخر 24 ساعة يُغلق الإلغاء؛ وإذا ألغى المدرب/الإدارة يُرد <b>100%</b>).<br/>
+          • تصدر شهادة آفاق الرسمية بالإنجليزية بعد الحضور وموافقة الإدارة.
+        </div>
+        <button type="submit" id="btnBookConfirmPay" class="btn-primary full-width">تأكيد الدفع (${price} ${cur}) والدخول لجروب الكورس ✓</button>
+      </form>
+    `}
   `;
   document.getElementById("courseBookingModal").classList.remove("hidden");
 
-  document.getElementById("courseBookQuadForm").addEventListener("submit", async (e) => {
+  document.getElementById("btnBookGoWalletNow")?.addEventListener("click", () => {
+    document.getElementById("courseBookingModal").classList.add("hidden");
+    redirectToWalletWithAmount(deficit, `حجز كورس: ${titleAr}`, ctx);
+  });
+
+  let isSubmittingBooking = false;
+  document.getElementById("courseBookQuadForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (isSubmittingBooking) return;
     if (isCourseCutoffPassed(course, ctx)) {
       document.getElementById("courseBookingModal").classList.add("hidden");
       return showToast("✅ تم — أُغلق باب الاشتراك في هذا الكورس (قبل البدء بـ 3 ساعات).");
@@ -647,18 +672,42 @@ export function openCourseBookingModalV2(course, ctx) {
     const quadAr = document.getElementById("inpBookQuadAr").value.trim();
     const quadEn = document.getElementById("inpBookQuadEn").value.trim();
     if (quadAr.split(/\s+/).filter(Boolean).length < 3 || quadEn.split(/\s+/).filter(Boolean).length < 3) {
-      return showToast("يرجى كتابة الاسم الكامل (ثلاثي أو رباعي) بالعربي وبالإنجليزي بشكل صحيح للشهادة.");
+      return showToast("يرجى كتابة الاسم الكامل (ثلاثي أو رباعي) بالعربي وبالإنجليزي للشهادة.");
     }
 
-    const payNow = hasBalance;
+    const btn = document.getElementById("btnBookConfirmPay");
+    isSubmittingBooking = true;
+    if (btn) btn.disabled = true;
+
     try {
-      if (payNow) {
-        const newBal = bal - price;
-        await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
-        state.userData.balanceEGP = newBal;
+      // حماية ضد الحجز والخصم المزدوج باستخدام مُعرّف فريد لكل (كورس + متدرب)
+      const bookingId = `booking_${course.id}_${state.user.uid}`;
+      const existingSnap = await getDoc(doc(db, "wallet_requests", bookingId));
+      if (existingSnap.exists() && existingSnap.data()?.status === "approved" && existingSnap.data()?.paidFromWallet) {
+        document.getElementById("courseBookingModal").classList.add("hidden");
+        showToast("أنت مشترك ومؤكد في هذا الكورس بالفعل ✓");
+        const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
+        if (chatId && window.AfaqStep3?.openChatById) window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${titleAr}`);
+        return;
       }
 
-      await addDoc(collection(db, "wallet_requests"), {
+      // قراءة الرصيد الحي من السيرفر قبل الخصم
+      const uRef = doc(db, "users", state.user.uid);
+      const uSnap = await getDoc(uRef);
+      const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : bal);
+      if (liveBal < price) {
+        const curDeficit = Math.max(1, price - liveBal);
+        document.getElementById("courseBookingModal").classList.add("hidden");
+        showToast(`رصيدك الحالي (${liveBal} ${cur}) غير كافٍ — جاري تحويلك لشحن المحفظة 💳`);
+        redirectToWalletWithAmount(curDeficit, `حجز كورس: ${titleAr}`, ctx);
+        return;
+      }
+
+      const newBal = liveBal - price;
+      await updateDoc(uRef, { balanceEGP: newBal });
+      state.userData.balanceEGP = newBal;
+
+      await setDoc(doc(db, "wallet_requests", bookingId), {
         requestType: "course_booking",
         userId: state.user.uid, userEmail: state.user.email, userName: quadAr,
         studentNameAr: quadAr, studentNameEn: quadEn, phone: state.userData?.portfolio?.phone || "",
@@ -668,41 +717,135 @@ export function openCourseBookingModalV2(course, ctx) {
         courseDuration: getLocalizedText(course.duration, "en") || getLocalizedText(course.duration) || "",
         deliveryMode: course.deliveryMode || "online",
         courseStartDate: course.startDate || "2027-01-15",
-        courseTimeFrom: course.timeFrom || "",
+        courseTimeFrom: course.timeFrom || "20:00",
+        courseStartAtMs: getCourseStartMs(course),
         amountEGP: price, commissionPct: split.pct, afaqCommissionEGP: split.afaqCommissionEGP,
-        trainerNetEGP: split.trainerNetEGP, payoutStatus: payNow ? "pending" : "unpaid",
-        paidFromWallet: payNow, attendanceStatus: "pending", certApprovalStatus: "none",
-        certificateCode: "", status: payNow ? "approved" : "pending",
+        trainerNetEGP: split.trainerNetEGP, payoutStatus: "pending",
+        paidFromWallet: true, attendanceStatus: "pending", certApprovalStatus: "none",
+        certificateCode: "", status: "approved",
         createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
 
-      if (payNow) {
-        await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
-        if (course.trainerId) await creditTrainerPendingBalance(course.trainerId, split.trainerNetEGP, titleAr, split.pct, core);
-      }
+      const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
+      if (course.trainerId) await creditTrainerPendingBalance(course.trainerId, split.trainerNetEGP, titleAr, split.pct, core);
 
       sendNotification({
         userId: state.user.uid, type: "course_booked",
-        titleAr: payNow ? "تم تأكيد حجز الكورس وانضمامك للجروب ✓" : "تم تسجيل حجز مبدئي لحين الشحن ⏳",
-        titleEn: payNow ? "Course Confirmed ✓" : "Provisional Booking ⏳",
-        bodyAr: payNow ? `تم تأكيد حجزك في (${titleAr}) وانضمامك للشات الجماعي وقاعة المحاضرات.` : `تم تسجيل حجز مبدئي في (${titleAr}) — أكّد الحجز قبل البدء بـ 3 ساعات.`,
-        bodyEn: titleEn,
-        route: payNow ? { tab: "chat" } : { tab: "account", subTab: "wallet" }
+        titleAr: "تم تأكيد اشتراكك وتحويلك لجروب الكورس ✓",
+        titleEn: "Course Confirmed & Added to Group ✓",
+        bodyAr: `تم تأكيد حجزك في (${titleAr}) وانضمامك للشات الجماعي وقاعة المحاضرات.`,
+        bodyEn: `Confirmed for ${titleEn}.`,
+        route: chatId ? { tab: "chat", chatId, peerName: `🎓 جروب: ${titleAr}` } : { tab: "requests" }
       });
 
       sendNotification({
-        userId: "ADMIN", type: "course_booked", titleAr: "حجز كورس جديد", titleEn: "New Course Booking",
-        bodyAr: `${quadAr} حجز كورس (${titleAr}) — ${payNow ? `مدفوع ${price} ${cur}` : "مبدئي لحين الشحن ⏳"}`,
-        bodyEn: `${quadEn} booked (${titleEn})`
+        userId: "ADMIN", type: "course_booked",
+        titleAr: "حجز كورس مدفوع جديد", titleEn: "New Paid Course Booking",
+        bodyAr: `${quadAr} اشترك في كورس (${titleAr}) بمبلغ ${price} ${cur}.`,
+        bodyEn: `${quadEn} booked (${titleEn})`,
+        route: { tab: "account", subTab: "admin", adminTab: "wallet" }
       });
 
       document.getElementById("courseBookingModal").classList.add("hidden");
-      showToast(payNow ? "تم تأكيد الحجز وانضمامك للشات الجماعي والمحاضرات ✓" : "تم تسجيل حجز مبدئي لحين شحن المحفظة ⏳");
+      showToast("تم الدفع وتأكيد اشتراكك — جاري تحويلك لجروب الكورس المباشر 🎓✓");
       core().refreshAccountUI();
       await loadAllData();
-      if (!payNow) ctx.openAccountWithTab("wallet");
-    } catch (err) { showToast(err.message); }
+
+      // تحويل فوري لجروب الكورس المباشر
+      if (chatId) {
+        if (typeof ctx.openChatThread === "function") {
+          ctx.openChatThread(chatId, `🎓 جروب: ${titleAr}`);
+          core().openTab("chat");
+        } else if (window.AfaqStep3?.openChatById) {
+          window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${titleAr}`);
+        }
+      }
+    } catch (err) {
+      showToast(err.message);
+      isSubmittingBooking = false;
+      if (btn) btn.disabled = false;
+    }
   });
+}
+
+// إلغاء حجز المتدرب بقاعدة 24 ساعة (خصم 15% ورد 85% للمحفظة)
+export async function handleTraineeCancelBooking(booking, ctx) {
+  const { core, getEffectiveCourses, loadAllData } = ctx;
+  const { state, showToast, sendNotification } = core();
+  const cur = getCur(ctx);
+  if (!booking?.id || booking.status === "cancelled") return;
+
+  const crs = getEffectiveCourses?.().find((c) => c.id === booking.courseId);
+  const startMs = getCourseStartMs(crs || booking);
+  if (startMs && (startMs - Date.now() < TWENTY_FOUR_HOURS_MS)) {
+    showToast("⛔ لا يمكن إلغاء الحجز خلال آخر 24 ساعة قبل بدء الكورس.");
+    return;
+  }
+
+  const amt = Number(booking.amountEGP || 0);
+  const isPaid = Boolean(booking.paidFromWallet && booking.status === "approved" && amt > 0);
+  const fee = isPaid ? Math.round(amt * 0.15) : 0;
+  const refund = isPaid ? Math.max(0, amt - fee) : 0;
+
+  const ok = await core().showConfirm({
+    title: "إلغاء حجز الكورس",
+    bodyHtml: isPaid
+      ? `سيتم إلغاء حجزك في (<b>${core().escapeHtml(booking.courseTitle)}</b>):<br/>• خصم رسوم إدارية (15%): <b>${fee} ${cur}</b><br/>• المبلغ المسترد لمحفظتك (85%): <b style="color:#15803D">${refund} ${cur}</b>`
+      : `هل تريد إلغاء حجزك في (<b>${core().escapeHtml(booking.courseTitle)}</b>) بدون خصم؟`
+  });
+  if (!ok) return;
+
+  try {
+    if (isPaid && refund > 0) {
+      const uRef = doc(db, "users", state.user.uid);
+      const uSnap = await getDoc(uRef);
+      const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
+      const newBal = liveBal + refund;
+      await updateDoc(uRef, { balanceEGP: newBal });
+      state.userData.balanceEGP = newBal;
+
+      if (booking.trainerId && booking.payoutStatus === "pending") {
+        const commPct = getCommissionPct(ctx);
+        const sp = calculateCourseSplit(amt, booking.commissionPct ?? commPct);
+        await deductTrainerPendingBalance(booking.trainerId, Number(booking.trainerNetEGP ?? sp.trainerNetEGP));
+      }
+    }
+
+    await updateDoc(doc(db, "wallet_requests", booking.id), {
+      status: "cancelled",
+      payoutStatus: "refunded",
+      cancelledByUser: true,
+      cancelFeeEGP: fee,
+      refundedEGP: refund,
+      cancelledAtMs: Date.now()
+    });
+
+    sendNotification({
+      userId: state.user.uid,
+      type: "topup_approved",
+      titleAr: isPaid ? `تم إلغاء الحجز ورد ${refund} ${cur} (85%) لمحفظتك ✓` : "تم إلغاء الحجز ✓",
+      titleEn: isPaid ? `Booking Cancelled — ${refund} (85%) Refunded` : "Booking Cancelled",
+      bodyAr: isPaid ? `تم خصم 15% (${fee} ${cur}) ورد 85% (${refund} ${cur}) لمحفظتك داخل التطبيق.` : booking.courseTitle,
+      bodyEn: booking.courseTitle,
+      route: { tab: "account", subTab: "wallet" }
+    });
+
+    sendNotification({
+      userId: "ADMIN",
+      type: "booking_cancelled_user",
+      titleAr: `إلغاء حجز متدرب (${booking.courseTitle})`,
+      titleEn: "Trainee Cancelled Booking",
+      bodyAr: `${booking.userName || state.user.email} ألغى حجزه قبل البدء بأكثر من 24 ساعة (استرد ${refund} ${cur} وخصم 15%: ${fee} ${cur}).`,
+      bodyEn: `${booking.userName} cancelled booking.`,
+      route: { tab: "account", subTab: "admin", adminTab: "wallet" }
+    });
+
+    showToast(isPaid ? `تم إلغاء الحجز ورد ${refund} ${cur} (85%) لمحفظتك ✓` : "تم إلغاء الحجز بنجاح ✓");
+    core().refreshAccountUI();
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 export async function confirmPendingCourseBooking(booking, ctx) {
@@ -714,7 +857,7 @@ export async function confirmPendingCourseBooking(booking, ctx) {
     id: booking.courseId,
     title: { ar: booking.courseTitle, en: booking.courseTitleEn || booking.courseTitle },
     startDate: booking.courseStartDate,
-    timeFrom: booking.courseTimeFrom || "",
+    timeFrom: booking.courseTimeFrom || "20:00",
     trainerId: booking.trainerId,
     providerName: booking.providerName
   };
@@ -729,8 +872,9 @@ export async function confirmPendingCourseBooking(booking, ctx) {
   const split = calculateCourseSplit(price, booking.commissionPct ?? commPct);
 
   if (bal < price) {
-    showToast(`رصيد محفظتك (${bal} ${cur}) غير كافٍ (${price} ${cur}). اشحن المحفظة أولاً.`);
-    ctx.openAccountWithTab("wallet");
+    const deficit = Math.max(1, price - bal);
+    showToast(`رصيد محفظتك (${bal} ${cur}) غير كافٍ — جاري تحويلك لشحن ${deficit} ${cur} 💳`);
+    redirectToWalletWithAmount(deficit, `تأكيد حجز كورس: ${booking.courseTitle}`, ctx);
     return;
   }
 
@@ -741,8 +885,16 @@ export async function confirmPendingCourseBooking(booking, ctx) {
   if (!ok) return;
 
   try {
-    const newBal = bal - price;
-    await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
+    const uRef = doc(db, "users", state.user.uid);
+    const uSnap = await getDoc(uRef);
+    const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : bal);
+    if (liveBal < price) {
+      redirectToWalletWithAmount(Math.max(1, price - liveBal), `تأكيد حجز كورس: ${booking.courseTitle}`, ctx);
+      return;
+    }
+
+    const newBal = liveBal - price;
+    await updateDoc(uRef, { balanceEGP: newBal });
     state.userData.balanceEGP = newBal;
 
     await updateDoc(doc(db, "wallet_requests", booking.id), {
@@ -750,30 +902,32 @@ export async function confirmPendingCourseBooking(booking, ctx) {
       trainerNetEGP: split.trainerNetEGP, payoutStatus: "pending", status: "approved", confirmedAtMs: Date.now()
     });
 
-    await ensureCourseGroupAndJoin(crs, state.user.uid, booking.studentNameAr || booking.userName, false);
+    const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, booking.studentNameAr || booking.userName, false);
     if (crs.trainerId) await creditTrainerPendingBalance(crs.trainerId, split.trainerNetEGP, booking.courseTitle, split.pct, core);
 
     sendNotification({
       userId: state.user.uid, type: "course_booked",
       titleAr: "تم تأكيد حجز الكورس وانضمامك للجروب ✓", titleEn: "Course Confirmed ✓",
       bodyAr: `تم الدفع وتأكيد مقعدك في (${booking.courseTitle}).`, bodyEn: `Confirmed for ${booking.courseTitle}.`,
-      route: { tab: "chat" }
+      route: chatId ? { tab: "chat", chatId, peerName: `🎓 جروب: ${booking.courseTitle}` } : { tab: "chat" }
     });
 
-    showToast("تم تأكيد الحجز وانضمامك للشات الجماعي بنجاح ✓");
+    showToast("تم تأكيد الحجز وتحويلك لجروب الكورس المباشر ✓");
     core().refreshAccountUI();
     await loadAllData();
+    if (chatId && window.AfaqStep3?.openChatById) {
+      window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${booking.courseTitle}`);
+    }
   } catch (err) { showToast(err.message); }
 }
 
-// ===== 4. داشبورد الحضور (أوفلاين + أونلاين) + جدول المحاضرات + صور القاعة والمراقب + طلب اعتماد الشهادة =====
+// ===== 4. داشبورد الحضور + جدول المحاضرات + إطلاق البث (v29) + صور القاعة والمراقب + طلب الشهادة =====
 export async function openTrainerAttendanceDashboard(course, ctx) {
   injectCourseModals();
   const { core, isSuperAdmin, openChatThread, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
   const cur = getCur(ctx);
   const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title);
-  const titleEn = getLocalizedText(course.title, "en") || titleAr;
   const isOwner = state.user && course.trainerId === state.user.uid;
   const adminFlag = Boolean((isSuperAdmin && isSuperAdmin()) || window.AfaqRBAC?.can("courses") || window.AfaqRBAC?.can("certs"));
   const commPct = getCommissionPct(ctx);
@@ -807,7 +961,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       else if (b.payoutStatus !== "refunded") pendingNetTotal += net;
     }
 
-    const startMs = parseDateStartMs(liveCourse.startDate);
+    const startMs = getCourseStartMs(liveCourse);
     const msLeft = startMs ? startMs - Date.now() : 0;
     const hoursLeft = startMs ? Math.ceil(msLeft / (60 * 60 * 1000)) : 999;
     const hasDeck = Boolean(liveCourse.presentationUrl || liveCourse.presentationName);
@@ -820,14 +974,14 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       ? `<div class="deck-status-pill ok">✓ تم تسليم البريزنتيشن: ${escapeHtml(liveCourse.presentationName || "مرفوع")} ${liveCourse.presentationApproved ? "(معتمد ✓)" : "(قيد مراجعة الإدارة)"}</div>`
       : isOverdue48h
         ? `<div class="deck-status-pill danger">🚨 تحذير: متبقي ${hoursLeft} ساعة فقط ولم يُرفع البريزنتيشن!</div>`
-        : `<div class="deck-status-pill warn">⏳ يُدمج لوجو آفاق تلقائياً داخل شرائح القاعة الأونلاين؛ ويمكن رفع رابط العرض هنا قبل الموعد بـ 48 ساعة.</div>`;
+        : `<div class="deck-status-pill warn">⏳ يُدمج لوجو آفاق تلقائياً على شرائح PDF والصور واللينك داخل القاعة الأونلاين.</div>`;
 
     const isFrozen = Boolean(liveCourse.fundsFrozen);
 
     body.innerHTML = `
       <div class="note-box" style="margin-top:0;margin-bottom:10px">
         <strong>📅 البداية:</strong> ${escapeHtml(liveCourse.startDate || "-")}${liveCourse.endDate ? ` ← ${escapeHtml(liveCourse.endDate)}` : ""}
-        ${liveCourse.days?.length ? ` • 🗓️ ${escapeHtml(Array.isArray(liveCourse.days) ? liveCourse.days.join("، ") : liveCourse.days)} (${escapeHtml(liveCourse.timeFrom || "")} - ${escapeHtml(liveCourse.timeTo || "")})` : ""}
+        ${liveCourse.days?.length ? ` • 🗓️ ${escapeHtml(Array.isArray(liveCourse.days) ? liveCourse.days.join("، ") : liveCourse.days)} (${escapeHtml(liveCourse.timeFrom || "")} - ${escapeHtml(liveCourse.timeTo || "")} القاهرة)` : ""}
         <br/><strong>👥 المتدربون المؤكدون:</strong> ${bookings.length}
         ${liveCourse.location ? ` • 📍 <b>${escapeHtml(liveCourse.location)}</b>` : ""}
       </div>
@@ -852,7 +1006,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       ${isOnlineOrHybrid ? `
         <div class="deck-compliance-box" style="border-inline-start-color:#5B21B6">
           <div class="deck-compliance-head">
-            <strong>🎥 قاعة المحاضرات اللايف (بلوجو آفاق الإجباري)</strong>
+            <strong>🎥 قاعة المحاضرات اللايف (بلوجو آفاق — تفتح تلقائياً قبل 3 ساعات)</strong>
             <button type="button" id="btnDashTestBroadcast" class="btn-outline btn-sm">🧪 بث تجريبي خاص</button>
           </div>
           ${sched.length ? `
@@ -945,15 +1099,40 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
 
     const launchLecByIndex = async (idx) => {
       const lec = sched[idx] || {};
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
+      const sid = lec.sessionId || `course_${liveCourse.id}_lec_${idx + 1}`;
+      const lecStartMs = Number(lec.startAtMs || parseCairoDateTimeMs(lec.date || liveCourse.startDate, lec.timeFrom || liveCourse.timeFrom || "20:00"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
       document.getElementById("attendanceModal").classList.add("hidden");
+
       await mod.launchCourseLiveSession({
-        sessionId: lec.sessionId || `course_${liveCourse.id}_lec_${idx + 1}`,
-        courseId: liveCourse.id, courseTitle: titleAr,
-        lectureTitle: lec.title || `المحاضرة ${idx + 1}`, lectureNumber: idx + 1,
+        sessionId: sid,
+        courseId: liveCourse.id,
+        courseTitle: titleAr,
+        lectureTitle: lec.title || `المحاضرة ${idx + 1}`,
+        lectureNumber: idx + 1,
         scheduledDate: lec.date || liveCourse.startDate || "",
-        startTime: lec.timeFrom || liveCourse.timeFrom || "", endTime: lec.timeTo || liveCourse.timeTo || "",
+        startTime: lec.timeFrom || liveCourse.timeFrom || "20:00",
+        endTime: lec.timeTo || liveCourse.timeTo || "22:00",
+        startAtMs: lecStartMs,
+        trainerId: liveCourse.trainerId || state.user.uid,
+        trainerName: liveCourse.providerName || state.userData?.name || "المحاضر",
+        trainerPhone: liveCourse.trainerPhone || state.userData?.portfolio?.phone || "",
+        presentationUrl: liveCourse.presentationUrl || "",
         status: "live"
+      });
+
+      // إشعار فوري لكل المتدربين المؤكدين يفتح لهم القاعة اللايف بضغطة واحدة
+      bookings.forEach((b) => {
+        if (!b.userId) return;
+        sendNotification({
+          userId: b.userId,
+          type: "live_started",
+          titleAr: `🔴 بدأت محاضرة (${titleAr}) الآن!`,
+          titleEn: `🔴 Live Session Started: ${titleAr}`,
+          bodyAr: `دخل المحاضر إلى القاعة اللايف (${lec.title || `المحاضرة ${idx + 1}`}) — اضغط هنا للدخول فوراً.`,
+          bodyEn: `Instructor is live now — tap to join the classroom.`,
+          route: { liveSessionId: sid, tab: "requests" }
+        });
       });
     };
 
@@ -962,7 +1141,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
     document.getElementById("btnDashOpenOffMedia")?.addEventListener("click", () => window.AfaqOfflineMedia?.open(liveCourse.id, titleAr, { isAdmin: adminFlag }));
 
     document.getElementById("btnDashTestBroadcast")?.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=27"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
       document.getElementById("attendanceModal").classList.add("hidden");
       await mod.launchCourseLiveSession({
         sessionId: `test_rehearsal_${state.user.uid}`, courseId: "test_mode",
@@ -979,6 +1158,14 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         showToast("جاري رفع صورة إثبات البنر في القاعة...");
         const dataUrl = await compressUploadImage(file, 960, 0.76);
         await updateDoc(doc(db, "home_posts", liveCourse.id), { offlineBannerProofImg: dataUrl, offlineBannerProofAtMs: Date.now() });
+        sendNotification({
+          userId: "ADMIN", type: "offline_media_uploaded",
+          titleAr: `📸 تم رفع إثبات بنر قاعة أوفلاين (${titleAr})`,
+          titleEn: "Offline Banner Proof Uploaded",
+          bodyAr: `رفع ${liveCourse.providerName || "المركز"} صورة إثبات تعليق بنر آفاق في القاعة.`,
+          bodyEn: titleAr,
+          route: { tab: "account", subTab: "admin", adminTab: "courses" }
+        });
         showToast("تم حفظ صورة إثبات البنر بنجاح ✓");
         await openTrainerAttendanceDashboard(liveCourse, ctx);
       } catch (err) { showToast(err.message); }
@@ -1011,7 +1198,11 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
 
     document.getElementById("btnOpenCrsGroupFromDash")?.addEventListener("click", async () => {
       const chatId = await ensureCourseGroupAndJoin(liveCourse, state.user.uid, state.userData?.name || "المدرب", true);
-      if (chatId) { document.getElementById("attendanceModal").classList.add("hidden"); openChatThread(chatId, `🎓 جروب: ${titleAr}`); core().openTab("chat"); }
+      if (chatId) {
+        document.getElementById("attendanceModal").classList.add("hidden");
+        if (typeof openChatThread === "function") { openChatThread(chatId, `🎓 جروب: ${titleAr}`); core().openTab("chat"); }
+        else window.AfaqStep3?.openChatById?.(chatId, `🎓 جروب: ${titleAr}`);
+      }
     });
 
     document.getElementById("btnReqPostponeCrs")?.addEventListener("click", () => openCourseChangeRequestModal(liveCourse, "postpone", ctx));
@@ -1066,16 +1257,27 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
   } catch (err) { body.innerHTML = `<p class="error-msg">${err.message}</p>`; }
 }
 
-// ===== 5. طلب تأجيل أو إلغاء الكورس =====
+// ===== 5. طلب تأجيل أو إلغاء الكورس (مع تحذير واضح للمدرب/الأكاديمية بخصم الجدية 100% + تقييم 1★) =====
 export function openCourseChangeRequestModal(course, kind, ctx) {
   const { core, loadAllData } = ctx;
   const { state, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
+  const cur = getCur(ctx);
   const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title);
   const isPostpone = kind === "postpone";
+  const dep = Number(course.depositPaidEGP || ctx?.s?.transferSettings?.courseDepositEGP || 100);
 
   document.getElementById("courseChangeReqTitle").textContent = isPostpone ? "📅 طلب تأجيل موعد الكورس" : "⛔ طلب إلغاء الكورس";
   document.getElementById("courseChangeReqBody").innerHTML = `
     <div class="note-box" style="margin-top:0;margin-bottom:10px">الكورس: <strong>${escapeHtml(titleAr)}</strong> (الموعد الحالي: ${escapeHtml(course.startDate || "-")})</div>
+    ${!isPostpone ? `
+      <div class="expiry-banner danger" style="margin-bottom:10px">
+        ⚠️ <b>تنبيه هام قبل الإلغاء:</b><br/>
+        في حال إلغاء الكورس من قِبل المدرب أو الأكاديمية في أي وقت بعد طرحه:<br/>
+        1) <b>يُخصم مبلغ الجدية بالكامل 100% (${dep} ${cur})</b> ولا يُرد منه شيء.<br/>
+        2) <b>ينزل تقييم إداري تلقائي (نجمة واحدة 1★)</b> من منصة آفاق يقلل من تقييم حسابك في الدليل.<br/>
+        3) يُرد 100% من قيمة الاشتراك لمحافظ جميع المتدربين.
+      </div>
+    ` : ""}
     <form id="courseChangeReqForm">
       ${isPostpone ? `<div class="form-group"><label class="form-label">تاريخ البدء الجديد المقترح *</label><input type="date" id="inpNewCourseDate" class="input" required value="${escapeHtml(course.startDate || "2027-02-01")}" /></div>` : ""}
       <div class="form-group"><label class="form-label">سبب ${isPostpone ? "التأجيل" : "الإلغاء"} *</label><textarea id="inpChangeReason" class="textarea" required></textarea></div>
@@ -1095,9 +1297,17 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
         requestType: isPostpone ? "course_postpone_req" : "course_cancel_req",
         userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || state.user.email,
         courseId: course.id, courseTitle: titleAr, oldStartDate: course.startDate || "", newStartDate, reason,
+        depositPaidEGP: Number(course.depositPaidEGP || 0),
         status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      sendNotification({ userId: "ADMIN", type: "trainer_course_pending", titleAr: isPostpone ? `📅 طلب تأجيل كورس: ${titleAr}` : `⛔ طلب إلغاء كورس: ${titleAr}`, titleEn: "Course Change Request", bodyAr: reason, bodyEn: reason });
+      sendNotification({
+        userId: "ADMIN",
+        type: isPostpone ? "course_postpone_req" : "course_cancel_req",
+        titleAr: isPostpone ? `📅 طلب تأجيل كورس: ${titleAr}` : `⛔ طلب إلغاء كورس من المدرب: ${titleAr}`,
+        titleEn: "Course Change Request",
+        bodyAr: reason, bodyEn: reason,
+        route: { tab: "account", subTab: "admin", adminTab: "courses" }
+      });
       document.getElementById("courseChangeReqModal").classList.add("hidden");
       showToast("تم إرسال الطلب لإدارة آفاق ✓");
       await loadAllData();
@@ -1105,23 +1315,36 @@ export function openCourseChangeRequestModal(course, kind, ctx) {
   });
 }
 
-// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس أو تأجيله =====
+// ===== 6. تنفيذ موافقة الإدارة على إلغاء الكورس من المدرب/الأكاديمية (مصادرة 100% جدية + تقييم 1★ تلقائي + رد 100% للمتدربين) =====
 export async function handleAdminApproveCourseCancel(req, ctx) {
   const { core, loadAllData } = ctx;
   const { showToast, sendNotification } = core();
   const commPct = getCommissionPct(ctx);
   const cur = getCur(ctx);
   try {
-    await updateDoc(doc(db, "home_posts", req.courseId), { cancelled: true, cancelledByHost: true, cancelReason: req.reason || "" });
+    const courseRef = doc(db, "home_posts", req.courseId);
+    const courseSnap = await getDoc(courseRef).catch(() => null);
+    const courseData = courseSnap?.exists() ? courseSnap.data() : {};
+    const trainerId = courseData.trainerId || req.userId || "";
+    const depositForfeitedAmt = Number(courseData.depositPaidEGP || req.depositPaidEGP || ctx?.s?.transferSettings?.courseDepositEGP || 100);
+
+    await updateDoc(courseRef, {
+      cancelled: true,
+      cancelledByHost: true,
+      cancelReason: req.reason || "",
+      depositForfeited: true,
+      depositRefunded: false,
+      depositForfeitedAtMs: Date.now()
+    });
+
+    // رد 100% لمحافظ المتدربين وخصم المعلّق من المدرب
     const snap = await getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", req.courseId)));
     let totalPendingDeduct = 0;
-    let trainerIdForDeduct = req.userId || "";
 
     for (const d of snap.docs) {
       const b = d.data();
       if (b.requestType !== "course_booking" || b.status === "cancelled" || b.status === "rejected") continue;
       const amt = Number(b.amountEGP || 0);
-      if (b.trainerId) trainerIdForDeduct = b.trainerId;
       if (b.paidFromWallet && b.status === "approved" && amt > 0) {
         const uSnap = await getDoc(doc(db, "users", b.userId));
         if (uSnap.exists()) await updateDoc(doc(db, "users", b.userId), { balanceEGP: Number(uSnap.data().balanceEGP || 0) + amt });
@@ -1130,15 +1353,73 @@ export async function handleAdminApproveCourseCancel(req, ctx) {
           totalPendingDeduct += Number(b.trainerNetEGP ?? split.trainerNetEGP);
         }
         await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", payoutStatus: "refunded", cancelledByHost: true, refundedEGP: amt });
-        sendNotification({ userId: b.userId, type: "course_cancelled_admin", titleAr: `⛔ إلغاء كورس (${req.courseTitle}) — تم رد المبلغ لمحفظتك`, titleEn: "Course Cancelled — Refund Issued", bodyAr: `نزل المبلغ كاملاً (${amt} ${cur}) في محفظتك.`, bodyEn: `${amt} returned to your wallet.` });
+        sendNotification({
+          userId: b.userId, type: "course_cancelled_admin",
+          titleAr: `⛔ إلغاء كورس (${req.courseTitle}) — تم رد المبلغ 100% لمحفظتك`,
+          titleEn: "Course Cancelled — 100% Refund Issued",
+          bodyAr: `تم إلغاء الكورس من جهة التدريب ونزل المبلغ كاملاً (${amt} ${cur}) في محفظتك فوراً.`,
+          bodyEn: `${amt} returned 100% to your wallet.`,
+          route: { tab: "account", subTab: "wallet" }
+        });
       } else {
         await updateDoc(doc(db, "wallet_requests", d.id), { status: "cancelled", payoutStatus: "refunded", cancelledByHost: true });
       }
     }
-    if (trainerIdForDeduct && totalPendingDeduct > 0) await deductTrainerPendingBalance(trainerIdForDeduct, totalPendingDeduct);
-    await updateDoc(doc(db, "agency_requests", req.id), { status: "approved" });
-    window.AfaqRBAC?.logAction("اعتماد إلغاء كورس", req.courseTitle);
-    showToast("تم اعتماد إلغاء الكورس ورد المبالغ للمتدربين ✓");
+
+    if (trainerId && totalPendingDeduct > 0) {
+      await deductTrainerPendingBalance(trainerId, totalPendingDeduct);
+    }
+
+    // تطبيق عقوبة الإلغاء على المدرب / الأكاديمية: مصادرة الجدية 100% + تقييم إداري تلقائي (1★) + زيادة عداد الإلغاءات
+    if (trainerId && trainerId !== "ADMIN") {
+      try {
+        const tRef = doc(db, "users", trainerId);
+        const tSnap = await getDoc(tRef);
+        if (tSnap.exists()) {
+          const td = tSnap.data() || {};
+          const prevCount = Number(td.ratingCount || 0);
+          const prevSum = Number(td.ratingSum ?? (Number(td.ratingAvg || 0) * prevCount));
+          const newCount = prevCount + 1;
+          const newSum = prevSum + 1; // نجمة واحدة 1★
+          const newAvg = Number((newSum / newCount).toFixed(2));
+          await updateDoc(tRef, {
+            cancelledCoursesCount: Number(td.cancelledCoursesCount || 0) + 1,
+            ratingCount: newCount,
+            ratingSum: newSum,
+            ratingAvg: newAvg
+          });
+        }
+
+        await addDoc(collection(db, "reviews"), {
+          officeId: trainerId,
+          officeType: courseData.providerType === "center" ? "center" : "trainer",
+          reviewerId: "ADMIN",
+          reviewerName: "تقييم التزام منصة آفاق",
+          rating: 1,
+          isAdminPenalty: true,
+          comment: `تقييم إداري تلقائي (1★) نتيجة إلغاء كورس «${req.courseTitle}» بعد طرحه على المنصة.`,
+          courseId: req.courseId,
+          createdAt: serverTimestamp(),
+          createdAtMs: Date.now()
+        });
+
+        sendNotification({
+          userId: trainerId,
+          type: "trainer_penalty",
+          titleAr: `⚠️ تم إلغاء كورس (${req.courseTitle}) — خصم الجدية وتقييم 1★`,
+          titleEn: `Course Cancelled — Deposit Forfeited & 1★ Penalty`,
+          bodyAr: `تم اعتماد طلب إلغاء الكورس، وبموجب شروط المنصة تم خصم مبلغ الجدية بالكامل (${depositForfeitedAmt} ${cur}) ونزول تقييم إداري (1★) على حسابك، مع رد 100% للمتدربين.`,
+          bodyEn: `100% deposit forfeited and 1★ penalty applied per platform policy.`,
+          route: { tab: "account", subTab: "wallet" }
+        });
+      } catch (penErr) {
+        console.error("Penalty rating apply error:", penErr);
+      }
+    }
+
+    await updateDoc(doc(db, "agency_requests", req.id), { status: "approved", penaltyApplied: true });
+    window.AfaqRBAC?.logAction("اعتماد إلغاء كورس + مصادرة جدية وتقييم 1★", req.courseTitle, `خصم ${depositForfeitedAmt} ${cur}`);
+    showToast("تم اعتماد الإلغاء، مصادرة مبلغ الجدية 100%، إنزال تقييم 1★، ورد 100% للمتدربين ✓");
     await loadAllData();
   } catch (err) { showToast(err.message); }
 }
@@ -1148,14 +1429,25 @@ export async function handleAdminApproveCoursePostpone(req, ctx) {
   const { showToast, sendNotification } = core();
   try {
     const newDate = req.newStartDate || req.oldStartDate;
-    await updateDoc(doc(db, "home_posts", req.courseId), { startDate: newDate, postponedFrom: req.oldStartDate || "", postponeReason: req.reason || "" });
+    const newStartAtMs = parseCairoDateTimeMs(newDate, "20:00");
+    await updateDoc(doc(db, "home_posts", req.courseId), {
+      startDate: newDate,
+      ...(newStartAtMs ? { startAtMs: newStartAtMs } : {}),
+      postponedFrom: req.oldStartDate || "",
+      postponeReason: req.reason || ""
+    });
     try { await updateDoc(doc(db, "chats", `course_${req.courseId}`), { courseStartDate: newDate, lastMessage: `📅 تم تأجيل موعد بدء الكورس إلى ${newDate}`, updatedAtMs: Date.now() }); } catch (_) {}
     const snap = await getDocs(query(collection(db, "wallet_requests"), where("courseId", "==", req.courseId)));
     for (const d of snap.docs) {
       const b = d.data();
       if (b.requestType !== "course_booking" || b.status === "cancelled" || b.status === "rejected") continue;
       await updateDoc(doc(db, "wallet_requests", d.id), { courseStartDate: newDate });
-      sendNotification({ userId: b.userId, type: "course_booked", titleAr: `📅 تم تأجيل كورس (${req.courseTitle})`, titleEn: `Course Postponed`, bodyAr: `الموعد الجديد: ${newDate}`, bodyEn: `New date: ${newDate}` });
+      sendNotification({
+        userId: b.userId, type: "course_booked",
+        titleAr: `📅 تم تأجيل كورس (${req.courseTitle})`, titleEn: `Course Postponed`,
+        bodyAr: `الموعد الجديد: ${newDate}`, bodyEn: `New date: ${newDate}`,
+        route: { tab: "requests" }
+      });
     }
     await updateDoc(doc(db, "agency_requests", req.id), { status: "approved" });
     window.AfaqRBAC?.logAction("اعتماد تأجيل كورس", req.courseTitle, newDate);
@@ -1269,26 +1561,38 @@ export function openHardcopyCertModal(cert, ctx) {
   const price = getHardcopyPrice(ctx);
   const bal = Number(state.userData?.balanceEGP || 0);
   const hasBalance = bal >= price;
+  const deficit = Math.max(0, price - bal);
 
   document.getElementById("hardcopyCertModalBody").innerHTML = `
     <div class="note-box" style="margin-top:0;margin-bottom:10px">
       <strong>🏅 الشهادة:</strong> ${escapeHtml(cert.courseTitleEn || cert.courseTitle)} (${escapeHtml(cert.code)})<br/>
       <strong>💰 التكلفة:</strong> ${price} ${cur} • <strong>💳 رصيدك:</strong> <b style="color:${hasBalance ? "#15803D" : "#DC2626"}">${bal} ${cur}</b>
     </div>
-    <form id="hardcopyCertForm">
-      <div class="form-group"><label class="form-label">الاسم المستلم *</label><input type="text" id="inpHcName" class="input" required value="${escapeHtml(cert.studentNameAr || state.userData?.name || "")}" /></div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">الهاتف *</label><input type="tel" id="inpHcPhone" class="input" required value="${escapeHtml(state.userData?.portfolio?.phone || "")}" /></div>
-        <div class="form-group"><label class="form-label">المحافظة / المدينة *</label><input type="text" id="inpHcCity" class="input" required value="${escapeHtml(core().getLocalizedText(state.userData?.portfolio?.city) || "")}" /></div>
-      </div>
-      <div class="form-group"><label class="form-label">العنوان التفصيلي *</label><textarea id="inpHcAddress" class="textarea" required></textarea></div>
-      <div class="form-group"><label class="form-label">ملاحظات (اختياري)</label><input type="text" id="inpHcNotes" class="input" /></div>
-      <button type="submit" id="btnSubmitHardcopy" class="${hasBalance ? "btn-primary" : "btn-gold"} full-width">${hasBalance ? `تأكيد الطلب وخصم ${price} ${cur} ✓` : "تسجيل الطلب لحين الشحن ⏳"}</button>
-    </form>
+    ${!hasBalance ? `
+      <div class="expiry-banner warn" style="margin-bottom:10px">⚠️ رصيدك غير كافٍ (المتبقي للشحن ${deficit} ${cur}) — اشحن محفظتك أولاً ثم أكمل الطلب.</div>
+      <button type="button" id="btnHcGoWallet" class="btn-gold full-width">💳 شحن المحفظة الآن (${deficit} ${cur}) ←</button>
+    ` : `
+      <form id="hardcopyCertForm">
+        <div class="form-group"><label class="form-label">الاسم المستلم *</label><input type="text" id="inpHcName" class="input" required value="${escapeHtml(cert.studentNameAr || state.userData?.name || "")}" /></div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">الهاتف *</label><input type="tel" id="inpHcPhone" class="input" required value="${escapeHtml(state.userData?.portfolio?.phone || "")}" /></div>
+          <div class="form-group"><label class="form-label">المحافظة / المدينة *</label><input type="text" id="inpHcCity" class="input" required value="${escapeHtml(core().getLocalizedText(state.userData?.portfolio?.city) || "")}" /></div>
+        </div>
+        <div class="form-group"><label class="form-label">العنوان التفصيلي *</label><textarea id="inpHcAddress" class="textarea" required></textarea></div>
+        <div class="form-group"><label class="form-label">ملاحظات (اختياري)</label><input type="text" id="inpHcNotes" class="input" /></div>
+        <button type="submit" id="btnSubmitHardcopy" class="btn-primary full-width">تأكيد الطلب وخصم ${price} ${cur} ✓</button>
+      </form>
+    `}
   `;
   document.getElementById("hardcopyCertModal").classList.remove("hidden");
 
-  document.getElementById("hardcopyCertForm").addEventListener("submit", async (e) => {
+  document.getElementById("btnHcGoWallet")?.addEventListener("click", () => {
+    document.getElementById("hardcopyCertModal").classList.add("hidden");
+    document.getElementById("certA4Modal")?.classList.add("hidden");
+    redirectToWalletWithAmount(deficit, `شهادة ورقية مختومة (${cert.code})`, ctx);
+  });
+
+  document.getElementById("hardcopyCertForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("btnSubmitHardcopy");
     btn.disabled = true;
@@ -1298,26 +1602,39 @@ export function openHardcopyCertModal(cert, ctx) {
       const city = document.getElementById("inpHcCity").value.trim();
       const address = document.getElementById("inpHcAddress").value.trim();
       const notes = document.getElementById("inpHcNotes").value.trim();
-      if (hasBalance && price > 0) {
-        const newBal = bal - price;
-        await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
-        state.userData.balanceEGP = newBal;
+
+      const uRef = doc(db, "users", state.user.uid);
+      const uSnap = await getDoc(uRef);
+      const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : bal);
+      if (liveBal < price) {
+        document.getElementById("hardcopyCertModal").classList.add("hidden");
+        redirectToWalletWithAmount(Math.max(1, price - liveBal), `شهادة ورقية (${cert.code})`, ctx);
+        return;
       }
+
+      const newBal = liveBal - price;
+      await updateDoc(uRef, { balanceEGP: newBal });
+      state.userData.balanceEGP = newBal;
+
       await addDoc(collection(db, "wallet_requests"), {
         requestType: "cert_hardcopy", userId: state.user.uid, userEmail: state.user.email, userName: receiverName,
         certCode: cert.code, courseTitle: cert.courseTitleEn || cert.courseTitle || "", studentNameEn: cert.studentNameEn || "",
-        phone, city, address, notes, amountEGP: price, paidFromWallet: hasBalance,
-        shippingStatus: hasBalance ? "paid_preparing" : "awaiting_payment", status: hasBalance ? "approved" : "pending",
+        phone, city, address, notes, amountEGP: price, paidFromWallet: true,
+        shippingStatus: "paid_preparing", status: "approved",
         createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
-      if (hasBalance && cert.code) { try { await updateDoc(doc(db, "certificates", cert.code), { isPrintedPaper: true }); } catch (_) {} }
-      sendNotification({ userId: "ADMIN", type: "wallet_topup", titleAr: `📦 طلب شهادة ورقية (${cert.code})`, titleEn: "Hardcopy Certificate Request", bodyAr: `${receiverName} (${city}) — ${hasBalance ? `مدفوع ${price} ${cur}` : "انتظار الدفع"}`, bodyEn: receiverName });
+      if (cert.code) { try { await updateDoc(doc(db, "certificates", cert.code), { isPrintedPaper: true }); } catch (_) {} }
+      sendNotification({
+        userId: "ADMIN", type: "wallet_topup",
+        titleAr: `📦 طلب شهادة ورقية مدفوع (${cert.code})`, titleEn: "Hardcopy Certificate Request",
+        bodyAr: `${receiverName} (${city}) — مدفوع ${price} ${cur}`, bodyEn: receiverName,
+        route: { tab: "account", subTab: "admin", adminTab: "wallet" }
+      });
       document.getElementById("hardcopyCertModal").classList.add("hidden");
       document.getElementById("certA4Modal").classList.add("hidden");
-      showToast(hasBalance ? "تم تأكيد طلب الشهادة الورقية ✓" : "تم حفظ الطلب في «طلباتي» لحين الشحن ⏳");
+      showToast("تم تأكيد طلب الشهادة الورقية ✓");
       core().refreshAccountUI();
       await loadAllData();
-      if (!hasBalance) core().openTab("requests");
     } catch (err) { showToast(err.message); btn.disabled = false; }
   });
 }
@@ -1328,16 +1645,31 @@ export async function payPendingHardcopyRequest(req, ctx) {
   const cur = getCur(ctx);
   const price = Number(req.amountEGP || getHardcopyPrice(ctx));
   const bal = Number(state.userData?.balanceEGP || 0);
-  if (bal < price) { showToast(`رصيد محفظتك (${bal} ${cur}) أقل من المطلوب (${price} ${cur}).`); ctx.openAccountWithTab("wallet"); return; }
+  if (bal < price) {
+    redirectToWalletWithAmount(Math.max(1, price - bal), `شهادة ورقية (${req.certCode})`, ctx);
+    return;
+  }
   const ok = await core().showConfirm({ title: "دفع وتأكيد الشهادة الورقية", bodyHtml: `سيتم خصم <b>${price} ${cur}</b> من محفظتك للشهادة (<b>${core().escapeHtml(req.certCode)}</b>).` });
   if (!ok) return;
   try {
-    const newBal = bal - price;
-    await updateDoc(doc(db, "users", state.user.uid), { balanceEGP: newBal });
+    const uRef = doc(db, "users", state.user.uid);
+    const uSnap = await getDoc(uRef);
+    const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : bal);
+    if (liveBal < price) {
+      redirectToWalletWithAmount(Math.max(1, price - liveBal), `شهادة ورقية (${req.certCode})`, ctx);
+      return;
+    }
+    const newBal = liveBal - price;
+    await updateDoc(uRef, { balanceEGP: newBal });
     state.userData.balanceEGP = newBal;
     await updateDoc(doc(db, "wallet_requests", req.id), { paidFromWallet: true, shippingStatus: "paid_preparing", status: "approved", paidAtMs: Date.now() });
     if (req.certCode) { try { await updateDoc(doc(db, "certificates", req.certCode), { isPrintedPaper: true }); } catch (_) {} }
-    sendNotification({ userId: "ADMIN", type: "wallet_topup", titleAr: `📦 تم دفع طلب الشهادة الورقية (${req.certCode}) ✓`, titleEn: "Hardcopy Paid ✓", bodyAr: `${req.userName} دفع ${price} ${cur}`, bodyEn: req.userName });
+    sendNotification({
+      userId: "ADMIN", type: "wallet_topup",
+      titleAr: `📦 تم دفع طلب الشهادة الورقية (${req.certCode}) ✓`, titleEn: "Hardcopy Paid ✓",
+      bodyAr: `${req.userName} دفع ${price} ${cur}`, bodyEn: req.userName,
+      route: { tab: "account", subTab: "admin", adminTab: "wallet" }
+    });
     showToast("تم الدفع وتأكيد طلب الشهادة الورقية ✓");
     core().refreshAccountUI();
     await loadAllData();
