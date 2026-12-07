@@ -1,4 +1,5 @@
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=15";
+/* ===== Afaq Core Engine (v29): Mandatory First-Login Role/Terms + Updated Policies + RBAC Notifications + Dynamic Legal/Social Links ===== */
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=29";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -6,6 +7,7 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   updateProfile,
+  deleteUser,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -14,18 +16,19 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  deleteDoc,
   collection,
   query,
   where,
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=15";
-import en from "./i18n/en.js?v=15";
+import ar from "./i18n/ar.js?v=29";
+import en from "./i18n/en.js?v=29";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=29").catch(() => {});
   });
 }
 
@@ -36,10 +39,19 @@ const state = {
   lang: localStorage.getItem("afaq_lang") || "ar",
   user: null,
   userData: null,
+  staffPerms: [],
+  isStaffUser: false,
+  platformConfig: {
+    currencySymbol: "ج.م",
+    officesFreeMode: true,
+    supportEmail: "",
+    facebookUrl: ""
+  },
   isAccountSuspended: false,
   isRegisterMode: false,
   pendingName: "",
   pendingRole: "seeker",
+  pendingFromEmailRegister: false,
   notifications: [],
   notifUnsub: null
 };
@@ -49,6 +61,7 @@ let activeQrStream = null;
 let activeQrTimer = null;
 let handledUrlCv = false;
 let autoVerifyRedirectUid = null;
+let settingsUnsub = null;
 
 const t = (key) => (state.lang === "ar" ? ar[key] : en[key]) || key;
 
@@ -59,6 +72,15 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function getCurrency() {
+  return (
+    state.platformConfig?.currencySymbol ||
+    window.AfaqStep3?.getCurrency?.() ||
+    t("egp") ||
+    "ج.م"
+  );
 }
 
 function showToast(msg) {
@@ -177,7 +199,7 @@ export function getLocalizedText(field, lang = state.lang) {
 }
 
 function isSuperAdminUser(user = state.user) {
-  return Boolean(user?.email && user.email.toLowerCase() === SUPER_ADMIN_EMAIL);
+  return Boolean(user?.email && user.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
 }
 
 function isOfficeRole(role) {
@@ -195,6 +217,10 @@ function getSubscriptionInfo(userData = state.userData) {
   if (!userData.verified) {
     return { needed: true, active: false, status: "pending", endsAtMs: 0, daysLeft: 0 };
   }
+  // المكاتب مجانية حالياً بعد التوثيق طالما وضع المجانية مفعّل من الإدارة
+  if (state.platformConfig?.officesFreeMode !== false) {
+    return { needed: false, active: true, status: "free_promo", endsAtMs: 0, daysLeft: 999 };
+  }
   const now = Date.now();
   const paidEnd = Number(userData.subPaidEndsAtMs || 0);
   const trialEnd = Number(userData.subTrialEndsAtMs || 0);
@@ -209,139 +235,171 @@ function getSubscriptionInfo(userData = state.userData) {
 }
 
 /* =========================================================
-   الشروط والأحكام وجدول الرسوم وسياسة الاسترداد (عربي / إنجليزي)
+   مراقبة إعدادات المنصة (العملة + إيميل خدمة العملاء + رابط فيسبوك + مجانية المكاتب)
    ========================================================= */
-const TERMS_CONTENT = {
-  ar: {
-    trainers: `
-      <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
-      <ul>
-        <li><strong>التوثيق الإلزامي:</strong> يتطلب الحساب رفع الأوراق المطلوبة وموافقة إدارة آفاق قبل النشر أو تقديم الكورسات.</li>
-        <li><strong>اعتماد الكورسات:</strong> لا يُنشر أي كورس (أونلاين أو أوفلاين) إلا بعد مراجعة وموافقة إدارة منصة آفاق.</li>
-        <li><strong>تسليم البريزنتيشن (العرض التقديمي):</strong> يُفضّل رفعه قبل المحاضرة بـ <strong>3 إلى 7 أيام</strong>، و<strong>الحد الأقصى الإجباري هو 48 ساعة</strong> قبل البدء (أونلاين وأوفلاين). في حال التأخر يصل إشعار لإدارة المنصة ويحق لها إيقاف أو تأجيل المحاضرة.</li>
-        <li><strong>الهوية البصرية (إجباري):</strong> وضع <strong>لوجو منصة آفاق الرسمي</strong> في شرائح البريزنتيشن للأونلاين، ووضع <strong>بنر آفاق الرسمي</strong> داخل قاعة التدريب للأوفلاين (يُحمَّل مباشرة من المنصة).</li>
-        <li><strong>سياسة الشهادات:</strong> تصدر باسم منصة آفاق؛ ويُكتب <em>«بالشراكة مع [اسم الأكاديمية/المركز]»</em> للأكاديميات والمراكز فقط، بينما <strong>لا يُذكر اسم المدرب الفردي</strong> على الشهادة.</li>
-        <li><strong>العمولة والمستحقات والسحب:</strong> عمولة منصة آفاق <strong>15%</strong>، والمستحقات تنزل في <strong>الرصيد المعلّق</strong> وتُتاح للسحب بعد انتهاء الكورس بالكامل. السحب حصري للمدربين والأكاديميات (بنك أو محفظة إلكترونية بنفس الاسم المسجل) خلال <strong>يوم عمل واحد</strong>.</li>
-      </ul>`,
-    companies: `
-      <h4>شروط الشركات ومكاتب إلحاق العمالة والسياحة والخدمات</h4>
-      <ul>
-        <li><strong>التوثيق الإلزامي:</strong> تُرفع الأوراق الرسمية (السجل التجاري / الترخيص) للمراجعة من الإدارة فقط لتفعيل الحساب والحصول على شارة <strong>«موثّق ✓»</strong> قبل تنفيذ أي إجراء داخل التطبيق.</li>
-        <li><strong>النشر والمصداقية:</strong> تتحمل الجهة المسؤولية القانونية الكاملة عن صحة الوظائف وعروض السفر والأسعار والمواعيد، مع حظر طلب أي رسوم غير معلنة أو مخالفة للقانون.</li>
-        <li><strong>سرية البيانات والتقييمات:</strong> حماية بيانات الـ CV والهواتف واجب إلزامي، والتقييم مقتصر على من قدّم أو حجز فعلياً عبر المنصة.</li>
-        <li><strong>الإعلانات المميزة والاشتراكات:</strong> تثبيت الإعلان المميز لمدة <strong>7 أيام مقابل 100 ج.م</strong> يُخصم من المحفظة ولا يُسترد بعد التفعيل.</li>
-      </ul>`,
-    users: `
-      <h4>شروط الباحثين عن عمل والمتدربين</h4>
-      <ul>
-        <li><strong>بدون توثيق أوراق:</strong> حساب الباحث عن عمل لا يتطلب رفع بطاقة أو سجل تجاري، ويُفعّل فوراً لبناء الـ CV والتقديم على الوظائف وحجز الكورسات.</li>
-        <li><strong>دقة البيانات:</strong> الالتزام بكتابة الاسم الرباعي بالإنجليزية بدقة لأنه يُطبع تلقائياً على الشهادات المعتمدة.</li>
-        <li><strong>استحقاق الشهادة:</strong> في الكورسات الأونلاين يُحتسب الحضور تلقائياً ويُشترط <strong>75% فأكتر</strong> للتأهل لاعتماد الشهادة.</li>
-        <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب طباعة الشهادة وختمها بختم آفاق الحقيقي مقابل <strong>300 ج.م</strong> وتُحدَّث حالتها في التحقق (QR).</li>
-      </ul>`,
-    refund: `
-      <h4>الدفع الإلكتروني (Paymob) وسياسة الاسترداد</h4>
-      <ul>
-        <li><strong>الشحن الأوتوماتيك:</strong> شحن المحفظة يتم عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية) أو التحويل المباشر.</li>
-        <li><strong>استرداد كامل 100%:</strong> عند إلغاء الكورس من جهة التدريب أو الإدارة، أو طلب المتدرب الإلغاء قبل بدء الكورس بـ <strong>48 ساعة على الأقل</strong>.</li>
-        <li><strong>النزاعات والبلاغات:</strong> بعد البدء أو خلال أقل من 48 ساعة، عند تقديم بلاغ رسمي على كورس يتم <strong>تجميد المبلغ المعلّق</strong> لحين فحص الإدارة للسجلات والشات والفصل العادل.</li>
-        <li><strong>الخدمات المنفّذة:</strong> رسوم الإعلانات المميزة والاشتراكات والشهادات الورقية غير قابلة للاسترداد بعد بدء التنفيذ.</li>
-      </ul>`,
-    moderation: `
-      <h4>الرقابة الإدارية ونظام الإنذارات والحظر (1 – 2 – 3)</h4>
-      <ul>
-        <li><strong>الرقابة والتدخل:</strong> يحق لإدارة آفاق مراجعة المنشورات والمحادثات والمحاضرات المباشرة، والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد أو حذف أي مخالفة مع أرشفتها.</li>
-        <li><strong>الإنذارات:</strong> الإنذار الأول والثاني تنبيه رسمي مسجّل، و<strong>الإنذار الثالث يؤدي لحظر الحساب</strong>.</li>
-        <li><strong>الحظر الفوري:</strong> التجميد الفوري للرصيد أو الحظر المباشر في حالات النصب أو التزوير أو طلب دفع أموال خارج المنصة.</li>
-      </ul>`
-  },
-  en: {
-    trainers: `
-      <h4>Trainers, Academies &amp; Training Centers</h4>
-      <ul>
-        <li><strong>Mandatory Verification:</strong> Documents must be submitted and approved by Admin before publishing or hosting courses.</li>
-        <li><strong>Presentation Deadline:</strong> Recommended 3–7 days prior; mandatory <strong>48-hour deadline</strong> before class (online &amp; offline).</li>
-        <li><strong>Visual Identity (Mandatory):</strong> Display the official <strong>Afaq Logo</strong> in online slides and the <strong>Afaq Banner</strong> in offline training rooms.</li>
-        <li><strong>Certificates:</strong> Issued under Afaq Platform; academies/centers appear as <em>"In Partnership with [Name]"</em> while solo trainers are never named on certificates.</li>
-        <li><strong>Commission &amp; Payouts:</strong> 15% commission. Earnings unlock after course completion. Withdrawals within <strong>1 business day</strong>.</li>
-      </ul>`,
-    companies: `
-      <h4>Companies, Recruitment, Tourism &amp; Travel Offices</h4>
-      <ul>
-        <li><strong>Mandatory Verification ✓:</strong> Upload commercial register/official license (private to Admin) to activate your account and receive the Verified badge.</li>
-        <li><strong>Accuracy:</strong> Entities bear full legal responsibility for job listings, travel packages, prices, and schedules.</li>
-        <li><strong>Privacy &amp; Featured Ads:</strong> Applicant CV/phone privacy is mandatory. Featured Ads (<strong>100 EGP / 7 days</strong>) are non-refundable once active.</li>
-      </ul>`,
-    users: `
-      <h4>Job Seekers &amp; Trainees</h4>
-      <ul>
-        <li><strong>No Document Verification Needed:</strong> Job seeker accounts are active immediately for CV building, job applications, and course bookings.</li>
-        <li><strong>Accurate English Name:</strong> Enter your full English name accurately for accredited certificates.</li>
-        <li><strong>Attendance:</strong> Minimum <strong>75% automated online attendance</strong> is required for certificate eligibility.</li>
-        <li><strong>Printed Copy:</strong> Hardcopy stamped certificate costs <strong>300 EGP</strong> and updates QR verification status.</li>
-      </ul>`,
-    refund: `
-      <h4>Paymob Payments &amp; Refund Policy</h4>
-      <ul>
-        <li><strong>Instant Deposits:</strong> Wallet top-ups via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets) or direct transfer.</li>
-        <li><strong>100% Refund:</strong> If a course is canceled by the provider/Admin, or canceled by the trainee at least <strong>48 hours</strong> before start.</li>
-        <li><strong>Disputes:</strong> Course reports freeze pending funds until Admin reviews logs and chat.</li>
-        <li><strong>Non-Refundable:</strong> Active Featured Ads, subscriptions, and printed certificates already in production.</li>
-      </ul>`,
-    moderation: `
-      <h4>Admin Oversight &amp; 3-Strike Policy</h4>
-      <ul>
-        <li><strong>Oversight:</strong> Afaq Management may review listings, chats, and live sessions, intervene officially, and archive violations.</li>
-        <li><strong>3 Strikes:</strong> Strikes 1 &amp; 2 are logged warnings; <strong>Strike 3 blocks the account</strong>.</li>
-        <li><strong>Instant Ban:</strong> Fraud, forgery, or off-platform payment requests trigger immediate freeze/ban.</li>
-      </ul>`
-  }
-};
+function startPlatformSettingsListener() {
+  if (settingsUnsub) return;
+  settingsUnsub = onSnapshot(doc(db, "settings", "transfer_accounts"), (snap) => {
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      state.platformConfig = {
+        ...state.platformConfig,
+        currencySymbol: d.currencySymbol || "ج.م",
+        officesFreeMode: d.officesFreeMode !== false,
+        supportEmail: String(d.supportEmail || "").trim(),
+        facebookUrl: String(d.facebookUrl || "").trim()
+      };
+      renderLegalEntryPoints();
+      renderAccountView();
+    }
+  }, () => {});
+}
+
+/* =========================================================
+   الشروط والأحكام وجدول الرسوم وسياسة الاسترداد والخصوصية (v29)
+   ========================================================= */
+function getTermsContent() {
+  const cur = escapeHtml(getCurrency());
+  return {
+    ar: {
+      trainers: `
+        <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
+        <ul>
+          <li><strong>التوثيق الإلزامي:</strong> يُشترط رفع المستندات الرسمية وموافقة إدارة آفاق قبل طرح أي كورس أو فتح بث مباشر.</li>
+          <li><strong>نظام التدريب:</strong> <strong>المدرب الفردي</strong> يقدّم كورسات <strong>أونلاين فقط</strong> داخل قاعة آفاق اللايف مع لوجو آفاق الإجباري. بينما <strong>مراكز التدريب والأكاديميات</strong> تقدّم كورسات أونلاين وأوفلاين وهجين مع تعليق <strong>بنر آفاق الرسمي</strong> داخل القاعة، ورفع صور وفيديوهات المحاضرة، والموافقة الإلزامية على حضور <strong>مراقب جودة من آفاق</strong>.</li>
+          <li><strong>مبلغ الجدية وإلغاء الكورس:</strong> عند رفع كورس يُخصم مبلغ جدية (100 ${cur} قابلة للتعديل من الإدارة). <strong>في حال ألغى المدرب أو الأكاديمية الكورس بنفسه في أي وقت بعد طرحه: يُخصم مبلغ الجدية بالكامل 100% (لا يُرد) وينزل تقييم إداري تلقائي (نجمة واحدة 1★)</strong> يقلل من تقييمه على المنصة. أما إذا رفضت الإدارة الكورس أو ألغته فيُرد مبلغ الجدية 100% دون أي تأثير على التقييم.</li>
+          <li><strong>مواعيد القاعة والجروب:</strong> يُغلق الاشتراك وتُفتح قاعة المحاضرة اللايف تلقائياً قبل البدء بـ <strong>3 ساعات</strong> (بتوقيت القاهرة)، ويُضاف المتدربون المؤكدون مباشرة لجروب الكورس (مع تحكم المدرب في فتحه وقفله). وفي حال تأخر المدرب عن دخول المحاضرة يصل تنبيه فوري لإدارة آفاق.</li>
+          <li><strong>التسويق والشهادات:</strong> تُنشر الكورسات وتُسوّق باسم <strong>منصة آفاق</strong>. الشهادات تصدر بالإنجليزية مع كود QR بعد تأكيد الحضور وموافقة الإدارة فقط (باسم الشراكة للمراكز فقط، ولا يُكتب اسم المدرب الفردي).</li>
+          <li><strong>العمولة والسحب الحصري:</strong> عمولة آفاق <strong>15%</strong>، والمستحقات تنزل بالرصيد المعلّق وتُفك بعد انتهاء الكورس. <strong>السحب حصري للمدربين ومراكز التدريب فقط</strong> خلال <strong>يوم عمل واحد</strong> عبر حساب بنكي أو محفظة إلكترونية.</li>
+        </ul>`,
+      companies: `
+        <h4>شروط الشركات ومكاتب إلحاق العمالة والسياحة والخدمات</h4>
+        <ul>
+          <li><strong>التوثيق الإلزامي:</strong> تُرفع الأوراق الرسمية (سري للإدارة فقط) للحصول على شارة <strong>«موثّق ✓»</strong> قبل النشر أو إرسال طلبات العمالة.</li>
+          <li><strong>مكاتب إلحاق العمالة والسياحة:</strong> التسجيل والنشر <strong>مجاني حالياً</strong> بعد التوثيق، ويمكن للمكتب <strong>⭐ تمييز إعلانه</strong> وقت النشر أو بعده عبر المحفظة، كما يمكنه طلب عمالة من آفاق بشات مباشر.</li>
+          <li><strong>الشركات (داخل وخارج مصر):</strong> التسجيل مجاني وتظهر في الدليل، ويُحظر النشر المباشر؛ ويمكنها تصفح <strong>الباحثين عن عمل</strong> مباشرة وإرسال <strong>«طلب عمالة من آفاق»</strong> ليُفتح شات متابعة مباشر مع إدارة آفاق.</li>
+          <li><strong>المصداقية والقانون:</strong> الالتزام التام بقانون العمل (عمولة إلحاق العمالة بحد أقصى 2% من راتب السنة الأولى بعد استلام العقد الموثّق) وعدم تحصيل أي مبالغ مخالفة.</li>
+        </ul>`,
+      users: `
+        <h4>شروط الباحثين عن عمل والمتدربين</h4>
+        <ul>
+          <li><strong>بدون توثيق أوراق:</strong> حساب الباحث عن عمل نشط فوراً لبناء الـ CV الملون (A4 + QR)، نشر إعلان باحث (مع خيار التمييز)، التقديم على الوظائف، وحجز الكورسات.</li>
+          <li><strong>الاسم الرباعي بالإنجليزية:</strong> يُرجى كتابته بدقة عند حجز أي كورس لأنه يُطبع على شهادة آفاق الرسمية.</li>
+          <li><strong>غلق الاشتراك والحضور:</strong> يُغلق الاشتراك قبل بدء الكورس بـ <strong>3 ساعات</strong> وتُفتح القاعة اللايف تلقائياً؛ ويُحتسب الحضور الأونلاين تلقائياً (يُشترط <strong>75% فأكتر</strong> لاستحقاق الشهادة بعد موافقة الإدارة).</li>
+          <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب شهادة ورقية مختومة بختم آفاق الحقيقي وتُحدّث حالتها في فحص الـ QR.</li>
+        </ul>`,
+      refund: `
+        <h4>المحفظة والدفع (Paymob والبدائل) وسياسة الاسترداد</h4>
+        <ul>
+          <li><strong>الإيداع الأساسي (فوري):</strong> شحن المحفظة عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية).</li>
+          <li><strong>خيارات الإيداع البديلة (3 وسائل):</strong> (1) <strong>محفظة إلكترونية</strong> (التحويل من نفس رقم المستخدم وإرفاق الإيصال)، (2) <strong>إنستا باي InstaPay</strong> (عبر الرابط المباشر أو العنوان وإرفاق الإيصال)، (3) <strong>حساب بنكي</strong> (من حساب باسم المستخدم مع رقم المرجع والإيصال).</li>
+          <li><strong>استرداد المتدرب عند الإلغاء:</strong> إذا ألغى المتدرب حجزه <strong>قبل بدء الكورس بـ 24 ساعة أو أكثر</strong> ← يُخصم <strong>15%</strong> رسوم إدارية ويُرد <strong>85%</strong> فوراً لمحفظته داخل التطبيق. وخلال آخر 24 ساعة قبل البدء يُغلق الإلغاء. وإذا ألغى المدرب/المركز أو الإدارة الكورس ← يسترد المتدرب <strong>100%</strong> لمحفظته.</li>
+          <li><strong>السحب من المحفظة:</strong> متاح <strong>حصرياً للمدربين ومراكز التدريب فقط</strong> (حساب بنكي أو محفظة إلكترونية) ويُنفذ خلال <strong>يوم عمل واحد</strong>.</li>
+          <li><strong>الخدمات المنفّذة:</strong> رسوم تمييز الإعلانات والشهادات الورقية لا تُسترد بعد التفعيل أو بدء الطباعة.</li>
+        </ul>`,
+      moderation: `
+        <h4>الرقابة الإدارية ونظام الإنذارات والخصوصية</h4>
+        <ul>
+          <li><strong>الرقابة والتدخل الفوري:</strong> يحق لإدارة آفاق متابعة المنشورات والمحادثات والقاعات اللايف والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد رصيد أي كورس عليه بلاغ مفتوح لحين الفصل العادل.</li>
+          <li><strong>نظام الإنذارات والحظر:</strong> الإنذار الأول والثاني تنبيه مسجّل، والثالث حظر الحساب؛ ويُطبّق الحظر الفوري في حالات النصب أو التزوير أو طلب الدفع خارج المنصة.</li>
+          <li><strong>الخصوصية وحذف الحساب:</strong> تُستخدم الكاميرا والميكروفون حصرياً داخل قاعة المحاضرات اللايف وماسح الـ QR وتصوير مستندات التوثيق. وتُحفظ أوراق التوثيق بسرية تامة للإدارة فقط، ويمكنك في أي وقت طلب حذف حسابك نهائياً من «حسابي».</li>
+        </ul>`
+    },
+    en: {
+      trainers: `
+        <h4>Trainers, Academies &amp; Training Centers</h4>
+        <ul>
+          <li><strong>Mandatory Verification:</strong> Official documents must be verified by Admin before submitting courses or going live.</li>
+          <li><strong>Delivery Rules:</strong> Solo trainers deliver <strong>Online Only</strong> in Afaq Live Room with the mandatory Afaq logo. Training centers may deliver Online, Offline, or Hybrid with the Afaq printed banner, hall photos/videos, and mandatory consent for Afaq Quality Observer visits.</li>
+          <li><strong>Seriousness Deposit &amp; Cancellation Penalty:</strong> Publishing requires a seriousness deposit (default 100 ${cur}). <strong>If a Trainer or Academy cancels a course at any time after submission, 100% of the deposit is forfeited and an automatic 1★ administrative rating is applied</strong> to their profile. If Admin rejects/cancels, 100% of the deposit is refunded with no rating impact.</li>
+          <li><strong>3-Hour Cutoff &amp; Live Room:</strong> Registration closes and the Live Classroom opens automatically <strong>3 hours before</strong> each lecture (Cairo time). Confirmed trainees immediately join the course group chat (locked/unlocked by the trainer). Late trainer entry triggers an instant Admin alert.</li>
+          <li><strong>Certificates &amp; Exclusive Payouts:</strong> Issued in English with QR only after attendance confirmation &amp; Admin approval. Commission is <strong>15%</strong>. Withdrawals are <strong>exclusively for Trainers &amp; Centers</strong> within <strong>1 business day</strong> (Bank Account or E-Wallet).</li>
+        </ul>`,
+      companies: `
+        <h4>Companies, Recruitment Agencies, Tourism &amp; Travel Services</h4>
+        <ul>
+          <li><strong>Mandatory Verification ✓:</strong> Documents (private to Admin) are required to activate your verified account.</li>
+          <li><strong>Recruitment &amp; Tourism Offices:</strong> Registration and posting are <strong>currently free</strong> after verification, with paid <strong>⭐ Featured Ads</strong> available at posting or later.</li>
+          <li><strong>Companies (Local &amp; Abroad):</strong> Free registration and directory listing; no direct posting. May browse Job Seekers and submit <strong>Manpower Requests</strong> with direct Admin follow-up chat.</li>
+        </ul>`,
+      users: `
+        <h4>Job Seekers &amp; Trainees</h4>
+        <ul>
+          <li><strong>No Document Verification:</strong> Active immediately for bilingual A4+QR CV, seeker listings (with optional featuring), job applications, and course bookings.</li>
+          <li><strong>Attendance &amp; Certificates:</strong> Enrollment closes 3 hours prior; online attendance is tracked automatically (<strong>75%+</strong> required for Admin-approved QR certificates).</li>
+        </ul>`,
+      refund: `
+        <h4>Wallet (Paymob &amp; Alternatives) &amp; Refund Policy</h4>
+        <ul>
+          <li><strong>Primary Deposit:</strong> Instant top-up via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets).</li>
+          <li><strong>3 Alternative Deposits:</strong> E-Wallet, InstaPay (direct link/handle), or Bank Transfer with receipt upload from an account/number matching the user.</li>
+          <li><strong>Trainee Refunds:</strong> Canceling <strong>24+ hours before course start</strong> deducts a <strong>15% fee</strong> and refunds <strong>85%</strong> to your in-app wallet. Within 24 hours, cancellation is closed. Provider/Admin cancellation issues a <strong>100% refund</strong>.</li>
+          <li><strong>Withdrawals:</strong> Exclusively for Trainers &amp; Training Centers within <strong>1 business day</strong> via Bank Account or E-Wallet.</li>
+        </ul>`,
+      moderation: `
+        <h4>Admin Oversight, Strikes &amp; Privacy</h4>
+        <ul>
+          <li><strong>Oversight:</strong> Afaq Management may inspect listings, chats, and live classrooms, freeze disputed course balances, and apply a 3-strike policy (instant ban for fraud or off-platform payment solicitation).</li>
+          <li><strong>Privacy &amp; Deletion:</strong> Camera/microphone are used solely for Live Classrooms, QR scanning, and verification capture. You may request permanent account deletion anytime from your Account tab.</li>
+        </ul>`
+    }
+  };
+}
 
 function getRoleRegistrationSummary(role) {
   const isAr = state.lang === "ar";
+  const cur = escapeHtml(getCurrency());
   if (role === "trainer" || role === "center") {
     return isAr
-      ? `<strong>📌 شروط مهمة للمدربين والمراكز:</strong>
+      ? `<strong>📌 شروط المدربين ومراكز التدريب:</strong>
          <ul>
-           <li><strong>التوثيق إلزامي</strong> برفع البطاقة/المستندات وموافقة الإدارة قبل بدء العمل.</li>
-           <li>رفع البريزنتيشن قبل المحاضرة بـ <strong>3–7 أيام (وبحد أقصى 48 ساعة)</strong> مع لوجو/بنر آفاق.</li>
-           <li>عمولة المنصة <strong>15%</strong>، والسحب خلال يوم عمل بعد انتهاء الكورس بنفس اسم الحساب المسجل.</li>
+           <li><strong>التوثيق إلزامي</strong> قبل نشر أي كورس. ${role === "trainer" ? "المدرب الفردي أونلاين فقط." : "المركز أونلاين وأوفلاين بإقرار مراقب الجودة وبنر آفاق."}</li>
+           <li>إلغاء الكورس من جهتك في أي وقت يؤدي لـ <strong>خصم مبلغ الجدية 100% (100 ${cur}) ونزول تقييم إداري (1★)</strong>.</li>
+           <li>العمولة <strong>15%</strong> والسحب حصري للمدربين والمراكز (بنك أو محفظة) خلال يوم عمل بعد انتهاء الكورس.</li>
          </ul>`
-      : `<strong>📌 Key Rules for Trainers &amp; Academies:</strong>
+      : `<strong>📌 Trainers &amp; Centers Summary:</strong>
          <ul>
-           <li><strong>Mandatory verification</strong> required before hosting courses.</li>
-           <li>Upload presentation <strong>3–7 days prior (48h mandatory max)</strong> with Afaq Logo/Banner.</li>
-           <li><strong>15%</strong> commission; withdrawals within 1 business day after course completion.</li>
+           <li><strong>Mandatory verification</strong> required. ${role === "trainer" ? "Solo trainers: Online only." : "Centers: Online & Offline with Afaq banner & observer consent."}</li>
+           <li>Self-cancellation forfeits <strong>100% deposit + automatic 1★ rating penalty</strong>.</li>
+           <li><strong>15%</strong> commission; exclusive withdrawals within 1 business day (Bank/E-Wallet).</li>
          </ul>`;
   }
-  if (["company", "agency", "tourism", "service"].includes(role)) {
+  if (role === "company") {
     return isAr
-      ? `<strong>📌 شروط مهمة للشركات ومكاتب إلحاق العمالة والسياحة:</strong>
+      ? `<strong>📌 شروط الشركات (داخل وخارج مصر):</strong>
          <ul>
-           <li><strong>التوثيق إلزامي</strong> برفع السجل التجاري/الترخيص (سري للإدارة فقط) قبل تنفيذ أي إجراء داخل التطبيق.</li>
-           <li>الالتزام التام بمصداقية الوظائف وعروض السفر وعدم طلب أي رسوم غير معلنة.</li>
-           <li>حماية سرية بيانات الـ CV والالتزام بمواعيد المقابلات المرسلة عبر المنصة.</li>
+           <li><strong>التسجيل مجاني</strong> مع توثيق الأوراق الرسمية (سري للإدارة فقط).</li>
+           <li>تتيح تصفح <strong>الباحثين عن عمل</strong> وإرسال <strong>«طلب عمالة من آفاق»</strong> بشات متابعة مباشر (بدون نشر مباشر).</li>
          </ul>`
-      : `<strong>📌 Key Rules for Companies, Agencies &amp; Tourism:</strong>
+      : `<strong>📌 Companies Summary:</strong>
          <ul>
-           <li><strong>Mandatory verification</strong> required before taking actions inside the app.</li>
-           <li>Full accuracy in jobs &amp; travel offers; undisclosed fees are strictly prohibited.</li>
-           <li>Respect applicant CV privacy and honor scheduled interviews.</li>
+           <li><strong>Free registration</strong> with mandatory document verification.</li>
+           <li>Browse Job Seekers &amp; submit <strong>Manpower Requests</strong> with direct Admin chat (no direct posting).</li>
+         </ul>`;
+  }
+  if (["agency", "tourism", "service"].includes(role)) {
+    return isAr
+      ? `<strong>📌 شروط مكاتب إلحاق العمالة والسياحة وخدمات السفر:</strong>
+         <ul>
+           <li><strong>التوثيق إلزامي</strong>، والتسجيل والنشر <strong>مجاني حالياً</strong> بعد التوثيق مع إمكانية ⭐ تمييز الإعلان.</li>
+           <li>الالتزام التام بقانون العمل وعدم تحصيل أي رسوم مخالفة قبل استلام العقد الموثّق.</li>
+         </ul>`
+      : `<strong>📌 Agencies &amp; Tourism Offices:</strong>
+         <ul>
+           <li><strong>Mandatory verification</strong>; posting is <strong>currently free</strong> with optional ⭐ Featured Ads.</li>
+           <li>Full compliance with labor &amp; travel laws is strictly required.</li>
          </ul>`;
   }
   return isAr
-    ? `<strong>📌 إرشادات للباحثين عن عمل والمتدربين:</strong>
+    ? `<strong>📌 إرشادات الباحثين عن عمل والمتدربين:</strong>
        <ul>
-         <li><strong>لا يحتاج توثيق أوراق:</strong> حسابك يُفعّل فوراً لإنشاء الـ CV والتقديم على الوظائف وحجز الكورسات.</li>
-         <li>كتابة اسمك الرباعي بالإنجليزية بدقة لإصدار شهادات آفاق المعتمدة (حضور <strong>75% فأكتر</strong> للأونلاين).</li>
-         <li>يتم الدفع للكورسات عبر منصة آفاق فقط لضمان حقك وسياسة الاسترداد.</li>
+         <li><strong>لا يحتاج توثيق أوراق:</strong> حسابك نشط فوراً للـ CV والوظائف وحجز الكورسات.</li>
+         <li>عند إلغاء حجز كورس قبل البدء بـ 24 ساعة أو أكثر يُخصم <strong>15%</strong> ويُرد <strong>85%</strong> لمحفظتك (و100% لو ألغاه المدرب/الإدارة).</li>
        </ul>`
-    : `<strong>📌 Guidelines for Job Seekers &amp; Trainees:</strong>
+    : `<strong>📌 Job Seekers &amp; Trainees:</strong>
        <ul>
-         <li><strong>No verification documents needed:</strong> Your account is active immediately.</li>
-         <li>Enter accurate profile details &amp; full English name for accredited certificates.</li>
-         <li>All course payments go strictly through Afaq to protect your refund rights.</li>
+         <li><strong>No verification needed:</strong> Active immediately for CV, jobs &amp; courses.</li>
+         <li>Course cancellation 24h+ prior refunds <strong>85%</strong> (15% fee) to your wallet (100% if provider cancels).</li>
        </ul>`;
 }
 
@@ -370,9 +428,212 @@ function updateRegisterTermsBox() {
   }
 }
 
+/* =========================================================
+   نافذة اختيار نوع الحساب والموافقة على الشروط الإجبارية لأول دخول (Google + Email)
+   ========================================================= */
+function ensureOnboardingModalDom() {
+  if (document.getElementById("onboardingRoleModal")) return;
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `
+    <div id="onboardingRoleModal" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 id="onboardModalTitle">👋 مرحباً بك في آفاق — اختر نوع حسابك</h3>
+        </div>
+        <div class="modal-body" id="onboardModalBody"></div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+}
+
+function openOnboardingRoleModal() {
+  if (!state.user || isSuperAdminUser(state.user)) return;
+  ensureOnboardingModalDom();
+  const modal = document.getElementById("onboardingRoleModal");
+  const titleEl = document.getElementById("onboardModalTitle");
+  const bodyEl = document.getElementById("onboardModalBody");
+  if (!modal || !bodyEl) return;
+
+  const isAr = state.lang === "ar";
+  let chosenRole = state.userData?.role || "seeker";
+
+  const roleOptions = [
+    { id: "seeker", icon: "👤", ar: "باحث عن عمل / متدرب", subAr: "نشط فوراً بدون توثيق أوراق", en: "Job Seeker / Trainee", subEn: "Active immediately" },
+    { id: "agency", icon: "✈️", ar: "مكتب إلحاق عمالة", subAr: "نشر مجاني حالياً بعد التوثيق", en: "Recruitment Agency", subEn: "Verified posting" },
+    { id: "tourism", icon: "🌍", ar: "شركة سياحة وتأشيرات", subAr: "نشر مجاني حالياً بعد التوثيق", en: "Tourism & Visas", subEn: "Verified posting" },
+    { id: "company", icon: "🏢", ar: "شركة (داخل / خارج مصر)", subAr: "تصفح الباحثين وطلب عمالة من آفاق", en: "Company (Local/Abroad)", subEn: "Manpower requests" },
+    { id: "trainer", icon: "🎤", ar: "مدرب معتمد", subAr: "كورسات أونلاين فقط + سحب أرباح", en: "Verified Trainer", subEn: "Online courses + payouts" },
+    { id: "center", icon: "🏫", ar: "مركز تدريب / أكاديمية", subAr: "أونلاين وأوفلاين + سحب أرباح", en: "Training Center / Academy", subEn: "Online & Offline + payouts" },
+    { id: "service", icon: "📑", ar: "مكتب خدمات سفر", subAr: "ترجمة وتصديقات وخدمات سفر", en: "Travel Services Office", subEn: "Attestation & travel docs" }
+  ];
+
+  if (titleEl) {
+    titleEl.textContent = isAr
+      ? "👋 خطوة واحدة لإكمال حسابك — اختر نوع الحساب"
+      : "👋 One Step to Activate — Choose Your Account Type";
+  }
+
+  const renderContent = () => {
+    bodyEl.innerHTML = `
+      <p class="muted-sm" style="margin-top:0;margin-bottom:8px">
+        ${isAr
+          ? "اختر صفتك الحقيقية على منصة آفاق لتفعيل الصلاحيات المناسبة لحسابك:"
+          : "Select your account type to activate the right permissions on Afaq:"}
+      </p>
+      <div class="onboard-role-grid">
+        ${roleOptions.map((r) => `
+          <button type="button" class="onboard-role-opt ${chosenRole === r.id ? "selected" : ""}" data-onb-role="${r.id}">
+            <strong>${r.icon} ${isAr ? r.ar : r.en}</strong>
+            <span>${isAr ? r.subAr : r.subEn}</span>
+          </button>
+        `).join("")}
+      </div>
+
+      <div class="register-terms-box" style="margin:8px 0">
+        <div class="terms-summary-box">${getRoleRegistrationSummary(chosenRole)}</div>
+        <button type="button" id="btnOnbFullTerms" class="terms-inline-link" style="margin-top:6px">
+          ${isAr ? "📜 قراءة الشروط والأحكام وسياسة الاسترداد الكاملة ←" : "📜 Read Full Terms & Refund Policy →"}
+        </button>
+        <label class="checkbox-row" style="margin-top:8px;font-weight:800;font-size:12.5px">
+          <input type="checkbox" id="chkOnbAgree" />
+          <span>${isAr ? "قرأت وأوافق على شروط ومعايير وسياسة استرداد منصة آفاق *" : "I agree to Afaq Platform Terms & Refund Policy *"}</span>
+        </label>
+      </div>
+
+      <div id="onbErr" class="error-msg hidden" style="margin-bottom:8px"></div>
+      <button type="button" id="btnOnbSaveContinue" class="btn-primary full-width">
+        ${isAr ? "تأكيد نوع الحساب والمتابعة ✓" : "Confirm Account Type & Continue ✓"}
+      </button>
+    `;
+
+    bodyEl.querySelectorAll("[data-onb-role]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        chosenRole = btn.dataset.onbRole;
+        renderContent();
+      });
+    });
+
+    bodyEl.querySelector("#btnOnbFullTerms")?.addEventListener("click", () => {
+      const tab = ["trainer", "center"].includes(chosenRole)
+        ? "trainers"
+        : ["company", "agency", "tourism", "service"].includes(chosenRole)
+          ? "companies"
+          : "users";
+      openTermsModal(tab);
+    });
+
+    bodyEl.querySelector("#btnOnbSaveContinue")?.addEventListener("click", async () => {
+      const errEl = bodyEl.querySelector("#onbErr");
+      if (!bodyEl.querySelector("#chkOnbAgree")?.checked) {
+        errEl.textContent = isAr
+          ? "يرجى وضع علامة صح للموافقة على الشروط والأحكام وسياسة الاسترداد أولاً."
+          : "Please check the box to agree to the Terms & Refund Policy first.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const saveBtn = bodyEl.querySelector("#btnOnbSaveContinue");
+      saveBtn.disabled = true;
+      try {
+        await updateDoc(doc(db, "users", state.user.uid), {
+          role: chosenRole,
+          roleConfirmed: true,
+          needsOnboarding: false,
+          termsAccepted: true,
+          termsAcceptedAtMs: Date.now()
+        });
+        state.userData.role = chosenRole;
+        state.userData.roleConfirmed = true;
+        state.userData.needsOnboarding = false;
+        state.userData.termsAccepted = true;
+        modal.classList.add("hidden");
+        refreshAccountUI();
+        try { step3Mod?.initStep3?.(); } catch (_) {}
+
+        if (chosenRole !== "seeker" && !state.userData.verified) {
+          autoVerifyRedirectUid = state.user.uid;
+          window.AfaqStep3?.openAccountWithTab?.("verify");
+          showToast(
+            isAr
+              ? "🔒 تم حفظ نوع حسابك! يرجى رفع أوراق التوثيق الآن لتفعيل الصلاحيات."
+              : "🔒 Account type saved! Please upload verification documents now."
+          );
+        } else {
+          showToast(isAr ? "مرحباً بك في منصة آفاق! حسابك نشط الآن ✓" : "Welcome to Afaq! Your account is active ✓");
+        }
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+        saveBtn.disabled = false;
+      }
+    });
+  };
+
+  renderContent();
+  modal.classList.remove("hidden");
+}
+
+/* =========================================================
+   حذف الحساب نهائياً من داخل التطبيق (متطلب Google Play)
+   ========================================================= */
+async function handleInAppAccountDeletion() {
+  const isAr = state.lang === "ar";
+  if (!state.user || isSuperAdminUser(state.user)) {
+    showToast(isAr ? "لا يمكن حذف حساب المدير العام من هنا." : "Super Admin account cannot be deleted here.");
+    return;
+  }
+  const bal = Number(state.userData?.balanceEGP || 0);
+  const pend = Number(state.userData?.pendingBalanceEGP || 0);
+  if (bal > 0 || pend > 0) {
+    showToast(
+      isAr
+        ? `⛔ يوجد رصيد في حسابك (${bal + pend} ${getCurrency()}). يرجى تصفية رصيدك أو التواصل مع خدمة العملاء قبل حذف الحساب.`
+        : `⛔ Your account has an active balance. Please settle it with support before deleting your account.`
+    );
+    return;
+  }
+
+  const ok = await showConfirm({
+    title: isAr ? "🗑️ تأكيد حذف الحساب نهائياً" : "🗑️ Permanently Delete Account",
+    bodyHtml: isAr
+      ? "سيتم حذف ملفك وبياناتك على منصة آفاق بشكل نهائي ولا يمكن التراجع عن هذا الإجراء. هل أنت متأكد؟"
+      : "Your profile and account data on Afaq will be permanently deleted. This action cannot be undone. Proceed?",
+    okText: isAr ? "نعم، احذف حسابي" : "Yes, Delete My Account",
+    cancelText: isAr ? "تراجع" : "Cancel"
+  });
+  if (!ok) return;
+
+  try {
+    const uid = state.user.uid;
+    const email = state.user.email || "";
+    await addDoc(collection(db, "agency_requests"), {
+      requestType: "account_deletion_log",
+      userId: uid,
+      userEmail: email,
+      status: "completed",
+      createdAt: serverTimestamp(),
+      createdAtMs: Date.now()
+    }).catch(() => {});
+    await deleteDoc(doc(db, "users", uid)).catch(() => {});
+    try {
+      await deleteUser(state.user);
+    } catch (_) {
+      await signOut(auth);
+    }
+    showToast(isAr ? "تم حذف حسابك وبياناتك بنجاح." : "Your account has been deleted.");
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+/* =========================================================
+   روابط الفوتر وحسابي (الشروط + إيميل خدمة العملاء + فيسبوك من الإدارة)
+   ========================================================= */
 function renderLegalEntryPoints() {
   const isAr = state.lang === "ar";
   const arrow = isAr ? "←" : "→";
+  const supportEmail = state.platformConfig?.supportEmail || "";
+  const facebookUrl = state.platformConfig?.facebookUrl || "";
 
   const footer = document.getElementById("afaqHomeFooter");
   if (footer) {
@@ -388,7 +649,14 @@ function renderLegalEntryPoints() {
         <span class="afaq-footer-dot">•</span>
         <a class="afaq-footer-link" href="./delete-account.html" target="_blank" rel="noopener">${isAr ? "حذف الحساب" : "Delete Account"}</a>
       </div>
-      <div>${isAr ? "© منصة آفاق — جميع الحقوق محفوظة" : "© Afaq Platform — All rights reserved"}</div>
+      ${(supportEmail || facebookUrl) ? `
+        <div class="afaq-footer-links" style="margin-top:6px">
+          ${supportEmail ? `<a class="afaq-footer-link" href="mailto:${escapeHtml(supportEmail)}">✉️ ${isAr ? "خدمة العملاء:" : "Support:"} ${escapeHtml(supportEmail)}</a>` : ""}
+          ${(supportEmail && facebookUrl) ? `<span class="afaq-footer-dot">•</span>` : ""}
+          ${facebookUrl ? `<a class="afaq-footer-link" href="${escapeHtml(facebookUrl)}" target="_blank" rel="noopener">📘 ${isAr ? "صفحة آفاق الرسمية على فيسبوك" : "Official Afaq Facebook Page"}</a>` : ""}
+        </div>
+      ` : ""}
+      <div style="margin-top:5px">${isAr ? "© منصة آفاق — جميع الحقوق محفوظة" : "© Afaq Platform — All rights reserved"}</div>
     `;
     footer.querySelectorAll("[data-open-terms]").forEach((btn) => {
       btn.addEventListener("click", () => openTermsModal(btn.dataset.openTerms));
@@ -405,33 +673,53 @@ function renderLegalEntryPoints() {
         : "users";
 
     legalCard.innerHTML = `
-      <h4 class="account-legal-title">⚖️ ${isAr ? "الشروط والأحكام والخصوصية" : "Terms, Privacy & Policies"}</h4>
+      <h4 class="account-legal-title">⚖️ ${isAr ? "الشروط والأحكام وخدمة العملاء" : "Terms, Support & Privacy"}</h4>
       <div class="account-legal-list">
         <button type="button" class="account-legal-row" data-open-terms="${defaultTab}">
           <span>📜 ${isAr ? "الشروط والأحكام ومعايير الاستخدام" : "Terms & Platform Standards"}</span>
           <span class="account-legal-arrow">${arrow}</span>
         </button>
         <button type="button" class="account-legal-row" data-open-terms="refund">
-          <span>💳 ${isAr ? "جدول الرسوم والدفع وسياسة الاسترداد" : "Fees, Payments & Refund Policy"}</span>
+          <span>💳 ${isAr ? "المحفظة والدفع وسياسة الاسترداد" : "Wallet, Payments & Refund Policy"}</span>
           <span class="account-legal-arrow">${arrow}</span>
         </button>
         <button type="button" class="account-legal-row" data-open-terms="moderation">
-          <span>🛡️ ${isAr ? "الرقابة الإدارية ونظام الإنذارات" : "Admin Oversight & Strike Policy"}</span>
+          <span>🛡️ ${isAr ? "الرقابة الإدارية والخصوصية" : "Admin Oversight & Privacy"}</span>
           <span class="account-legal-arrow">${arrow}</span>
         </button>
+        ${supportEmail ? `
+          <a class="account-legal-row" href="mailto:${escapeHtml(supportEmail)}" style="text-decoration:none">
+            <span>✉️ ${isAr ? `إيميل خدمة العملاء (${escapeHtml(supportEmail)})` : `Customer Service (${escapeHtml(supportEmail)})`}</span>
+            <span class="account-legal-arrow">${arrow}</span>
+          </a>
+        ` : ""}
+        ${facebookUrl ? `
+          <a class="account-legal-row" href="${escapeHtml(facebookUrl)}" target="_blank" rel="noopener" style="text-decoration:none">
+            <span>📘 ${isAr ? "صفحة منصة آفاق الرسمية على فيسبوك" : "Afaq Official Facebook Page"}</span>
+            <span class="account-legal-arrow">${arrow}</span>
+          </a>
+        ` : ""}
         <a class="account-legal-row" href="./privacy.html" target="_blank" rel="noopener" style="text-decoration:none">
           <span>🔒 ${isAr ? "سياسة الخصوصية وحماية البيانات" : "Privacy Policy"}</span>
           <span class="account-legal-arrow">${arrow}</span>
         </a>
-        <a class="account-legal-row" href="./delete-account.html" target="_blank" rel="noopener" style="text-decoration:none">
-          <span>🗑️ ${isAr ? "طلب حذف الحساب والبيانات" : "Request Account Deletion"}</span>
-          <span class="account-legal-arrow">${arrow}</span>
-        </a>
+        ${state.user && !isSuperAdminUser(state.user) ? `
+          <button type="button" id="btnInAppDeleteAccount" class="account-legal-row" style="color:#DC2626">
+            <span>🗑️ ${isAr ? "حذف حسابي وبياناتي نهائياً" : "Delete My Account Permanently"}</span>
+            <span class="account-legal-arrow">${arrow}</span>
+          </button>
+        ` : `
+          <a class="account-legal-row" href="./delete-account.html" target="_blank" rel="noopener" style="text-decoration:none">
+            <span>🗑️ ${isAr ? "طلب حذف الحساب والبيانات" : "Request Account Deletion"}</span>
+            <span class="account-legal-arrow">${arrow}</span>
+          </a>
+        `}
       </div>
     `;
     legalCard.querySelectorAll("[data-open-terms]").forEach((btn) => {
       btn.addEventListener("click", () => openTermsModal(btn.dataset.openTerms));
     });
+    legalCard.querySelector("#btnInAppDeleteAccount")?.addEventListener("click", handleInAppAccountDeletion);
   }
 }
 
@@ -443,27 +731,28 @@ function openTermsModal(defaultTab = "trainers") {
   if (!modal || !tabsBar || !bodyEl) return;
 
   const isAr = state.lang === "ar";
-  const dict = TERMS_CONTENT[isAr ? "ar" : "en"];
+  const allTerms = getTermsContent();
+  const dict = allTerms[isAr ? "ar" : "en"];
   if (titleEl) {
     titleEl.textContent = isAr
-      ? "📜 الشروط والأحكام وجدول الرسوم وسياسة الاسترداد — آفاق"
-      : "📜 Terms, Fees & Refund Policy — Afaq Platform";
+      ? "📜 الشروط والأحكام وسياسة الاسترداد والخصوصية — آفاق"
+      : "📜 Terms, Refund Policy & Privacy — Afaq Platform";
   }
 
   const tabs = isAr
     ? [
         ["trainers", "المدربون والمراكز"],
         ["companies", "الشركات والمكاتب"],
-        ["users", "المستخدمون"],
-        ["refund", "الدفع والاسترداد"],
-        ["moderation", "الرقابة والإنذارات"]
+        ["users", "الباحثون والمتدربون"],
+        ["refund", "المحفظة والاسترداد"],
+        ["moderation", "الرقابة والخصوصية"]
       ]
     : [
         ["trainers", "Trainers & Centers"],
         ["companies", "Companies & Agencies"],
-        ["users", "Users"],
-        ["refund", "Payments & Refund"],
-        ["moderation", "Moderation"]
+        ["users", "Seekers & Trainees"],
+        ["refund", "Wallet & Refund"],
+        ["moderation", "Moderation & Privacy"]
       ];
 
   const activeTab = dict[defaultTab] ? defaultTab : "trainers";
@@ -495,7 +784,7 @@ document.getElementById("btnOpenTermsFromAuth")?.addEventListener("click", () =>
 document.getElementById("authRole")?.addEventListener("change", updateRegisterTermsBox);
 
 /* =========================================================
-   الإشعارات
+   نظام الإشعارات الموحد + فلترة صلاحيات الموظفين (RBAC) + التوجيه الدقيق
    ========================================================= */
 function getLocalReadBroadcasts() {
   try { return new Set(JSON.parse(localStorage.getItem("afaq_read_all_notifs") || "[]")); }
@@ -505,7 +794,30 @@ function getLocalReadBroadcasts() {
 function markBroadcastReadLocally(id) {
   const set = getLocalReadBroadcasts();
   set.add(id);
-  localStorage.setItem("afaq_read_all_notifs", JSON.stringify(Array.from(set).slice(-100)));
+  localStorage.setItem("afaq_read_all_notifs", JSON.stringify(Array.from(set).slice(-150)));
+}
+
+function requiredPermForAdminNotif(n) {
+  const type = n?.type || "general";
+  if (n?.route?.adminTab) return n.route.adminTab;
+  if (type === "new_report") return "reports";
+  if (type === "office_verify_request") return "verify";
+  if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured", "course_booked", "booking_cancelled_user"].includes(type)) return "wallet";
+  if (["trainer_course_pending", "trainer_late_alert", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) return "courses";
+  if (type === "cert_approval_pending") return "certs";
+  if (type === "manpower_request") return "manpower";
+  if (type === "support_chat_message") return "support_chat";
+  return "super";
+}
+
+function canCurrentUserSeeNotif(n) {
+  if (!n) return false;
+  if (n.userId !== "ADMIN") return true;
+  if (isSuperAdminUser(state.user)) return true;
+  if (!state.isStaffUser) return false;
+  const need = requiredPermForAdminNotif(n);
+  if (need === "super") return false;
+  return state.staffPerms.includes(need);
 }
 
 function inferNotificationRoute(n) {
@@ -519,15 +831,21 @@ function inferNotificationRoute(n) {
     if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured", "course_booked", "booking_cancelled_user"].includes(type)) {
       return { tab: "account", subTab: "admin", adminTab: "wallet" };
     }
-    if (type === "trainer_course_pending") return { tab: "account", subTab: "admin", adminTab: "courses" };
+    if (["trainer_course_pending", "trainer_late_alert", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) {
+      return { tab: "account", subTab: "admin", adminTab: "courses" };
+    }
+    if (type === "cert_approval_pending") return { tab: "account", subTab: "admin", adminTab: "certs" };
     if (type === "manpower_request") return { tab: "account", subTab: "admin", adminTab: "manpower" };
+    if (type === "support_chat_message") return { tab: "chat", supportUid: n.senderUid || "" };
     if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
     return { tab: "account", subTab: "admin", adminTab: "verify" };
   }
 
   if (type === "new_application") return { tab: "jobs", jobsTab: "ats" };
-  if (type === "new_chat_message") return { tab: "chat" };
-  if (["topup_approved", "withdrawal_approved", "wallet_rejected", "deposit_refunded"].includes(type)) {
+  if (type === "new_chat_message") return { tab: "chat", chatId: n.chatId || "" };
+  if (type === "support_chat_message") return { tab: "chat", supportUid: state.user?.uid || "" };
+  if (type === "live_started") return { tab: "requests" };
+  if (["topup_approved", "withdrawal_approved", "wallet_rejected", "deposit_refunded", "trainer_penalty"].includes(type)) {
     return { tab: "account", subTab: "wallet" };
   }
   if (type === "cert_issued") return { tab: "account", subTab: "portfolio" };
@@ -541,6 +859,7 @@ function inferNotificationRoute(n) {
     "trainer_course_approved",
     "trainer_course_rejected",
     "office_verified",
+    "manpower_request",
     "report_resolved"
   ].includes(type)) {
     return { tab: "requests" };
@@ -577,40 +896,80 @@ function stopNotificationsListener() {
   updateNotificationsUI();
 }
 
+async function loadStaffPermissionsForUser(user) {
+  state.isStaffUser = false;
+  state.staffPerms = [];
+  if (!user?.email) return;
+  if (isSuperAdminUser(user)) {
+    state.isStaffUser = true;
+    state.staffPerms = ["verify", "wallet", "courses", "certs", "manpower", "reports", "support_chat", "settings"];
+    return;
+  }
+  try {
+    const emailKey = user.email.toLowerCase();
+    const sSnap = await getDoc(doc(db, "staff_roles", emailKey));
+    if (sSnap.exists() && sSnap.data()?.active !== false) {
+      state.isStaffUser = true;
+      state.staffPerms = Array.isArray(sSnap.data()?.perms) ? sSnap.data().perms : [];
+    }
+  } catch (_) {}
+}
+
 function startNotificationsListener(user) {
   stopNotificationsListener();
   const notifBtn = document.getElementById("btnNotifications");
   if (!user) { notifBtn?.classList.add("hidden"); return; }
   notifBtn?.classList.remove("hidden");
 
-  const targets = isSuperAdminUser(user) ? [user.uid, "ALL", "ADMIN"] : [user.uid, "ALL"];
+  const includeAdmin = isSuperAdminUser(user) || state.isStaffUser;
+  const targets = includeAdmin ? [user.uid, "ALL", "ADMIN"] : [user.uid, "ALL"];
   const q = query(collection(db, "notifications"), where("userId", "in", targets));
 
   state.notifUnsub = onSnapshot(q, (snap) => {
     state.notifications = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
+      .filter(canCurrentUserSeeNotif)
       .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
-      .slice(0, 50);
+      .slice(0, 60);
     updateNotificationsUI();
   }, () => {});
 }
 
 function isNotifUnread(n) {
-  if (n.userId === "ALL") return !getLocalReadBroadcasts().has(n.id);
+  if (n.userId === "ALL" || (n.userId === "ADMIN" && !isSuperAdminUser(state.user))) {
+    return !getLocalReadBroadcasts().has(n.id);
+  }
   return !n.read;
 }
 
 async function handleNotificationClick(n) {
   if (!n) return;
   if (isNotifUnread(n)) {
-    if (n.userId === "ALL") markBroadcastReadLocally(n.id);
-    else {
+    if (n.userId === "ALL" || (n.userId === "ADMIN" && !isSuperAdminUser(state.user))) {
+      markBroadcastReadLocally(n.id);
+    } else {
       try { await updateDoc(doc(db, "notifications", n.id), { read: true }); } catch (_) {}
     }
     updateNotificationsUI();
   }
   document.getElementById("notificationsModal")?.classList.add("hidden");
   const route = inferNotificationRoute(n);
+
+  // توجيه مباشر للقاعة اللايف لو الإشعار فيه sessionId
+  if (route?.liveSessionId && window.AfaqLiveRoom?.openLiveClassroom) {
+    window.AfaqLiveRoom.openLiveClassroom(route.liveSessionId);
+    return;
+  }
+  // توجيه مباشر لشات الدعم الفني
+  if (route?.supportUid !== undefined && window.AfaqStudios?.openSupportChatThread) {
+    window.AfaqStudios.openSupportChatThread(route.supportUid || state.user?.uid || "", route.supportName || "الدعم الفني");
+    return;
+  }
+  // توجيه مباشر لمحادثة دردشة أو طلب عمالة أو جروب كورس
+  if (route?.tab === "chat" && route?.chatId && window.AfaqStep3?.openChatById) {
+    window.AfaqStep3.openChatById(route.chatId, route.peerName || "");
+    return;
+  }
   if (window.AfaqStep3?.navigateFromNotification) {
     window.AfaqStep3.navigateFromNotification(route);
   } else if (route?.tab) {
@@ -666,8 +1025,11 @@ document.getElementById("btnNotifications")?.addEventListener("click", () => {
 
 document.getElementById("btnMarkAllRead")?.addEventListener("click", async () => {
   for (const n of state.notifications.filter(isNotifUnread)) {
-    if (n.userId === "ALL") markBroadcastReadLocally(n.id);
-    else { try { await updateDoc(doc(db, "notifications", n.id), { read: true }); } catch (_) {} }
+    if (n.userId === "ALL" || (n.userId === "ADMIN" && !isSuperAdminUser(state.user))) {
+      markBroadcastReadLocally(n.id);
+    } else {
+      try { await updateDoc(doc(db, "notifications", n.id), { read: true }); } catch (_) {}
+    }
   }
   updateNotificationsUI();
 });
@@ -676,6 +1038,7 @@ function openTab(tabName) {
   const navTarget = tabName === "agencies" ? "home" : tabName;
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === navTarget));
   document.querySelectorAll(".tab-view").forEach((v) => v.classList.toggle("active", v.id === `tab-${tabName}`));
+  window.AfaqUX?.recordTabVisit?.(tabName);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -690,9 +1053,9 @@ function refreshAccountUI() {
 
 window.AfaqCore = {
   state, t, showToast, showConfirm, escapeHtml, formatRelativeTime,
-  translateText, createBilingualText, getLocalizedText,
+  translateText, createBilingualText, getLocalizedText, getCurrency,
   refreshAccountUI, sendNotification, isOfficeRole, isPageOwnerRole, getSubscriptionInfo, openTab,
-  openTermsModal
+  openTermsModal, openOnboardingRoleModal
 };
 
 function updateQrModalLabels() {
@@ -755,14 +1118,14 @@ async function checkCommercialRegisterExpiry(user, userData) {
         banner.className = "expiry-banner danger";
         banner.textContent = isAr
           ? "⛔ انتهت صلاحية مستنداتك/تصريحك الرسمي وتم إيقاف الحساب مؤقتاً. يرجى رفع الأوراق المجددة من (حسابي ← التوثيق)."
-          : "⛔ Your official documents/permit expired. Please upload renewed documents from Account > Verify.";
+          : "⛔ Your official documents expired. Please upload renewed documents from Account > Verify.";
         return;
       }
       if (daysLeft <= 7) {
         banner.className = "expiry-banner warn";
         banner.textContent = isAr
-          ? `⚠️ تنبيه: متبقي ${daysLeft} أيام على انتهاء صلاحية مستنداتك/تصريحك. يرجى رفع الأوراق المجددة قبل الإيقاف التلقائي.`
-          : `⚠️ Reminder: ${daysLeft} days left before your documents expire. Please upload renewed documents.`;
+          ? `⚠️ تنبيه: متبقي ${daysLeft} أيام على انتهاء صلاحية مستنداتك/تصريحك. يرجى رفع الأوراق المجددة.`
+          : `⚠️ Reminder: ${daysLeft} days left before your documents expire.`;
         const todayKey = `afaq_doc_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
         if (!localStorage.getItem(todayKey)) {
           localStorage.setItem(todayKey, "1");
@@ -772,7 +1135,7 @@ async function checkCommercialRegisterExpiry(user, userData) {
             titleAr: `تنبيه تجديد المستندات (متبقي ${daysLeft} أيام)`,
             titleEn: `Document Renewal Notice (${daysLeft} days left)`,
             bodyAr: "يرجى رفع الأوراق والتصاريح المجددة من شاشة التوثيق لاعتماد المدة الجديدة دون توقف حسابك.",
-            bodyEn: "Please upload your renewed documents in the Verify tab to extend validity.",
+            bodyEn: "Please upload renewed documents in the Verify tab.",
             route: { tab: "account", subTab: "verify" }
           });
         }
@@ -785,29 +1148,16 @@ async function checkCommercialRegisterExpiry(user, userData) {
   if (sub.needed && sub.active && sub.daysLeft > 0 && sub.daysLeft <= 3) {
     banner.className = "expiry-banner warn";
     banner.textContent = isAr
-      ? `⏳ تنبيه: متبقي ${sub.daysLeft} أيام على انتهاء اشتراكك/الفترة المجانية. جدّد من المحفظة حتى لا ينزل مكتبك لآخر الصفحة كـ «غير مسجل من آفاق».`
-      : `⏳ Reminder: ${sub.daysLeft} days left in your subscription. Renew from Wallet to stay listed as verified.`;
-    const subKey = `afaq_sub_notif_${user.uid}_${new Date().toISOString().slice(0, 10)}`;
-    if (!localStorage.getItem(subKey)) {
-      localStorage.setItem(subKey, "1");
-      sendNotification({
-        userId: user.uid,
-        type: "sub_expiry_warning",
-        titleAr: `تنبيه تجديد الاشتراك (متبقي ${sub.daysLeft} أيام) ⏳`,
-        titleEn: `Subscription Renewal Notice (${sub.daysLeft} days left) ⏳`,
-        bodyAr: "اقترب موعد انتهاء اشتراك مكتبك على آفاق. اضغط هنا للتجديد حتى تظل في أعلى الدليل بعلامة التوثيق.",
-        bodyEn: "Your subscription is expiring soon. Tap here to renew and keep your top listing.",
-        route: { tab: "account", subTab: "verify" }
-      });
-    }
+      ? `⏳ تنبيه: متبقي ${sub.daysLeft} أيام على انتهاء اشتراكك. جدّد من المحفظة للاستمرار كجهة مسجّلة.`
+      : `⏳ Reminder: ${sub.daysLeft} days left in your subscription.`;
     return;
   }
 
   if (sub.needed && sub.status === "expired") {
     banner.className = "expiry-banner warn";
     banner.textContent = isAr
-      ? "⚠️ انتهى اشتراكك: تم نقل صفحتك لآخر القائمة بوسم «غير مسجل من آفاق». جدّد الاشتراك من (حسابي ← التوثيق والاشتراك) للعودة فوراً."
-      : "⚠️ Subscription expired: your page is now listed at the bottom as unregistered. Renew in Account > Verify.";
+      ? "⚠️ انتهى اشتراكك: جدّد من (حسابي ← التوثيق والاشتراك) للعودة فوراً."
+      : "⚠️ Subscription expired: renew in Account > Verify.";
     return;
   }
 
@@ -928,13 +1278,12 @@ document.getElementById("btnStartQrCam")?.addEventListener("click", async () => 
   const isAr = state.lang === "ar";
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     resEl?.classList.remove("hidden");
-    if (resEl) resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "المتصفح لا يدعم الكاميرا مباشرة. استخدم زر «مسح من صورة»." : "Camera not supported here. Use Scan from Image."}</strong>`;
+    if (resEl) resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "المتصفح لا يدعم الكاميرا مباشرة. استخدم زر «مسح من صورة»." : "Camera not supported. Use Scan from Image."}</strong>`;
     return;
   }
 
   stopQrCamera();
-  if (!("BarcodeDetector" in window)) await loadJsQrFallback();
-  else loadJsQrFallback();
+  await loadJsQrFallback();
 
   try {
     try {
@@ -983,10 +1332,7 @@ document.getElementById("btnStartQrCam")?.addEventListener("click", async () => 
 });
 
 document.getElementById("btnStopQrCam")?.addEventListener("click", stopQrCamera);
-
-document.getElementById("btnScanQrFile")?.addEventListener("click", () => {
-  document.getElementById("qrFileInput")?.click();
-});
+document.getElementById("btnScanQrFile")?.addEventListener("click", () => document.getElementById("qrFileInput")?.click());
 
 document.getElementById("qrFileInput")?.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
@@ -994,17 +1340,14 @@ document.getElementById("qrFileInput")?.addEventListener("change", async (e) => 
   const resEl = document.getElementById("certResult");
   const isAr = state.lang === "ar";
   stopQrCamera();
-
-  if (!("BarcodeDetector" in window)) await loadJsQrFallback();
-  else loadJsQrFallback();
+  await loadJsQrFallback();
 
   const img = new Image();
   const objUrl = URL.createObjectURL(file);
   img.onload = async () => {
     try {
       const maxDim = 1200;
-      let w = img.naturalWidth;
-      let h = img.naturalHeight;
+      let w = img.naturalWidth, h = img.naturalHeight;
       if (w > maxDim || h > maxDim) {
         const r = Math.min(maxDim / w, maxDim / h);
         w = Math.round(w * r);
@@ -1029,9 +1372,7 @@ document.getElementById("qrFileInput")?.addEventListener("change", async (e) => 
         resEl?.classList.remove("hidden");
         if (resEl) resEl.innerHTML = `<strong style="color:var(--danger)">${isAr ? "لم يتم العثور على كود QR واضح في الصورة." : "No clear QR code found in this image."}</strong>`;
       }
-    } catch (_) {
-      URL.revokeObjectURL(objUrl);
-    }
+    } catch (_) { URL.revokeObjectURL(objUrl); }
   };
   img.src = objUrl;
   e.target.value = "";
@@ -1106,7 +1447,7 @@ document.getElementById("btnForgotPassword")?.addEventListener("click", async ()
     await sendPasswordResetEmail(auth, email);
     showToast(
       isAr
-        ? "تم إرسال رابط تغيير كلمة المرور إلى بريدك الإلكتروني (راجع البريد الوارد أو الرسائل غير المرغوب فيها Spam)."
+        ? "تم إرسال رابط تغيير كلمة المرور إلى بريدك الإلكتروني (راجع الوارد أو Spam)."
         : "Password reset link sent to your email (check Inbox or Spam)."
     );
   } catch (err) {
@@ -1120,6 +1461,7 @@ document.getElementById("btnForgotPassword")?.addEventListener("click", async ()
 document.getElementById("btnGoogleLogin")?.addEventListener("click", async () => {
   const errEl = document.getElementById("authError");
   errEl.classList.add("hidden");
+  state.pendingFromEmailRegister = false;
   try { await signInWithPopup(auth, googleProvider); authModal.classList.add("hidden"); }
   catch (err) { errEl.textContent = err.message; errEl.classList.remove("hidden"); }
 });
@@ -1135,7 +1477,7 @@ document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) =
 
   if (state.isRegisterMode && !document.getElementById("authAgreeTerms")?.checked) {
     errEl.textContent = state.lang === "ar"
-      ? "يرجى وضع علامة صح للموافقة على شروط ومعايير منصة آفاق أولاً."
+      ? "يرجى وضع علامة صح للموافقة على شروط ومعايير وسياسة استرداد منصة آفاق أولاً."
       : "Please check the box to agree to Afaq Platform Terms first.";
     errEl.classList.remove("hidden");
     return;
@@ -1145,36 +1487,46 @@ document.getElementById("emailAuthForm")?.addEventListener("submit", async (e) =
     if (state.isRegisterMode) {
       state.pendingName = name;
       state.pendingRole = chosenRole || "seeker";
+      state.pendingFromEmailRegister = true;
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       if (name) await updateProfile(cred.user, { displayName: name });
     } else {
+      state.pendingFromEmailRegister = false;
       await signInWithEmailAndPassword(auth, email, pass);
     }
     authModal.classList.add("hidden");
-  } catch (err) { errEl.textContent = err.message; errEl.classList.remove("hidden"); }
+  } catch (err) {
+    state.pendingFromEmailRegister = false;
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  }
 });
 
 async function ensureUserDoc(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
+    const confirmedViaEmailForm = Boolean(state.pendingFromEmailRegister);
     const newUser = {
       name: state.pendingName || user.displayName || user.email.split("@")[0],
       email: user.email.toLowerCase(),
-      role: state.pendingRole || "seeker",
+      role: confirmedViaEmailForm ? (state.pendingRole || "seeker") : "seeker",
+      roleConfirmed: confirmedViaEmailForm,
+      needsOnboarding: !confirmedViaEmailForm && !isSuperAdminUser(user),
       balanceEGP: 0,
       pendingBalanceEGP: 0,
       isModerator: false,
       verified: false,
       afaqCertificates: [],
-      termsAccepted: true,
-      termsAcceptedAtMs: Date.now(),
+      termsAccepted: confirmedViaEmailForm,
+      termsAcceptedAtMs: confirmedViaEmailForm ? Date.now() : 0,
       createdAt: serverTimestamp(),
       createdAtMs: Date.now()
     };
     await setDoc(ref, newUser);
     state.pendingName = "";
     state.pendingRole = "seeker";
+    state.pendingFromEmailRegister = false;
     return newUser;
   }
   return snap.data();
@@ -1201,6 +1553,7 @@ function renderAccountView() {
   }
 
   const isAr = state.lang === "ar";
+  const cur = escapeHtml(getCurrency());
   const isAdmin = isSuperAdminUser(state.user);
   const role = state.userData?.role || "seeker";
   const isSeeker = !isAdmin && role === "seeker";
@@ -1220,7 +1573,9 @@ function renderAccountView() {
         : `<span class="status-badge status-pending">🔒 ${isAr ? "مطلوب توثيق الحساب لتفعيل الصلاحيات" : "Verification Required"}</span>`;
 
   let subBadge = "";
-  if (sub.needed) {
+  if (sub.status === "free_promo") {
+    subBadge = `<span class="status-badge status-approved">🎁 ${isAr ? "نشر مجاني مفعّل للمكتب" : "Free Posting Active"}</span>`;
+  } else if (sub.needed) {
     if (sub.status === "trial") subBadge = `<span class="status-badge status-pending">${t("subStatusTrial")} (${sub.daysLeft})</span>`;
     else if (sub.status === "active") subBadge = `<span class="status-badge status-approved">${t("subStatusActive")} (${sub.daysLeft})</span>`;
     else if (sub.status === "expired") subBadge = `<span class="badge-unregistered">غير مسجل من آفاق (منتهي)</span>`;
@@ -1230,7 +1585,7 @@ function renderAccountView() {
   const pendingBoxHtml = (isTrainingProvider || pendingBal > 0 || isAdmin)
     ? `<div class="wallet-box" style="background:#FFFBEB;border:1px solid #F59E0B;margin-top:6px">
          <span style="color:#92400E;font-weight:700">⏳ ${isAr ? "الرصيد المعلّق (الكورسات)" : "Pending Balance"}</span>
-         <span class="wallet-amount" style="color:#B45309">${pendingBal} ${t("egp")}</span>
+         <span class="wallet-amount" style="color:#B45309">${pendingBal} ${cur}</span>
        </div>`
     : "";
 
@@ -1238,7 +1593,7 @@ function renderAccountView() {
     <div class="agency-name-row" style="margin-bottom:6px"><h2 style="color:var(--navy)">${escapeHtml(state.userData.name)}</h2>${blueCheck}</div>
     <p class="muted-sm">${escapeHtml(state.user.email)} • <b>${roleLabel}</b></p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${statusTag}${subBadge}</div>
-    <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData.balanceEGP || 0} ${t("egp")}</span></div>
+    <div class="wallet-box"><span>${t("walletBalance")}</span><span class="wallet-amount">${state.userData.balanceEGP || 0} ${cur}</span></div>
     ${pendingBoxHtml}
     <button id="btnLogout" class="btn-danger" style="margin-top:10px">${t("logout")}</button>
   `;
@@ -1248,11 +1603,10 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=21");
+      step3Mod = await import("./modules/step3.js?v=29");
     }
     step3Mod.initStep3();
 
-    // فتح الـ CV أونلاين تلقائياً عند مسح كود QR الخاص بالبورتفوليو (?cv=UID)
     if (!handledUrlCv) {
       const cvUid = urlParams.get("cv");
       if (cvUid && window.AfaqStep3?.openPublicCVByUid) {
@@ -1261,7 +1615,16 @@ async function loadAndInitStep3() {
       }
     }
 
-    // توجيه تلقائي لشاشة التوثيق عند تسجيل الدخول لحسابات الشركات/المكاتب/المدربين/المراكز غير الموثّقة
+    // نافذة اختيار نوع الحساب والموافقة على الشروط الإجبارية لأول دخول (خاصة مع Google)
+    if (
+      state.user &&
+      !isSuperAdminUser(state.user) &&
+      (state.userData?.needsOnboarding === true || state.userData?.termsAccepted === false)
+    ) {
+      openOnboardingRoleModal();
+      return;
+    }
+
     const hasDeepLink = Boolean(urlCertParam || urlParams.get("cv") || urlParams.get("entity"));
     if (
       !hasDeepLink &&
@@ -1290,17 +1653,23 @@ async function loadAndInitStep3() {
   }
 }
 
+startPlatformSettingsListener();
+
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
   if (user) {
     try { state.userData = await ensureUserDoc(user); }
     catch (_) { state.userData = { name: user.displayName || user.email.split("@")[0], email: user.email, role: "seeker", balanceEGP: 0, pendingBalanceEGP: 0 }; }
+    await loadStaffPermissionsForUser(user);
     await checkCommercialRegisterExpiry(user, state.userData);
     startNotificationsListener(user);
   } else {
     state.userData = null;
+    state.isStaffUser = false;
+    state.staffPerms = [];
     state.isAccountSuspended = false;
     autoVerifyRedirectUid = null;
+    document.getElementById("onboardingRoleModal")?.classList.add("hidden");
     checkCommercialRegisterExpiry(null, null);
     stopNotificationsListener();
   }
