@@ -1,4 +1,4 @@
-/* ===== Afaq Global Catalog (v29): 28 Sectors • 715+ Bilingual Professions • 840 Seekers • 40 Foreign Companies (Unregistered) • 105 Egypt Agencies (Unregistered) • 40 Trainers • 50 Past Courses ===== */
+/* ===== Afaq Global Catalog (v29): 28 Sectors • 715+ Bilingual Professions • 840 Seekers • 25 Closed Afaq Jobs • 40 Foreign Companies (Unregistered) • 105 Egypt Agencies (Unregistered) • 40 Trainers • 50 Past Courses ===== */
 
 export const SPECIALTY_KEYS = [
   "specConstruction", "specEngineering", "specMedical", "specAccounting",
@@ -13,14 +13,22 @@ export const SPECIALTY_KEYS = [
 export const DEFAULT_TRANSFER_SETTINGS = {
   currencySymbol: "ج.م",
   officesFreeMode: true,
+  subscriptionsFreeNow: true,
+  featuredPrice7d: 100,
+  featuredPrice30d: 250,
   featuredPrice7EGP: 100,
-  featuredPrice30EGP: 300,
+  featuredPrice30EGP: 250,
   courseDepositEGP: 100,
+  trainerDepositEGP: 100,
   courseCommissionPct: 15,
   hardcopyCertPriceEGP: 300,
   paymobEnabled: true,
+  paymobApplePayEnabled: true,
+  paymobGooglePayEnabled: true,
+  paymobPaymentLink: "",
+  paymobWorkerUrl: "",
   paymobIframeUrl: "",
-  paymobNote: "الدفع الإلكتروني الفوري عبر Paymob (فيزا / ماستركارد / محافظ إلكترونية)",
+  paymobNote: "الدفع الإلكتروني الفوري عبر Paymob (فيزا / ماستركارد / Apple Pay / Google Pay / محافظ إلكترونية)",
   ewallet: "01000000000",
   ewalletName: "منصة آفاق",
   instapay: "afaq.eg@instapay",
@@ -315,7 +323,6 @@ const PAST_COURSE_TOPICS = [
 ];
 
 function buildPastCompletedCourses() {
-  // تواريخ من 2026-10-08 حتى 2026-12-06 (أمس)
   const startBase = new Date("2026-10-08T00:00:00Z").getTime();
   const endBase = new Date("2026-12-06T00:00:00Z").getTime();
   const step = Math.floor((endBase - startBase) / (PAST_COURSE_TOPICS.length - 1));
@@ -558,9 +565,66 @@ export const SEED_FEATURED = [
 export const SEED_AGENCY_POSTS = [];
 export const SEED_TOURISM_OFFICES = [];
 export const SEED_SERVICE_OFFICES = [];
-export const SEED_AFAQ_JOBS = [];
 
-// ===== 7. مولّد ذكي وخفيف لـ 840 إعلان باحث عن عمل (30 في كل قطاع من الـ 28 قطاع + إعلانات مميزة ⭐) =====
+// ===== 7. 25 وظيفة منتهية في قسم وظائف آفاق (دول مختلفة — بدون رواتب وبدون أسماء شركات) =====
+const RAW_CLOSED_AFAQ_JOBS = [
+  ["مشرف تنفيذ مواقع وتشطيبات","Site Execution & Finishing Supervisor","specConstruction","السعودية - الرياض","Saudi Arabia - Riyadh","تم اختيار الكفاءات المناسبة وإتمام التعاقد بنجاح عبر منصة آفاق للعمل على مشروعات سكنية كبرى."],
+  ["مهندس مدني مكتب فني وحصر كميات","Civil Technical Office & QS Engineer","specEngineering","الإمارات - دبي","UAE - Dubai","تم استيفاء العدد المطلوب وترشيح مهندسين ذوي خبرة في حصر الكميات والمستخلصات وإغلاق التقديم."],
+  ["طبيب باطنة وطوارئ","Internal Medicine & ER Physician","specMedical","قطر - الدوحة","Qatar - Doha","تمت المقابلات بنجاح واستكمال إجراءات الترشيح لكوادر طبية مؤهلة ومعتمدة عبر آفاق."],
+  ["محاسب مالي أول وأنظمة ERP","Senior Financial & ERP Accountant","specAccounting","الكويت","Kuwait","تم إغلاق التقديم بعد ترشيح واختيار المحاسبين المطابقين للمواصفات المهنية المطلوبة."],
+  ["مطور تطبيقات موبايل Flutter","Flutter Mobile App Developer","specIT","الإمارات - أبوظبي","UAE - Abu Dhabi","تم شغل الوظيفة بنجاح بعد اجتياز المقابلات التقنية لمرشحي منصة آفاق."],
+  ["مهندس كهرباء قوى وصيانة","Electrical Power & Maintenance Engineer","specEngineering","السعودية - جدة","Saudi Arabia - Jeddah","تم اكتمال الترشيح والقبول النهائي للمهندسين المطلوبين وإغلاق باب التقديم."],
+  ["أخصائي سلامة وصحة مهنية HSE","HSE Safety Officer (OSHA / NEBOSH)","specSafety","سلطنة عُمان - مسقط","Oman - Muscat","تم توظيف الكوادر المعتمدة في السلامة المهنية بنجاح وإغلاق الفرصة."],
+  ["فني تكييف مركزي وتشيلر VRF","Central HVAC & Chiller Technician","specTech","السعودية - الدمام","Saudi Arabia - Dammam","تم استيفاء جميع الفنيين المطلوبين وإنهاء إجراءات الترشح والسفر عبر آفاق."],
+  ["أخصائي تمريض عناية مركزة ICU","ICU Registered Nurse","specMedical","ألمانيا - ميونخ","Germany - Munich","تم إغلاق التقديم بعد اختيار طاقم التمريض المستوفي للشروط واللغة بنجاح."],
+  ["شيف عمومي مطبخ شرقي وغربي","Executive Oriental & Western Chef","specHospitality","البحرين - المنامة","Bahrain - Manama","تم التعاقد مع الكفاءات الفندقية المرشحة عبر منصة آفاق وإغلاق الإعلان."],
+  ["معلم لغة إنجليزية للمدارس الدولية","International School English Teacher","specEducation","قطر - لوسيل","Qatar - Lusail","تمت المقابلات التربوية واختيار المعلمين المطلوبين وإغلاق التقديم بنجاح."],
+  ["مندوب مبيعات شركات وتطوير أعمال","B2B Corporate Sales Executive","specSales","الإمارات - الشارقة","UAE - Sharjah","تم استيفاء فريق المبيعات المطلوب وإغلاق الوظيفة بنجاح."],
+  ["سائق نقل ثقيل ومعدات (رخصة أولى)","Heavy Truck & Trailer Driver","specDriving","السعودية - الخبر","Saudi Arabia - Khobar","تم ترشيح السائقين أصحاب الخبرة والرخص السارية وإغلاق التقديم بالكامل."],
+  ["مهندس زراعي صوبات وري حديث","Greenhouse & Irrigation Agronomist","specAgriculture","هولندا - أمستردام","Netherlands - Amsterdam","تم إتمام الترشيح والقبول بنجاح لكوادر هندسية متخصصة في الزراعة الحديثة."],
+  ["مهندس أمن سيبراني وشبكات","Cybersecurity & Network Engineer","specIT","بريطانيا - لندن","UK - London","تم شغل الوظيفة بنجاح من خلال قاعدة كفاءات منصة آفاق وإغلاق التقديم."],
+  ["أخصائي موارد بشرية وتوظيف HR","HR & Talent Acquisition Specialist","specAccounting","الأردن - عمّان","Jordan - Amman","تم اختيار المرشح الأنسب بعد المقابلات النهائية وإغلاق الفرصة."],
+  ["فني لحام صناعي معتمد 6G","Certified 6G Industrial Welder","specOilGas","الإمارات - العين","UAE - Al Ain","تم اجتياز الاختبارات العملية واستيفاء العدد المطلوب وإغلاق الإعلان."],
+  ["مستشار مبيعات عقارية","Real Estate Sales Consultant","specRealEstate","مصر - القاهرة الجديدة","Egypt - New Cairo","تم تعيين فريق المبيعات العقارية المطلوب وإغلاق التقديم بنجاح."],
+  ["مصمم واجهات وتجربة مستخدم UI/UX","UI/UX Product Designer","specDesign","ألمانيا - برلين","Germany - Berlin","تم إغلاق التقديم بعد اختيار المصمم المناسب من مرشحي منصة آفاق."],
+  ["صيدلي إكلينيكي وصيدليات","Clinical & Retail Pharmacist","specMedical","السعودية - المدينة المنورة","Saudi Arabia - Madinah","تم ترشيح وقبول الصيادلة المستوفين للتراخيص المطلوبة وإغلاق الفرصة."],
+  ["مشرف مخازن وسلاسل إمداد","Warehouse & Supply Chain Supervisor","specSafety","الكويت - حولي","Kuwait - Hawalli","تم شغل الوظيفة بنجاح واستكمال إجراءات التعاقد وإغلاق التقديم."],
+  ["مهندس ميكانيكا وتكييف HVAC","Mechanical HVAC Site Engineer","specEngineering","كندا - تورونتو","Canada - Toronto","تم إغلاق التقديم بعد ترشيح مهندسين ذوي خبرة دولية عبر آفاق."],
+  ["مستشار قانوني وعقود تجارية","Corporate & Contracts Legal Counsel","specLaw","مصر - العاصمة الإدارية","Egypt - New Administrative Capital","تم اختيار المستشار القانوني المناسب وإغلاق التقديم بنجاح."],
+  ["مترجم قانوني وتجاري معتمد","Certified Legal & Business Translator","specTranslation","إيطاليا - ميلانو","Italy - Milan","تمت مراجعة النماذج والقبول النهائي وإغلاق باب التقديم."],
+  ["مشرف خط إنتاج وصيانة مصانع","Production Line & Plant Supervisor","specManufacturing","سلطنة عُمان - صلالة","Oman - Salalah","تم استيفاء الكوادر الفنية والهندسية المطلوبة وإغلاق الوظيفة بنجاح."]
+];
+
+function buildClosedAfaqJobs() {
+  const startBase = new Date("2026-10-10T09:00:00Z").getTime();
+  const endBase = new Date("2026-12-06T18:00:00Z").getTime();
+  const step = Math.floor((endBase - startBase) / (RAW_CLOSED_AFAQ_JOBS.length - 1));
+
+  return RAW_CLOSED_AFAQ_JOBS.map((j, idx) => ({
+    id: `afaq-closed-${String(idx + 1).padStart(2, "0")}`,
+    category: "afaq",
+    isSeed: true,
+    isDemo: true,
+    isClosed: true,
+    closedDemo: true,
+    posterId: "afaq-admin",
+    posterName: { ar: "منصة آفاق للتوظيف | Afaq", en: "Afaq Recruitment Platform" },
+    posterVerified: true,
+    specialty: j[2],
+    title: { ar: j[0], en: j[1] },
+    country: { ar: j[3], en: j[4] },
+    salary: { ar: "", en: "" },
+    requirements: {
+      ar: j[5],
+      en: "Candidates were successfully shortlisted and placed through Afaq Platform. Applications are now closed."
+    },
+    createdAtMs: startBase + idx * step
+  })).reverse();
+}
+
+export const SEED_AFAQ_JOBS = buildClosedAfaqJobs();
+
+// ===== 8. مولّد ذكي وخفيف لـ 840 إعلان باحث عن عمل (30 في كل قطاع من الـ 28 قطاع + إعلانات مميزة ⭐) =====
 const FIRST_NAMES_M = [
   ["أحمد","Ahmed"],["محمد","Mohamed"],["محمود","Mahmoud"],["يوسف","Youssef"],["عمر","Omar"],["خالد","Khaled"],["مصطفى","Mostafa"],["إسلام","Islam"],
   ["كريم","Karim"],["طارق","Tarek"],["وليد","Waleed"],["هاني","Hany"],["عمرو","Amr"],["شريف","Sherif"],["أيمن","Ayman"],["تامر","Tamer"],
@@ -624,7 +688,7 @@ function generateSeedSeekers() {
   for (const specKey of SPECIALTY_KEYS) {
     const profs = PROFESSIONS_BY_SECTOR[specKey] || [["متخصص مهني", "Specialist"]];
     const edu = SECTOR_EDU[specKey] || ["مؤهل عالٍ / فني", "Certified Qualification"];
-    const perSector = 30; // 28 × 30 = 840 باحث عن عمل
+    const perSector = 30;
 
     for (let i = 0; i < perSector; i++) {
       counter += 1;
@@ -635,8 +699,8 @@ function generateSeedSeekers() {
       const mn = FIRST_NAMES_M[(counter * 5 + i) % FIRST_NAMES_M.length];
       const ln = LAST_NAMES[(counter * 7 + i) % LAST_NAMES.length];
       const city = SEEKER_CITIES[(counter + i * 2) % SEEKER_CITIES.length];
-      const expYrs = 2 + ((counter * 3 + i) % 11); // 2 إلى 12 سنة خبرة
-      const isFeatured = i < 3; // أول 3 في كل قطاع إعلانات مميزة ⭐ (84 إعلان مميز)
+      const expYrs = 2 + ((counter * 3 + i) % 11);
+      const isFeatured = i < 3;
       const idStr = `sk-${String(counter).padStart(4, "0")}`;
       const fullNameAr = `${fn[0]} ${mn[0]} ${ln[0]}`;
       const fullNameEn = `${fn[1]} ${mn[1]} ${ln[1]}`;
