@@ -1,4 +1,4 @@
-/* ===== آفاق PRO UI (v22) — ديزاين عصري + بنرات صور + صفحات فيسبوك + لوحة إدارة ===== */
+/* ===== آفاق PRO UI (v29) — موبايل أبليكيشن + لابتوب ويب سايت + Zoom Web Live + شريط ثبات النت ===== */
 :root {
   --afaq-navy: #0B1F3A;
   --afaq-navy-2: #15345E;
@@ -15,7 +15,40 @@ body {
   background: var(--afaq-bg) !important;
 }
 
-/* الهيدر والبار السفلي بشكل أنعم وأفخم */
+/* إخفاء زر الدعم العائم تلقائياً عند فتح القاعة اللايف */
+body.afaq-live-open #afaqAiFab {
+  display: none !important;
+}
+
+/* شريط حالة الإنترنت (ثبات التطبيق عند فصل الشبكة) */
+#afaqOfflineBanner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 99990;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+#afaqOfflineBanner.is-offline {
+  display: flex;
+  background: #991B1B;
+  color: #FFFFFF;
+}
+#afaqOfflineBanner.is-online {
+  display: flex;
+  background: #15803D;
+  color: #FFFFFF;
+}
+
+/* الهيدر والبار السفلي */
 .top-bar {
   background: linear-gradient(135deg, #091A32 0%, #14335C 100%) !important;
   border-bottom: 2px solid rgba(212, 175, 55, 0.35) !important;
@@ -50,6 +83,8 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .afaq-welcome-pill {
@@ -178,7 +213,7 @@ body {
   background: var(--afaq-navy);
 }
 
-/* ===== 2. نفس تقسيمة الأيقونات (Tiles) بديزاين أفخم وأشيك ===== */
+/* ===== 2. تقسيمة الأيقونات (Tiles) ===== */
 .pro-section-head {
   display: flex;
   justify-content: space-between;
@@ -217,6 +252,11 @@ body {
   transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   overflow: hidden;
   font-family: inherit;
+}
+
+.pro-tile-btn:hover {
+  border-color: rgba(11, 31, 58, 0.28);
+  box-shadow: var(--afaq-shadow);
 }
 
 .pro-tile-btn:active {
@@ -452,7 +492,7 @@ body {
   color: #FFFFFF;
 }
 
-/* صندوق النشر المباشر على صفحة المكتب (مثل فيسبوك) */
+/* صندوق النشر المباشر على صفحة المكتب */
 .fb-composer-card {
   background: #FFFFFF;
   border: 1.5px solid #BFDBFE;
@@ -482,7 +522,7 @@ body {
   cursor: pointer;
 }
 
-/* ===== 4. استوديو البروفايل المخصص للمكاتب والمدربين ===== */
+/* ===== 4. استوديو البروفايل ===== */
 .pro-studio-cover {
   width: 100%;
   height: 120px;
@@ -603,12 +643,219 @@ body {
   margin-bottom: 8px;
 }
 
+/* ===== 6. عناصر v29 الجديدة (التحميل التدريجي + الدليل غير المسجل + نافذة الترحيب الإجبارية + المحفظة) ===== */
+.badge-unregistered-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.afaq-load-more-wrap {
+  text-align: center;
+  margin: 14px 0 8px;
+}
+
+.afaq-load-more-btn {
+  background: #FFFFFF;
+  color: var(--afaq-navy);
+  border: 1.5px solid var(--afaq-navy);
+  border-radius: 999px;
+  padding: 9px 22px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--afaq-shadow-sm);
+}
+
+.afaq-load-more-btn:hover {
+  background: var(--afaq-navy);
+  color: #FFFFFF;
+}
+
+.pay-method-card {
+  background: #FFFFFF;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px;
+  box-shadow: var(--afaq-shadow-sm);
+}
+
+.pay-method-card.primary-paymob {
+  border-color: #1D4ED8;
+  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
+}
+
+.admin-late-trainer-alert {
+  background: #FEF2F2;
+  border: 2px solid #DC2626;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+  color: #991B1B;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* نافذة اختيار نوع الحساب الإجبارية لأول دخول */
+#onboardingRoleModal {
+  z-index: 9800 !important;
+}
+#onboardingRoleModal .modal-box {
+  max-width: 500px;
+}
+.onboard-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.onboard-role-opt {
+  border: 1.5px solid #CBD5E1;
+  background: #F8FAFC;
+  border-radius: 12px;
+  padding: 10px 9px;
+  text-align: start;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+.onboard-role-opt.selected {
+  border-color: #0B1F3A;
+  background: #EFF6FF;
+  box-shadow: 0 0 0 2px rgba(11, 31, 58, 0.14);
+}
+.onboard-role-opt strong {
+  display: block;
+  font-size: 12.5px;
+  color: #0B1F3A;
+  margin-bottom: 2px;
+}
+.onboard-role-opt span {
+  font-size: 10.5px;
+  color: #475569;
+  display: block;
+}
+
+/* ===== 7. وضع اللابتوب والكمبيوتر (Responsive Website Layout >= 900px) ===== */
+@media (min-width: 900px) {
+  .main-content,
+  main.container,
+  .app-shell,
+  .tab-view {
+    max-width: 1140px !important;
+    margin-inline: auto !important;
+  }
+
+  body {
+    padding-bottom: 84px !important;
+  }
+
+  .top-bar-inner,
+  .top-bar {
+    padding-inline: 28px !important;
+  }
+
+  .bottom-nav {
+    max-width: 720px !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    bottom: 12px !important;
+    border-radius: 999px !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: 0 10px 30px rgba(11, 31, 58, 0.16) !important;
+    padding: 4px 14px !important;
+  }
+
+  .afaq-banner-slide {
+    min-height: 240px;
+  }
+
+  .afaq-banner-title {
+    font-size: 22px;
+  }
+
+  .pro-tiles-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 14px;
+  }
+
+  .adm-kpi-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  }
+
+  .fb-cover-box {
+    height: 220px;
+  }
+
+  .modal-box {
+    max-width: 680px !important;
+  }
+
+  /* قاعة المحاضرات اللايف على اللابتوب بنظام Zoom Web (70% مسرح / 30% شات وملفات) */
+  #liveClassroomModal .modal-box,
+  #liveClassroomModal .live-pro-modal-box {
+    max-width: 1240px !important;
+    width: 96vw !important;
+    height: 92vh !important;
+    max-height: 92vh !important;
+    border-radius: 18px !important;
+  }
+
+  .live-zoom-grid {
+    display: grid !important;
+    grid-template-columns: 7fr 3fr !important;
+    gap: 12px !important;
+    height: calc(92vh - 120px) !important;
+    min-height: 480px !important;
+    align-items: stretch !important;
+  }
+
+  .live-zoom-stage-col {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: 100% !important;
+  }
+
+  .live-zoom-side-col {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    border-inline-start: 1px solid #334155 !important;
+    padding-inline-start: 10px !important;
+    overflow: hidden !important;
+  }
+
+  .live-zoom-side-col .live-chat-scroll {
+    flex: 1 !important;
+    max-height: none !important;
+  }
+
+  #afaqAiFab {
+    bottom: 22px !important;
+    inset-inline-end: 22px !important;
+  }
+}
+
 @media print {
   .afaq-banner-section,
   .fb-tabs-bar,
   .fb-composer-card,
   .adm-kpi-grid,
-  .adm-tabs-wrap {
+  .adm-tabs-wrap,
+  #afaqOfflineBanner,
+  .afaq-load-more-wrap {
     display: none !important;
   }
 }
