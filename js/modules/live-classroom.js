@@ -1,29 +1,51 @@
-/* ===== Afaq Pro Full-Screen Live Classroom (v28: Direct In-Browser Stream + Direct PDF Upload + Images + Link + Mandatory Afaq Logo + Poll + Reactions) ===== */
-import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=15";
+/* ===== Afaq Live Classroom (v29): Zoom Web Desktop Layout (70/30) + Mobile Full-Screen + In-Browser WebRTC Video + Camera Re-activate + Direct PDF/Image/Link with Mandatory Afaq Logo + 3h Auto-Open + Late Trainer Admin Alert + Private by Default ===== */
+import { db, auth } from "../config/firebase.js?v=29";
 import {
   doc,
   getDoc,
-  getDocs,
   setDoc,
-  updateDoc,
   addDoc,
+  updateDoc,
   deleteDoc,
   collection,
   query,
-  where,
   orderBy,
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-let activeUnsubs = [];
-let attendanceTimer = null;
-let currentState = null;
-let cachedBrandLogoUrl = "./logo.jpg";
-let lastReactionTsSeen = 0;
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ]
+};
 
-function esc(str) {
-  return String(str ?? "")
+const room = {
+  sessionId: null,
+  sessionData: null,
+  isHost: false,
+  isAdmin: false,
+  localStream: null,
+  camMuted: false,
+  micMuted: false,
+  isScreenSharing: false,
+  bookingId: "",
+  attendedSec: 0,
+  attendTimer: null,
+  lateMonitorTimer: null,
+  countdownTimer: null,
+  unsubs: [],
+  hostPeerConns: new Map(), // viewerUid -> RTCPeerConnection
+  viewerPc: null,
+  remoteStream: null,
+  sideTab: "chat",
+  messages: [],
+  hands: []
+};
+
+function esc(v) {
+  return String(v ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -32,120 +54,100 @@ function esc(str) {
 }
 
 function toast(msg) {
+  if (window.AfaqCore?.showToast) return window.AfaqCore.showToast(msg);
   if (window.AfaqUX?.showToast) return window.AfaqUX.showToast(msg);
-  const el = document.getElementById("toast");
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.remove("hidden");
-  clearTimeout(window.__liveToastT);
-  window.__liveToastT = setTimeout(() => el.classList.add("hidden"), 2600);
 }
 
-async function getOfficialOnlineLogo() {
-  try {
-    const snap = await getDoc(doc(db, "settings", "brand_assets"));
-    if (snap.exists() && snap.data()?.onlineLogoUrl) {
-      cachedBrandLogoUrl = snap.data().onlineLogoUrl;
-      return cachedBrandLogoUrl;
-    }
-  } catch (_) {}
-  cachedBrandLogoUrl = "./logo.jpg";
-  return cachedBrandLogoUrl;
-}
-
-function loadImgElement(src) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
-// تحميل مكتبة PDF.js عند الحاجة لتحويل ملفات PDF مباشرة إلى شرائح
-function loadPdfJs() {
-  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-  return new Promise((resolve, reject) => {
-    const sc = document.createElement("script");
-    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-    sc.onload = () => {
-      if (window.pdfjsLib) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        resolve(window.pdfjsLib);
-      } else reject(new Error("تعذّر تحميل عارض الـ PDF"));
-    };
-    sc.onerror = () => reject(new Error("تحقق من الاتصال بالإنترنت لتحميل الـ PDF"));
-    document.head.appendChild(sc);
-  });
-}
-
-// رسم لوجو منصة آفاق الإجباري والعلامة المائية على أي Canvas (سواء صورة أو صفحة PDF)
-function stampMandatoryAfaqLogoOnCanvas(canvas, logoImg) {
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width;
-  const h = canvas.height;
-  const pad = Math.max(10, Math.round(w * 0.016));
-  const badgeH = Math.max(40, Math.round(h * 0.085));
-  const logoSize = badgeH - 10;
-  const badgeW = Math.max(178, Math.round(w * 0.25));
-  const bx = w - badgeW - pad;
-  const by = pad;
-
-  ctx.save();
-  ctx.fillStyle = "rgba(11, 31, 58, 0.90)";
-  ctx.strokeStyle = "#D4AF37";
-  ctx.lineWidth = 2;
-  if (ctx.roundRect) {
-    ctx.beginPath();
-    ctx.roundRect(bx, by, badgeW, badgeH, 10);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.fillRect(bx, by, badgeW, badgeH);
-    ctx.strokeRect(bx, by, badgeW, badgeH);
+function getShellElement() {
+  const modal = document.getElementById("liveClassroomModal");
+  if (!modal) return null;
+  let shell = document.getElementById("liveClassroomShell") || document.getElementById("liveClassroomBody");
+  if (!shell) {
+    shell = document.createElement("div");
+    shell.id = "liveClassroomShell";
+    modal.querySelector(".modal-box")?.appendChild(shell);
   }
-
-  if (logoImg) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(bx + badgeW - logoSize / 2 - 6, by + badgeH / 2, logoSize / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
-    ctx.drawImage(logoImg, bx + badgeW - logoSize - 6, by + 5, logoSize, logoSize);
-    ctx.restore();
-  }
-
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = `800 ${Math.max(13, Math.round(badgeH * 0.34))}px Cairo, Arial, sans-serif`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  const textRightX = bx + badgeW - (logoImg ? logoSize + 14 : 12);
-  ctx.fillText("منصة آفاق | Afaq", textRightX, by + badgeH * 0.38);
-
-  ctx.fillStyle = "#FDE68A";
-  ctx.font = `700 ${Math.max(10, Math.round(badgeH * 0.22))}px Arial, sans-serif`;
-  ctx.fillText("Verified Training", textRightX, by + badgeH * 0.72);
-  ctx.restore();
-
-  ctx.save();
-  ctx.globalAlpha = 0.08;
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(-0.35);
-  ctx.fillStyle = "#0B1F3A";
-  ctx.font = `800 ${Math.max(26, Math.round(w * 0.052))}px Cairo, Arial, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.fillText("AFAQ TRAINING • منصة آفاق", 0, 0);
-  ctx.restore();
+  return shell;
 }
 
-async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1240, quality = 0.76) {
-  const logoUrl = await getOfficialOnlineLogo();
-  const logoImg = await loadImgElement(logoUrl);
+function injectLiveRoomStyles() {
+  if (document.getElementById("afaq-live-v29-styles")) return;
+  const st = document.createElement("style");
+  st.id = "afaq-live-v29-styles";
+  st.textContent = `
+    .live-v29-wrap { background:#0F172A; color:#F8FAFC; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+    .live-v29-head { background:linear-gradient(135deg,#091A32,#163A6B); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1.5px solid rgba(212,175,55,0.45); flex-wrap:wrap; }
+    .live-v29-pill { font-size:11px; font-weight:800; padding:3px 10px; border-radius:999px; }
+    .live-v29-pill.on { background:#DC2626; color:#fff; animation:liveBlink 1.5s infinite; }
+    .live-v29-pill.wait { background:#F59E0B; color:#0B1F3A; }
+    .live-v29-pill.test { background:#7C3AED; color:#fff; }
+    .live-v29-pill.end { background:#334155; color:#CBD5E1; }
+    @keyframes liveBlink { 0%,100%{opacity:1} 50%{opacity:0.65} }
+    .live-zoom-grid { display:flex; flex-direction:column; gap:10px; padding:10px; }
+    .live-stage-box { position:relative; background:#020617; border:1px solid #1E293B; border-radius:14px; min-height:280px; flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+    .live-stage-video { width:100%; height:100%; max-height:62vh; object-fit:contain; background:#000; display:block; }
+    .live-afaq-watermark { position:absolute; top:10px; inset-inline-start:10px; z-index:20; display:flex; align-items:center; gap:6px; background:rgba(11,31,58,0.86); border:1px solid rgba(212,175,55,0.8); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800; color:#F8FAFC; pointer-events:none; }
+    .live-afaq-watermark img { width:20px; height:20px; border-radius:50%; object-fit:cover; }
+    .live-deck-overlay { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#0B1120; }
+    .live-deck-img { max-width:100%; max-height:58vh; object-fit:contain; display:block; }
+    .live-deck-iframe { width:100%; height:54vh; border:0; background:#fff; }
+    .live-pip-video { position:absolute; bottom:10px; inset-inline-end:10px; width:132px; height:92px; border-radius:10px; border:2px solid #D4AF37; object-fit:cover; background:#000; z-index:25; box-shadow:0 6px 18px rgba(0,0,0,0.45); }
+    .live-ctrls-bar { display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 2px; align-items:center; }
+    .live-btn { border:1px solid #334155; background:#1E293B; color:#F8FAFC; border-radius:10px; padding:7px 11px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+    .live-btn:hover { background:#334155; }
+    .live-btn.ok { background:#15803D; border-color:#22C55E; }
+    .live-btn.danger { background:#B91C1C; border-color:#EF4444; }
+    .live-btn.gold { background:#D4AF37; color:#0B1F3A; border-color:#F5D76E; font-weight:800; }
+    .live-btn.active { background:#2563EB; border-color:#60A5FA; }
+    .live-side-tabs { display:flex; gap:5px; margin-bottom:8px; }
+    .live-side-tab { flex:1; border:1px solid #334155; background:#1E293B; color:#CBD5E1; border-radius:9px; padding:6px; font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer; }
+    .live-side-tab.active { background:#D4AF37; color:#0B1F3A; border-color:#D4AF37; }
+    .live-chat-scroll { max-height:240px; min-height:170px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding:8px; background:#0B1220; border:1px solid #1E293B; border-radius:10px; margin-bottom:8px; }
+    .live-chat-msg { background:#1E293B; padding:6px 9px; border-radius:9px; font-size:12px; line-height:1.5; }
+    .live-chat-msg.host { border-inline-start:3px solid #D4AF37; background:#172554; }
+    .live-poll-card { background:#1E293B; border:1px solid #3B82F6; border-radius:10px; padding:9px; margin-bottom:8px; font-size:12px; }
+    .live-poll-opt { width:100%; text-align:start; margin-top:5px; padding:6px 9px; border-radius:8px; border:1px solid #475569; background:#0F172A; color:#F8FAFC; font-family:inherit; font-size:12px; cursor:pointer; display:flex; justify-content:space-between; }
+    .live-wait-box { text-align:center; padding:26px 14px; max-width:440px; }
+  `;
+  document.head.appendChild(st);
+}
 
+// ===== تحميل PDF.js ديناميكياً لتحويل ملفات PDF إلى شرائح صور واضحة ومتزامنة لكل الأجهزة =====
+async function ensurePdfJs() {
+  if (window.pdfjsLib) return window.pdfjsLib;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  return window.pdfjsLib;
+}
+
+async function convertPdfToSlideImages(file, maxPages = 14) {
+  const pdfjs = await ensurePdfJs();
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjs.getDocument({ data: buf }).promise;
+  const total = Math.min(pdf.numPages, maxPages);
+  const slides = [];
+  for (let p = 1; p <= total; p++) {
+    const page = await pdf.getPage(p);
+    const vp = page.getViewport({ scale: 1.25 });
+    const canvas = document.createElement("canvas");
+    const maxW = 960;
+    const ratio = vp.width > maxW ? maxW / vp.width : 1;
+    canvas.width = Math.round(vp.width * ratio);
+    canvas.height = Math.round(vp.height * ratio);
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: 1.25 * ratio }) }).promise;
+    slides.push(canvas.toDataURL("image/jpeg", 0.68));
+  }
+  return slides;
+}
+
+function compressSlideImage(file, maxW = 1000, q = 0.72) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reject;
@@ -153,16 +155,12 @@ async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1240, quality = 0
       const img = new Image();
       img.onerror = reject;
       img.onload = () => {
-        const scale = Math.min(1, maxW / img.width);
+        const ratio = Math.min(1, maxW / img.width);
         const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        stampMandatoryAfaqLogoOnCanvas(canvas, logoImg);
-        resolve(canvas.toDataURL("image/jpeg", quality));
+        canvas.width = Math.round(img.width * ratio);
+        canvas.height = Math.round(img.height * ratio);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", q));
       };
       img.src = reader.result;
     };
@@ -170,1241 +168,854 @@ async function compressSlideWithMandatoryAfaqLogo(file, maxW = 1240, quality = 0
   });
 }
 
-// تحويل ملف PDF مباشر إلى شرائح عالية الدقة ومطبوع عليها لوجو آفاق الإجباري
-async function convertPdfFileToStampedSlides(pdfFile, onProgress) {
-  const [pdfjsLib, logoUrl] = await Promise.all([loadPdfJs(), getOfficialOnlineLogo()]);
-  const logoImg = await loadImgElement(logoUrl);
-  const arrayBuf = await pdfFile.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
-  const maxPages = Math.min(pdf.numPages, 35);
-  const slidesData = [];
-
-  for (let p = 1; p <= maxPages; p++) {
-    if (onProgress) onProgress(p, maxPages);
-    const page = await pdf.getPage(p);
-    const baseVp = page.getViewport({ scale: 1 });
-    const scale = Math.min(1.6, 1180 / baseVp.width);
-    const viewport = page.getViewport({ scale });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    stampMandatoryAfaqLogoOnCanvas(canvas, logoImg);
-    slidesData.push({
-      title: `${pdfFile.name} — صفحة ${p}`,
-      imageData: canvas.toDataURL("image/jpeg", 0.74)
-    });
+function normalizeEmbedLink(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+  if (url.includes("docs.google.com/presentation") && !url.includes("/embed")) {
+    return url.replace(/\/edit.*$/, "/embed?start=false&loop=false");
   }
-  return slidesData;
+  if (url.includes("drive.google.com/file/d/")) {
+    const m = url.match(/\/d\/([^/]+)/);
+    if (m?.[1]) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  }
+  if (url.includes("youtube.com/watch?v=")) {
+    const id = new URL(url).searchParams.get("v");
+    if (id) return `https://www.youtube.com/embed/${id}`;
+  }
+  if (url.includes("youtu.be/")) {
+    const id = url.split("youtu.be/")[1]?.split(/[?&]/)[0];
+    if (id) return `https://www.youtube.com/embed/${id}`;
+  }
+  return url;
 }
 
-function injectClassroomStyles() {
-  const old = document.getElementById("afaq-live-room-css");
-  if (old) old.remove();
-  const st = document.createElement("style");
-  st.id = "afaq-live-room-css";
-  st.textContent = `
-    #liveClassroomModal {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 99999 !important;
-      padding: 0 !important;
-      margin: 0 !important;
-      background: #030814 !important;
-      display: flex !important;
-      align-items: stretch !important;
-      justify-content: center !important;
-    }
-    #liveClassroomModal.hidden { display: none !important; }
-    .live-room-box {
-      width: 100vw !important;
-      max-width: 100vw !important;
-      height: 100dvh !important;
-      max-height: 100dvh !important;
-      border-radius: 0 !important;
-      background: #030814 !important;
-      color: #F8FAFC !important;
-      position: relative !important;
-      overflow: hidden !important;
-      padding: 0 !important;
-      margin: 0 !important;
-      border: none !important;
-      display: flex !important;
-      flex-direction: column !important;
-    }
-    .lr-full-canvas {
-      position: relative;
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      background: #000;
-      overflow: hidden;
-    }
-    .lr-video-wrap, .lr-slides-wrap {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: #040914;
-    }
-    .lr-video-wrap iframe, .lr-embed-iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-      background: #000;
-    }
-    .lr-slide-img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      cursor: pointer;
-      background: #060D1C;
-    }
-    /* الشريط العلوي الزجاجي العائم */
-    .lr-float-top {
-      position: absolute;
-      top: 0;
-      inset-inline: 0;
-      z-index: 50;
-      padding: calc(env(safe-area-inset-top, 6px) + 8px) 10px 10px;
-      background: linear-gradient(180deg, rgba(4,9,20,0.94) 0%, rgba(4,9,20,0.62) 75%, rgba(4,9,20,0) 100%);
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      transition: transform 0.25s ease, opacity 0.25s ease;
-    }
-    .live-room-box.hud-hidden .lr-float-top {
-      transform: translateY(-115%);
-      opacity: 0;
-      pointer-events: none;
-    }
-    .lr-top-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .lr-live-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: #DC2626;
-      color: #fff;
-      font-size: 10.5px;
-      font-weight: 800;
-      padding: 3px 8px;
-      border-radius: 999px;
-      box-shadow: 0 2px 8px rgba(220,38,38,0.45);
-    }
-    .lr-live-pill.ended { background: #475569; box-shadow: none; }
-    .lr-live-pill.scheduled { background: #D97706; box-shadow: none; }
-    .lr-live-pill.test { background: #7C3AED; box-shadow: none; }
-    .lr-admin-pill {
-      background: rgba(212,175,55,0.25);
-      border: 1px solid #D4AF37;
-      color: #FDE68A;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
-    .lr-mode-bar {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding-bottom: 2px;
-    }
-    .lr-mode-bar::-webkit-scrollbar { display: none; }
-    .lr-mode-chip {
-      flex: 0 0 auto;
-      background: rgba(15,29,53,0.86);
-      color: #E2E8F0;
-      border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 999px;
-      padding: 5px 11px;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 800;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-    }
-    .lr-mode-chip.active { background: #D4AF37; color: #0B1F3A; border-color: #D4AF37; }
-    /* لوجو آفاق الرسمي الإجباري ثابت دائماً على شاشة العرض */
-    .lr-afaq-watermark {
-      position: absolute;
-      top: 96px;
-      inset-inline-start: 10px;
-      z-index: 42;
-      pointer-events: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(11, 31, 58, 0.85);
-      border: 1.5px solid rgba(212, 175, 55, 0.9);
-      border-radius: 999px;
-      padding: 3px 10px 3px 4px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(6px);
-      transition: top 0.25s ease;
-    }
-    .live-room-box.hud-hidden .lr-afaq-watermark { top: 12px; }
-    .lr-afaq-watermark img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
-    .lr-afaq-watermark span { font-size: 10.5px; font-weight: 800; color: #FDE68A; }
-    /* شريط تحكم الشرائح + رفع PDF / صور / لينك */
-    .lr-slide-controls {
-      position: absolute;
-      bottom: 92px;
-      inset-inline: 10px;
-      z-index: 45;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: wrap;
-      background: rgba(11, 21, 38, 0.92);
-      border: 1px solid rgba(255,255,255,0.2);
-      padding: 7px 10px;
-      border-radius: 14px;
-      backdrop-filter: blur(8px);
-      font-size: 12px;
-    }
-    /* الشريط السفلي الاحترافي (زي Zoom) */
-    .lr-dock {
-      position: absolute;
-      bottom: 0;
-      inset-inline: 0;
-      z-index: 55;
-      padding: 6px 8px calc(env(safe-area-inset-bottom, 6px) + 8px);
-      background: linear-gradient(0deg, rgba(4,9,20,0.96) 0%, rgba(4,9,20,0.84) 75%, rgba(4,9,20,0) 100%);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      transition: transform 0.25s ease, opacity 0.25s ease;
-    }
-    .live-room-box.hud-hidden .lr-dock { transform: translateY(115%); opacity: 0; pointer-events: none; }
-    .lr-react-strip { display: flex; justify-content: center; gap: 8px; }
-    .lr-react-btn {
-      background: rgba(255,255,255,0.13);
-      border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 999px;
-      padding: 3px 11px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    .lr-dock-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      gap: 5px;
-      background: rgba(15, 29, 53, 0.94);
-      border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 16px;
-      padding: 6px 5px;
-      backdrop-filter: blur(10px);
-    }
-    .lr-dock-btn {
-      position: relative;
-      flex: 1;
-      background: transparent;
-      border: none;
-      color: #E2E8F0;
-      font-family: inherit;
-      font-size: 10.5px;
-      font-weight: 800;
-      padding: 5px 2px;
-      border-radius: 11px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      cursor: pointer;
-    }
-    .lr-dock-btn .ico { font-size: 17px; line-height: 1.1; }
-    .lr-dock-btn.active { background: rgba(212,175,55,0.24); color: #FDE68A; }
-    .lr-dock-btn.hand-on { background: #F59E0B; color: #0B1F3A; }
-    .lr-dock-btn.danger { background: #DC2626; color: #fff; }
-    .lr-dock-badge {
-      position: absolute;
-      top: 1px;
-      inset-inline-end: 6px;
-      background: #EF4444;
-      color: #fff;
-      font-size: 9.5px;
-      font-weight: 800;
-      min-width: 16px;
-      height: 16px;
-      line-height: 16px;
-      text-align: center;
-      border-radius: 999px;
-      padding: 0 4px;
-    }
-    .lr-restore-hud-btn {
-      position: absolute;
-      bottom: 16px;
-      inset-inline-end: 14px;
-      z-index: 60;
-      display: none;
-      background: rgba(11,31,58,0.9);
-      color: #FDE68A;
-      border: 1.5px solid #D4AF37;
-      border-radius: 999px;
-      padding: 7px 13px;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    .live-room-box.hud-hidden .lr-restore-hud-btn { display: inline-flex; align-items: center; gap: 5px; }
-    /* القائمة السفلية المنزلقة */
-    .lr-drawer {
-      position: absolute;
-      inset-inline: 0;
-      bottom: 0;
-      z-index: 80;
-      height: 68dvh;
-      max-height: 560px;
-      background: #0D1A30;
-      border-top: 2px solid rgba(212,175,55,0.7);
-      border-radius: 20px 20px 0 0;
-      display: flex;
-      flex-direction: column;
-      transform: translateY(105%);
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: 0 -10px 35px rgba(0,0,0,0.68);
-    }
-    @media (min-width: 880px) {
-      .lr-drawer {
-        inset-inline-start: auto;
-        width: 410px;
-        height: 100dvh;
-        max-height: 100dvh;
-        border-radius: 0;
-        border-top: none;
-        border-inline-start: 1px solid rgba(255,255,255,0.16);
-      }
-    }
-    .lr-drawer.open { transform: translateY(0); }
-    .lr-drawer-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 14px;
-      background: #081224;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-      border-radius: 18px 18px 0 0;
-      flex-shrink: 0;
-    }
-    .lr-pane { flex: 1; overflow-y: auto; padding: 11px; display: none; flex-direction: column; gap: 8px; }
-    .lr-pane.active { display: flex; }
-    .lr-pinned { background: rgba(212,175,55,0.18); border: 1px solid rgba(212,175,55,0.55); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #FEF3C7; }
-    .lr-chat-item { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.09); border-radius: 11px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
-    .lr-chat-item.is-q { border-color: #38BDF8; background: rgba(56,189,248,0.14); }
-    .lr-chat-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94A3B8; margin-bottom: 3px; }
-    .lr-badge-role { font-size: 10px; padding: 1px 6px; border-radius: 999px; font-weight: 800; margin-inline-start: 4px; }
-    .lr-badge-role.host { background: #2563EB; color: #fff; }
-    .lr-badge-role.admin { background: #D4AF37; color: #0B1F3A; }
-    .lr-chat-form { display: flex; gap: 6px; padding: 9px 10px calc(env(safe-area-inset-bottom, 6px) + 9px); background: #081224; border-top: 1px solid rgba(255,255,255,0.12); flex-shrink: 0; align-items: center; }
-    .lr-chat-form input[type="text"] { flex: 1; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16); color: #fff; border-radius: 10px; padding: 9px 11px; font-family: inherit; font-size: 13px; outline: none; }
-    .lr-mini-btn { background: rgba(255,255,255,0.14); color: #fff; border: none; border-radius: 9px; padding: 6px 10px; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
-    .lr-mini-btn.gold { background: #D4AF37; color: #0B1F3A; }
-    .lr-mini-btn.danger { background: #DC2626; color: #fff; }
-    .lr-mini-btn.success { background: #16A34A; color: #fff; }
-    .lr-card-dark { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.11); border-radius: 12px; padding: 10px; font-size: 12.5px; }
-    .lr-input-dark { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.16); color: #fff; border-radius: 9px; padding: 8px 10px; font-family: inherit; font-size: 12.5px; margin-bottom: 7px; }
-    .lr-float-emoji { position: absolute; bottom: 96px; z-index: 65; font-size: 28px; pointer-events: none; animation: lrFloatUp 2.1s ease-out forwards; }
-    @keyframes lrFloatUp { 0% { transform: translateY(0) scale(0.7); opacity: 0.95; } 60% { opacity: 1; } 100% { transform: translateY(-230px) scale(1.35); opacity: 0; } }
-  `;
-  document.head.appendChild(st);
+// ===== إغلاق وتنظيف شامل لكل المسارات والـ WebRTC =====
+function cleanupRtcConnections() {
+  room.hostPeerConns.forEach((pc) => { try { pc.close(); } catch (_) {} });
+  room.hostPeerConns.clear();
+  if (room.viewerPc) { try { room.viewerPc.close(); } catch (_) {} room.viewerPc = null; }
+  room.remoteStream = null;
 }
 
-function toggleAiFabVisibility(hide) {
-  const fab = document.getElementById("afaqAiFab");
-  const drawer = document.getElementById("afaqAiDrawer");
-  if (fab) fab.style.display = hide ? "none" : "";
-  if (hide && drawer) drawer.classList.remove("open");
+function stopLocalTracks() {
+  if (room.localStream) {
+    room.localStream.getTracks().forEach((tr) => tr.stop());
+    room.localStream = null;
+  }
+  room.isScreenSharing = false;
 }
 
-function cleanupRoom() {
-  activeUnsubs.forEach((fn) => { try { fn(); } catch (_) {} });
-  activeUnsubs = [];
-  if (attendanceTimer) { clearInterval(attendanceTimer); attendanceTimer = null; }
-  currentState = null;
-  toggleAiFabVisibility(false);
-  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-}
-
-export function closeLiveClassroom() {
-  cleanupRoom();
-  const modal = document.getElementById("liveClassroomModal");
-  const shell = document.getElementById("liveClassroomShell");
-  if (shell) shell.innerHTML = "";
-  if (modal) modal.classList.add("hidden");
-}
-
-async function syncOnlineMinutesToBooking(courseId, uid, minutesPresent) {
-  if (!courseId || courseId === "test_mode" || !uid) return;
+async function saveAttendanceProgress() {
+  if (!room.bookingId || room.isHost || room.attendedSec < 15) return;
+  const mins = Math.max(1, Math.round(room.attendedSec / 60));
   try {
-    const snap = await getDocs(
-      query(collection(db, "wallet_requests"), where("courseId", "==", courseId), where("userId", "==", uid))
-    );
-    for (const d of snap.docs) {
-      const b = d.data();
-      if (b.requestType === "course_booking" && b.status === "approved") {
-        const prev = Number(b.onlineAttendanceMins || 0);
-        if (minutesPresent > prev) {
-          await updateDoc(doc(db, "wallet_requests", d.id), { onlineAttendanceMins: minutesPresent, lastOnlineSeenMs: Date.now() });
-        }
-      }
-    }
+    await updateDoc(doc(db, "wallet_requests", room.bookingId), {
+      onlineAttendanceMins: mins,
+      lastAttendedAtMs: Date.now()
+    });
   } catch (_) {}
 }
 
-export async function launchCourseLiveSession({
-  sessionId,
-  courseId = "",
-  courseTitle = "محاضرة آفاق المباشرة",
-  lectureTitle = "المحاضرة المباشرة",
-  lectureNumber = 1,
-  scheduledDate = "",
-  startTime = "",
-  endTime = "",
-  externalMeetingUrl = "",
-  status = "live"
-}) {
-  const user = auth.currentUser;
-  if (!user) { toast("يرجى تسجيل الدخول أولاً"); return null; }
-  const id = sessionId || `afaq_${courseId || "gen"}_lec${lectureNumber}_${Date.now()}`;
-  const roomKey = `AfaqRoom${id.replace(/[^a-zA-Z0-9]/g, "").slice(-16)}`;
-  const ref = doc(db, "live_sessions", id);
-  const snap = await getDoc(ref);
-  const finalStatus = status === "test" ? "test" : status;
-
-  if (!snap.exists()) {
-    await setDoc(ref, {
-      sessionId: id, courseId, courseTitle, lectureTitle, lectureNumber,
-      scheduledDate, startTime, endTime, roomKey, externalMeetingUrl,
-      trainerUid: user.uid,
-      trainerName: user.displayName || user.email || "مدرب آفاق",
-      trainerEmail: user.email || "",
-      status: finalStatus, chatLocked: false, currentSlideIndex: 0,
-      embedDeckUrl: "", pinnedMessage: null, activePoll: null,
-      createdAt: serverTimestamp(),
-      startedAt: finalStatus === "live" ? serverTimestamp() : null
-    });
-  } else if (finalStatus === "live" || finalStatus === "test") {
-    await updateDoc(ref, { status: finalStatus, startedAt: serverTimestamp() });
-  }
-  await openLiveClassroom(id, { mode: "host" });
-  return id;
+export function closeLiveClassroom() {
+  saveAttendanceProgress();
+  if (room.attendTimer) { clearInterval(room.attendTimer); room.attendTimer = null; }
+  if (room.lateMonitorTimer) { clearInterval(room.lateMonitorTimer); room.lateMonitorTimer = null; }
+  if (room.countdownTimer) { clearInterval(room.countdownTimer); room.countdownTimer = null; }
+  room.unsubs.forEach((fn) => { try { fn(); } catch (_) {} });
+  room.unsubs = [];
+  cleanupRtcConnections();
+  stopLocalTracks();
+  room.sessionId = null;
+  room.sessionData = null;
+  room.messages = [];
+  room.hands = [];
+  document.body.classList.remove("afaq-live-open");
+  const shell = getShellElement();
+  if (shell) shell.innerHTML = "";
+  document.getElementById("liveClassroomModal")?.classList.add("hidden");
 }
 
-// توليد رابط البث المباشر بدون أي برنامج خارجي وبدون تسجيل دخول (VDO.Ninja WebRTC)
-function buildLiveStreamIframeUrl({ roomKey, displayName, isHost, isSilentMonitor, hostStreamType = "cam", isSpeakingStudent = false }) {
-  const cleanRoom = encodeURIComponent(String(roomKey || "AfaqLive").replace(/[^a-zA-Z0-9]/g, "").slice(0, 24));
-  const streamId = `${cleanRoom}HOST`;
-  const label = encodeURIComponent(displayName || "Afaq");
+// ===== WebRTC داخل المتصفح (بث مباشر من المدرب للطلاب بدون برنامج خارجي) =====
+function startHostRtcSignaling(sessionId) {
+  const peersCol = collection(db, "live_sessions", sessionId, "rtc_peers");
+  const unsub = onSnapshot(peersCol, async (snap) => {
+    if (!room.isHost || !room.localStream) return;
+    for (const ch of snap.docChanges()) {
+      const peerId = ch.doc.id;
+      const data = ch.doc.data() || {};
+      if (ch.type === "removed") {
+        const oldPc = room.hostPeerConns.get(peerId);
+        if (oldPc) { try { oldPc.close(); } catch (_) {} room.hostPeerConns.delete(peerId); }
+        continue;
+      }
+      if (data.offer && !data.answer && !room.hostPeerConns.has(peerId)) {
+        try {
+          const pc = new RTCPeerConnection(RTC_CONFIG);
+          room.hostPeerConns.set(peerId, pc);
+          room.localStream.getTracks().forEach((tr) => pc.addTrack(tr, room.localStream));
 
-  // المحاضر أو الإدارة المتدخلة: بث كاميرا ومايك أو مشاركة شاشة مباشرة داخل المتصفح
-  if (isHost && !isSilentMonitor) {
-    if (hostStreamType === "screen") {
-      return `https://vdo.ninja/?room=${cleanRoom}&push=${streamId}&label=${label}&screenshare&autostart&cleanoutput&noheader&quality=2`;
+          const hostCands = [];
+          pc.onicecandidate = (e) => {
+            if (e.candidate) {
+              hostCands.push(e.candidate.toJSON());
+              updateDoc(doc(db, "live_sessions", sessionId, "rtc_peers", peerId), { hostCandidates: hostCands }).catch(() => {});
+            }
+          };
+
+          await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await updateDoc(doc(db, "live_sessions", sessionId, "rtc_peers", peerId), {
+            answer: { type: answer.type, sdp: answer.sdp },
+            answeredAtMs: Date.now()
+          });
+
+          if (Array.isArray(data.viewerCandidates)) {
+            for (const c of data.viewerCandidates) {
+              try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      } else if (data.viewerCandidates && room.hostPeerConns.has(peerId)) {
+        const pc = room.hostPeerConns.get(peerId);
+        if (pc.remoteDescription) {
+          for (const c of data.viewerCandidates) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (_) {}
+          }
+        }
+      }
     }
-    return `https://vdo.ninja/?room=${cleanRoom}&push=${streamId}&label=${label}&webcam&autostart&cleanoutput&noheader&quality=2`;
-  }
-
-  // متدرب أُذن له بالتحدث صوتياً
-  if (isSpeakingStudent) {
-    return `https://vdo.ninja/?room=${cleanRoom}&push=${cleanRoom}S${Date.now().toString().slice(-4)}&view=${streamId}&label=${label}&novideo&autostart&autoplay&cleanoutput&noheader`;
-  }
-
-  // المتدرب أو المراقبة الصامتة: مشاهدة واستماع مباشر بملء الشاشة فوراً
-  return `https://vdo.ninja/?room=${cleanRoom}&view=${streamId}&solo&autoplay&cleanoutput&noheader&controls`;
+  }, () => {});
+  room.unsubs.push(unsub);
 }
 
-export async function openLiveClassroom(sessionId, options = {}) {
-  injectClassroomStyles();
-  cleanupRoom();
+async function connectViewerRtc(sessionId, viewerUid) {
+  if (room.isHost || !sessionId || !viewerUid) return;
+  if (room.viewerPc) { try { room.viewerPc.close(); } catch (_) {} room.viewerPc = null; }
 
-  const user = auth.currentUser;
-  if (!user) {
-    toast("يرجى تسجيل الدخول لحضور المحاضرة المباشرة");
-    document.getElementById("btnAuthHeader")?.click();
-    return;
-  }
+  const peerRef = doc(db, "live_sessions", sessionId, "rtc_peers", viewerUid);
+  const pc = new RTCPeerConnection(RTC_CONFIG);
+  room.viewerPc = pc;
+  const viewerCands = [];
 
-  const modal = document.getElementById("liveClassroomModal");
-  const shell = document.getElementById("liveClassroomShell");
-  if (!modal || !shell) return;
+  pc.addTransceiver("video", { direction: "recvonly" });
+  pc.addTransceiver("audio", { direction: "recvonly" });
 
-  const sessionRef = doc(db, "live_sessions", sessionId);
-  const [snap, logoUrl] = await Promise.all([getDoc(sessionRef), getOfficialOnlineLogo()]);
-  if (!snap.exists()) { toast("لم يتم العثور على هذه المحاضرة"); return; }
-
-  const initialData = snap.data();
-  const isTestRoom = initialData.status === "test" || initialData.courseId === "test_mode";
-  const isSuperAdmin = (user.email || "").toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
-  const isAdminMode = isSuperAdmin || options.mode === "admin_monitor" || options.mode === "admin_host";
-  const isSilentMonitor = options.mode === "admin_monitor";
-  const isHost = initialData.trainerUid === user.uid || isAdminMode;
-  const displayName = user.displayName || (user.email ? user.email.split("@")[0] : "عضو آفاق");
-  const roomKey = initialData.roomKey || `AfaqLive${sessionId.replace(/[^a-zA-Z0-9]/g, "").slice(-14)}`;
-
-  toggleAiFabVisibility(true);
-  lastReactionTsSeen = Number(initialData.lastReaction?.ts || Date.now());
-
-  currentState = {
-    sessionId,
-    roomKey,
-    session: initialData,
-    slides: [],
-    messages: [],
-    hands: [],
-    attendance: [],
-    files: [],
-    stageMode: "video",
-    hostStreamType: "cam",
-    wasSpeaking: false,
-    activeDrawer: null,
-    unreadChat: 0,
-    lastMsgCount: 0,
-    onlyQuestions: false,
-    syncSlides: true,
-    localSlideIdx: initialData.currentSlideIndex || 0,
-    isHost,
-    isAdminMode,
-    isSilentMonitor,
-    isTestRoom
+  pc.ontrack = (e) => {
+    room.remoteStream = e.streams?.[0] || new MediaStream([e.track]);
+    attachVideoStreamToDom();
   };
 
-  modal.classList.remove("hidden");
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      viewerCands.push(e.candidate.toJSON());
+      updateDoc(peerRef, { viewerCandidates: viewerCands }).catch(() => {});
+    }
+  };
 
-  const initialIframeUrl = buildLiveStreamIframeUrl({
-    roomKey,
-    displayName: isSilentMonitor ? "مراقبة جودة آفاق" : displayName,
-    isHost,
-    isSilentMonitor,
-    hostStreamType: "cam"
-  });
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await setDoc(peerRef, {
+      viewerUid,
+      offer: { type: offer.type, sdp: offer.sdp },
+      answer: null,
+      viewerCandidates: [],
+      hostCandidates: [],
+      updatedAtMs: Date.now()
+    });
+
+    const unsub = onSnapshot(peerRef, async (s) => {
+      if (!s.exists() || !room.viewerPc) return;
+      const d = s.data() || {};
+      if (d.answer && !room.viewerPc.currentRemoteDescription) {
+        try { await room.viewerPc.setRemoteDescription(new RTCSessionDescription(d.answer)); } catch (_) {}
+      }
+      if (Array.isArray(d.hostCandidates) && room.viewerPc.remoteDescription) {
+        for (const c of d.hostCandidates) {
+          try { await room.viewerPc.addIceCandidate(new RTCIceCandidate(c)); } catch (_) {}
+        }
+      }
+    }, () => {});
+    room.unsubs.push(unsub);
+  } catch (_) {}
+}
+
+function attachVideoStreamToDom() {
+  const mainVid = document.getElementById("liveMainVideo");
+  const pipVid = document.getElementById("livePipVideo");
+  const activeStream = room.isHost ? room.localStream : room.remoteStream;
+  if (mainVid && activeStream) {
+    if (mainVid.srcObject !== activeStream) mainVid.srcObject = activeStream;
+    mainVid.muted = room.isHost;
+    mainVid.play().catch(() => {});
+  }
+  if (pipVid && activeStream) {
+    if (pipVid.srcObject !== activeStream) pipVid.srcObject = activeStream;
+    pipVid.muted = room.isHost;
+    pipVid.play().catch(() => {});
+  }
+}
+
+async function activateHostCameraAndMic(forceRestart = false) {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    toast("المتصفح لا يدعم فتح الكاميرا — تأكد من فتح المنصة عبر HTTPS (Google Chrome / Safari).");
+    return false;
+  }
+  if (forceRestart || room.localStream) {
+    stopLocalTracks();
+    cleanupRtcConnections();
+  }
+  try {
+    room.localStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: { echoCancellation: true, noiseSuppression: true }
+    });
+    room.camMuted = false;
+    room.micMuted = false;
+    room.isScreenSharing = false;
+    await updateDoc(doc(db, "live_sessions", room.sessionId), {
+      hostStreamEpoch: Date.now(),
+      trainerJoined: true,
+      hostMediaActive: true
+    }).catch(() => {});
+    renderLiveShell();
+    attachVideoStreamToDom();
+    toast(forceRestart ? "تم إعادة تنشيط الكاميرا والمايك بنجاح 🔄✓" : "تم تشغيل الكاميرا والمايك داخل القاعة 📷✓");
+    return true;
+  } catch (_) {
+    try {
+      room.localStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+      room.camMuted = true;
+      room.micMuted = false;
+      await updateDoc(doc(db, "live_sessions", room.sessionId), { hostStreamEpoch: Date.now(), trainerJoined: true, hostMediaActive: true }).catch(() => {});
+      renderLiveShell();
+      toast("تم تشغيل الميكروفون فقط (يرجى السماح بصلاحية الكاميرا من إعدادات المتصفح).");
+      return true;
+    } catch (err) {
+      toast("تعذّر تشغيل الكاميرا والمايك — اضغط على أيقونة القفل في شريط العنوان واسمح بالكاميرا والمايك ثم اضغط «إعادة تنشيط».");
+      return false;
+    }
+  }
+}
+
+async function startHostScreenShare() {
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    toast(isMobile
+      ? "📱 مشاركة الشاشة متاحة من اللابتوب/الكمبيوتر فقط — على الموبايل ارفع ملف PDF أو صور الشرح مباشرة داخل القاعة بلوجو آفاق."
+      : "المتصفح لا يدعم مشاركة الشاشة — استخدم رفع PDF أو صور الشرح داخل القاعة.");
+    return;
+  }
+  try {
+    const scr = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    const audioTrack = room.localStream?.getAudioTracks?.()[0];
+    stopLocalTracks();
+    cleanupRtcConnections();
+    if (audioTrack && audioTrack.readyState === "live") scr.addTrack(audioTrack);
+    room.localStream = scr;
+    room.isScreenSharing = true;
+    scr.getVideoTracks()[0].onended = () => {
+      room.isScreenSharing = false;
+      activateHostCameraAndMic(true);
+    };
+    await updateDoc(doc(db, "live_sessions", room.sessionId), { hostStreamEpoch: Date.now(), hostMediaActive: true }).catch(() => {});
+    renderLiveShell();
+    attachVideoStreamToDom();
+    toast("تم تفعيل مشاركة الشاشة بنجاح 🖥️✓");
+  } catch (_) {
+    toast("تم إلغاء مشاركة الشاشة.");
+  }
+}
+
+// ===== مراقب تأخر المدرب عن المحاضرة (يرسل إشعار عاجل تلقائي للإدارة) =====
+async function checkAndAlertLateTrainer() {
+  const s = room.sessionData;
+  if (!s || room.isHost || s.status === "test" || s.status === "ended") return;
+  if (s.trainerJoined || s.lateAlertSent) return;
+  const startAtMs = Number(s.startAtMs || 0);
+  if (!startAtMs) return;
+
+  // قبل المحاضرة بـ 10 دقائق أو بعد دخول الميعاد والمدرب لم يدخل بعد
+  if (Date.now() >= startAtMs - 10 * 60 * 1000) {
+    try {
+      await updateDoc(doc(db, "live_sessions", room.sessionId), {
+        lateAlertSent: true,
+        lateAlertAtMs: Date.now()
+      });
+      await addDoc(collection(db, "notifications"), {
+        userId: "ADMIN",
+        type: "trainer_late_alert",
+        titleAr: `🚨 تنبيه عاجل: المدرب لم يدخل المحاضرة (${s.courseTitle || "كورس آفاق"})`,
+        titleEn: `🚨 Urgent: Trainer Absent for Live Class`,
+        bodyAr: `الطلاب منتظرون داخل قاعة «${s.courseTitle || ""} — ${s.lectureTitle || ""}» والمدرب (${s.trainerName || "المحاضر"}${s.trainerPhone ? ` — ${s.trainerPhone}` : ""}) لم يدخل القاعة بعد!`,
+        bodyEn: `Students are waiting in ${s.courseTitle} and the trainer has not joined yet.`,
+        route: { tab: "account", subTab: "admin", adminTab: "courses", liveSessionId: room.sessionId },
+        read: false,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
+      });
+    } catch (_) {}
+  }
+}
+
+// دالة فحص فورية للوحة الإدارة لكشف أي محاضرة اليوم قاربت على البدء ولم يدخلها المدرب
+export async function checkLateTrainersForAdmin(courses = []) {
+  const alerts = [];
+  const now = Date.now();
+  for (const c of courses) {
+    if (!c || c.cancelled || c.completedDemo || c.isDemo || c.deliveryMode === "offline" || c.approvalStatus !== "approved") continue;
+    const sched = Array.isArray(c.schedule) && c.schedule.length
+      ? c.schedule
+      : [{ number: 1, title: "المحاضرة 1", date: c.startDate, timeFrom: c.timeFrom || "20:00", startAtMs: c.startAtMs || 0, sessionId: `course_${c.id}_lec_1` }];
+
+    for (const lec of sched) {
+      const sMs = Number(lec.startAtMs || (lec.date ? Date.parse(`${lec.date}T${lec.timeFrom || "20:00"}:00+02:00`) : 0));
+      if (!sMs) continue;
+      // بين قبل البدء بـ 10 دقائق وبعد البدء بـ 90 دقيقة
+      if (now >= sMs - 10 * 60000 && now <= sMs + 90 * 60000) {
+        const sid = lec.sessionId || `course_${c.id}_lec_${lec.number || 1}`;
+        try {
+          const snap = await getDoc(doc(db, "live_sessions", sid));
+          const sd = snap.exists() ? snap.data() : null;
+          if (!sd || (!sd.trainerJoined && sd.status !== "ended")) {
+            alerts.push({
+              sessionId: sid,
+              courseId: c.id,
+              courseTitle: typeof c.title === "string" ? c.title : (c.title?.ar || c.title?.en || "كورس"),
+              lectureTitle: lec.title || `المحاضرة ${lec.number || 1}`,
+              trainerName: c.providerName || "المدرب",
+              trainerPhone: c.trainerPhone || "",
+              startTime: lec.timeFrom || c.timeFrom || "",
+              minutesDiff: Math.round((now - sMs) / 60000)
+            });
+          }
+        } catch (_) {}
+      }
+    }
+  }
+  return alerts;
+}
+
+// ===== رسم واجهة القاعة اللايف (Zoom Web للابتوب + فول سكرين للموبايل) =====
+function formatCountdown(msLeft) {
+  if (msLeft <= 0) return "حان موعد المحاضرة — بانتظار دخول المحاضر";
+  const hrs = Math.floor(msLeft / 3600000);
+  const mins = Math.floor((msLeft % 3600000) / 60000);
+  const secs = Math.floor((msLeft % 60000) / 1000);
+  return `⏳ يبدأ خلال ${hrs > 0 ? `${hrs} ساعة و ` : ""}${mins} دقيقة و ${secs} ثانية`;
+}
+
+function renderLiveShell() {
+  const shell = getShellElement();
+  const s = room.sessionData;
+  if (!shell || !s) return;
+
+  const isTest = s.status === "test";
+  const isEnded = s.status === "ended";
+  const isTrainerIn = Boolean(s.trainerJoined);
+  const deckType = s.deckType || "none"; // none | slides | link
+  const slides = Array.isArray(s.deckSlides) ? s.deckSlides : [];
+  const slideIdx = Math.min(Math.max(0, Number(s.deckIndex || 0)), Math.max(0, slides.length - 1));
+  const hasStream = Boolean(room.isHost ? room.localStream : room.remoteStream);
+  const hasDeck = (deckType === "slides" && slides.length > 0) || (deckType === "link" && Boolean(s.deckUrl));
+  const hardMute = Boolean(s.hardMuteLocked);
+  const poll = s.activePoll || null;
+
+  const pillClass = isTest ? "test" : isEnded ? "end" : isTrainerIn ? "on" : "wait";
+  const pillText = isTest
+    ? "🧪 وضع تجريبي خاص"
+    : isEnded
+      ? "✓ انتهت المحاضرة"
+      : isTrainerIn
+        ? "● بث مباشر الآن (LIVE)"
+        : "⏳ القاعة مفتوحة (بانتظار المحاضر)";
+
+  const titleEl = document.getElementById("liveClassroomTitle");
+  if (titleEl) titleEl.textContent = `🎥 ${s.courseTitle || "قاعة آفاق اللايف"}`;
+
+  let stageHtml = "";
+  if (hasDeck) {
+    stageHtml = `
+      <div class="live-deck-overlay">
+        ${deckType === "slides"
+          ? `<img src="${esc(slides[slideIdx])}" class="live-deck-img" alt="Slide ${slideIdx + 1}" />
+             <div style="margin-top:6px;display:flex;align-items:center;gap:8px;font-size:12px">
+               ${room.isHost ? `<button type="button" id="btnPrevSlide" class="live-btn">◀ السابق</button>` : ""}
+               <span>شريحة <b>${slideIdx + 1}</b> / ${slides.length}</span>
+               ${room.isHost ? `<button type="button" id="btnNextSlide" class="live-btn">التالي ▶</button>` : ""}
+               ${room.isHost ? `<button type="button" id="btnClearDeck" class="live-btn danger">✕ إخفاء العرض</button>` : ""}
+             </div>`
+          : `<iframe src="${esc(normalizeEmbedLink(s.deckUrl))}" class="live-deck-iframe" allowfullscreen></iframe>
+             ${room.isHost ? `<div style="margin-top:6px"><button type="button" id="btnClearDeck" class="live-btn danger">✕ إغلاق الرابط</button></div>` : ""}`
+        }
+        ${hasStream ? `<video id="livePipVideo" class="live-pip-video" autoplay playsinline ${room.isHost ? "muted" : ""}></video>` : ""}
+      </div>
+    `;
+  } else if (hasStream) {
+    stageHtml = `<video id="liveMainVideo" class="live-stage-video" autoplay playsinline ${room.isHost ? "muted" : ""}></video>`;
+  } else {
+    const msLeft = Number(s.startAtMs || 0) - Date.now();
+    stageHtml = `
+      <div class="live-wait-box">
+        <div style="font-size:38px;margin-bottom:8px">${isEnded ? "✅" : isTrainerIn ? "🎙️" : "⏳"}</div>
+        <div style="font-weight:800;font-size:15.5px;margin-bottom:6px">
+          ${isEnded
+            ? "انتهت المحاضرة المباشرة — تم حفظ سجل حضورك بنجاح"
+            : room.isHost
+              ? "اضغط «📷 تشغيل الكاميرا والمايك» أو «📑 رفع PDF / صور» لبدء الشرح فوراً"
+              : isTrainerIn
+                ? "المحاضر موجود داخل القاعة الآن — جاري استقبال الصوت والصورة أو العرض..."
+                : "أهلاً بك! القاعة مفتوحة قبل المحاضرة بـ 3 ساعات لحين دخول المحاضر"}
+        </div>
+        ${!isEnded && !isTrainerIn && s.startAtMs ? `<div id="liveCountdownLabel" style="color:#F5D76E;font-weight:800;font-size:13px;margin-bottom:8px">${formatCountdown(msLeft)}</div>` : ""}
+        ${!room.isHost && isTrainerIn && !hasStream ? `<button type="button" id="btnViewerReconnectRtc" class="live-btn gold" style="margin-top:6px">🔄 تنشيط استقبال البث والصوت</button>` : ""}
+      </div>
+    `;
+  }
+
+  const userUid = auth.currentUser?.uid || "";
+  const pollHtml = poll ? (() => {
+    const opts = Array.isArray(poll.options) ? poll.options : [];
+    const votes = poll.votes || {};
+    const totalVotes = Object.keys(votes).length;
+    return `
+      <div class="live-poll-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <strong>📊 تصويت سريع: ${esc(poll.question)}</strong>
+          ${room.isHost ? `<button type="button" id="btnClosePoll" style="background:none;border:none;color:#FCA5A5;cursor:pointer;font-size:11px">إنهاء</button>` : ""}
+        </div>
+        ${opts.map((op, i) => {
+          const cnt = Object.values(votes).filter((v) => v === i).length;
+          const pct = totalVotes ? Math.round((cnt / totalVotes) * 100) : 0;
+          const picked = votes[userUid] === i;
+          return `<button type="button" class="live-poll-opt" data-vote-idx="${i}" style="${picked ? "border-color:#22C55E;background:#064E3B" : ""}">
+            <span>${picked ? "✓ " : ""}${esc(op)}</span>
+            <b>${cnt} (${pct}%)</b>
+          </button>`;
+        }).join("")}
+      </div>
+    `;
+  })() : "";
 
   shell.innerHTML = `
-    <div class="lr-full-canvas" id="lrCanvasRoot">
-      <!-- الشريط العلوي الزجاجي العائم -->
-      <div class="lr-float-top">
-        <div class="lr-top-row">
-          <div style="min-width:0;flex:1">
-            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-              <span id="lrStatusBadge" class="lr-live-pill ${isTestRoom ? "test" : ""}">${isTestRoom ? "🧪 تجريبي خاص" : "🔴 لايف"}</span>
-              ${isAdminMode ? `<span class="lr-admin-pill">${isSilentMonitor ? "👁️ مراقبة" : "🛡️ إدارة"}</span>` : ""}
-              <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(initialData.courseTitle || "محاضرة آفاق")}</strong>
+    <div class="live-v29-wrap">
+      <div class="live-v29-head">
+        <div>
+          <strong style="font-size:14px">${esc(s.courseTitle || "قاعة آفاق اللايف")}</strong>
+          <div style="font-size:11px;color:#CBD5E1">${esc(s.lectureTitle || "المحاضرة المباشرة")} ${s.startTime ? `• ⏰ ${esc(s.startTime)} القاهرة` : ""} ${s.isPublicWebinar ? "• 🌐 ندوة عامة" : "• 🔒 بث خاص بالكورس"}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px">
+          <span class="live-v29-pill ${pillClass}">${pillText}</span>
+          <button type="button" id="btnExitLiveRoomV29" class="live-btn danger" style="padding:4px 10px">خروج ✕</button>
+        </div>
+      </div>
+
+      <div class="live-zoom-grid">
+        <!-- العمود الرئيسي (70% على اللابتوب): المسرح + الأزرار -->
+        <div class="live-zoom-stage-col">
+          <div class="live-stage-box">
+            <div class="live-afaq-watermark">
+              <img src="./logo.jpg" alt="Afaq" />
+              <span>Afaq Live • منصة آفاق</span>
             </div>
-            <div style="font-size:10.5px;color:#CBD5E1;margin-top:2px">
-              ${esc(initialData.trainerName || "مدرب آفاق")} • الحضور: <b id="lrAttendCount">0</b>
+            ${stageHtml}
+          </div>
+
+          <div class="live-ctrls-bar">
+            ${room.isHost ? `
+              <button type="button" id="btnToggleHostCam" class="live-btn ${room.localStream && !room.camMuted ? "ok" : ""}">
+                ${room.localStream ? (room.camMuted ? "📷 فتح الكاميرا" : "📷 إغلاق الكاميرا") : "📷 تشغيل الكاميرا والمايك"}
+              </button>
+              ${room.localStream ? `<button type="button" id="btnToggleHostMic" class="live-btn ${room.micMuted ? "danger" : "ok"}">${room.micMuted ? "🔇 فتح المايك" : "🎙️ كتم المايك"}</button>` : ""}
+              <button type="button" id="btnReactivateCamMic" class="live-btn gold">🔄 إعادة تنشيط الكاميرا والمايك</button>
+              <button type="button" id="btnHostShareScreen" class="live-btn ${room.isScreenSharing ? "active" : ""}">🖥️ مشاركة الشاشة</button>
+              <button type="button" id="btnHostHardMute" class="live-btn ${hardMute ? "active" : ""}">${hardMute ? "🔒 الطلاب مكتومون" : "🔇 كتم الطلاب"}</button>
+              ${!isEnded ? `<button type="button" id="btnEndLiveSession" class="live-btn danger">⏹️ إنهاء المحاضرة</button>` : ""}
+              ${room.isAdmin && !isEnded ? `<button type="button" id="btnAdminForceStop" class="live-btn danger">⛔ إيقاف إداري</button>` : ""}
+            ` : `
+              <button type="button" id="btnStudentRaiseHand" class="live-btn gold">✋ رفع اليد للسؤال</button>
+              <button type="button" id="btnViewerUnmuteAudio" class="live-btn">🔊 تفعيل الصوت</button>
+              <span style="font-size:11.5px;color:#94A3B8;margin-inline-start:auto">⏱️ حضورك المسجل: <b id="liveAttendMinLbl" style="color:#F5D76E">${Math.floor(room.attendedSec / 60)} دقيقة</b></span>
+            `}
+          </div>
+        </div>
+
+        <!-- العمود الجانبي (30% على اللابتوب): الشات + اليد المرفوعة + العرض/التصويت -->
+        <div class="live-zoom-side-col">
+          <div class="live-side-tabs">
+            <button type="button" class="live-side-tab ${room.sideTab === "chat" ? "active" : ""}" data-stab="chat">💬 الشات (${room.messages.length})</button>
+            <button type="button" class="live-side-tab ${room.sideTab === "hands" ? "active" : ""}" data-stab="hands">✋ اليد (${room.hands.length})</button>
+            ${room.isHost ? `<button type="button" class="live-side-tab ${room.sideTab === "tools" ? "active" : ""}" data-stab="tools">📑 ملفات وتصويت</button>` : ""}
+          </div>
+
+          ${pollHtml}
+
+          ${room.sideTab === "chat" ? `
+            <div id="liveChatScrollBox" class="live-chat-scroll">
+              ${!room.messages.length
+                ? `<div style="text-align:center;color:#64748B;font-size:12px;margin:auto">لا توجد رسائل بعد — اكتب سؤالك هنا.</div>`
+                : room.messages.map((m) => `
+                  <div class="live-chat-msg ${m.isHost ? "host" : ""}">
+                    <div style="font-size:10.5px;color:#94A3B8"><b>${esc(m.name)}</b> ${m.isHost ? "⭐ المحاضر" : ""}</div>
+                    <div>${esc(m.text)}</div>
+                  </div>
+                `).join("")}
             </div>
-          </div>
-          <div style="display:flex;gap:5px;flex-shrink:0">
-            ${isHost && !isTestRoom ? `<button type="button" id="lrStartLiveBtn" class="lr-mini-btn success">▶ لايف</button>` : ""}
-            ${isHost && !isTestRoom ? `<button type="button" id="lrEndBtn" class="lr-mini-btn danger">إنهاء</button>` : ""}
-            <button type="button" id="lrFullscreenBtn" class="lr-mini-btn" title="ملء الشاشة الكامل">⛶</button>
-          </div>
-        </div>
-
-        <div class="lr-mode-bar">
-          <button type="button" class="lr-mode-chip active" data-stage="video">🎥 البث المباشر</button>
-          ${isHost && !isSilentMonitor ? `<button type="button" class="lr-mode-chip" id="lrSwitchScreenBtn">🖥️ مشاركة الشاشة</button>` : ""}
-          <button type="button" class="lr-mode-chip" data-stage="slides">📊 البرزنتيشن (<span id="lrSlidesCount">0</span>)</button>
-          <button type="button" class="lr-mode-chip" data-stage="embed">🔗 عرض رابط</button>
-          <button type="button" class="lr-mode-chip" id="lrToggleHudBtn">👁️ وضع السينما</button>
-          ${initialData.externalMeetingUrl ? `<a href="${esc(initialData.externalMeetingUrl)}" target="_blank" rel="noopener" class="lr-mode-chip" style="text-decoration:none">🔗 رابط خارجي</a>` : ""}
-        </div>
-      </div>
-
-      <!-- لوجو آفاق الرسمي الإجباري ثابت دائماً على شاشة العرض -->
-      <div class="lr-afaq-watermark">
-        <img src="${esc(logoUrl)}" alt="Afaq" />
-        <span>منصة آفاق | Afaq</span>
-      </div>
-
-      <!-- 1. البث المباشر بملء شاشة التليفون (شغال مباشرة جوه المتصفح بدون تنزيل برنامج) -->
-      <div class="lr-video-wrap" id="lrVideoWrap">
-        <iframe
-          id="lrVideoFrame"
-          src="${initialIframeUrl}"
-          allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
-          allowfullscreen
-        ></iframe>
-      </div>
-
-      <!-- 2. شرائح البرزنتيشن المتزامنة (يدعم رفع PDF مباشر + رفع صور + لينك) -->
-      <div class="lr-slides-wrap" id="lrSlidesWrap" style="display:none">
-        <div id="lrSlideStageInner" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94A3B8;font-size:13.5px;padding:18px;text-align:center">
-          لا توجد شرائح Presentation مرفوعة بعد.
-        </div>
-        <div class="lr-slide-controls">
-          <div style="display:flex;gap:5px;align-items:center">
-            <button type="button" id="lrPrevSlide" class="lr-mini-btn">السابق</button>
-            <span id="lrSlideIndicator" style="font-weight:800;font-size:12px">0 / 0</span>
-            <button type="button" id="lrNextSlide" class="lr-mini-btn">التالي</button>
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap">
-            ${isHost ? `
-              <label class="lr-mini-btn gold" style="cursor:pointer" title="رفع ملف PDF كامل يتحوّل لشرائح بلوجو آفاق">📄 رفع PDF<input type="file" id="lrPdfFileInput" accept="application/pdf,.pdf" style="display:none" /></label>
-              <label class="lr-mini-btn success" style="cursor:pointer" title="رفع صور شرائح بلوجو آفاق">🖼️ رفع صور<input type="file" id="lrSlideFileInput" accept="image/*" multiple style="display:none" /></label>
-              <button type="button" id="lrQuickEmbedLinkBtn" class="lr-mini-btn">🔗 لينك</button>
-            ` : `<button type="button" id="lrSyncToggle" class="lr-mini-btn gold">🔄 متزامن</button>`}
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. عرض رابط PDF / Google Slides بملء الشاشة -->
-      <div class="lr-slides-wrap" id="lrEmbedWrap" style="display:none;padding-top:90px;padding-bottom:84px">
-        <div id="lrEmbedContent" style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94A3B8;font-size:13px;text-align:center;padding:14px">
-          لم يتم إضافة رابط عرض بعد.
-        </div>
-      </div>
-
-      <button type="button" id="lrRestoreHudBtn" class="lr-restore-hud-btn">☰ إظهار أدوات القاعة</button>
-
-      <!-- الشريط السفلي الاحترافي -->
-      <div class="lr-dock">
-        <div class="lr-react-strip">
-          <button type="button" class="lr-react-btn" data-react="👍">👍</button>
-          <button type="button" class="lr-react-btn" data-react="👏">👏</button>
-          <button type="button" class="lr-react-btn" data-react="❤️">❤️</button>
-          <button type="button" class="lr-react-btn" data-react="🔥">🔥</button>
-        </div>
-
-        <div class="lr-dock-row">
-          <button type="button" class="lr-dock-btn" data-open-drawer="chat" id="lrDockChat">
-            <span class="ico">💬</span><span>الشات</span>
-            <span class="lr-dock-badge" id="lrUnreadBadge" style="display:none">0</span>
-          </button>
-          <button type="button" class="lr-dock-btn" id="lrRaiseHandBtn">
-            <span class="ico">✋</span><span id="lrRaiseHandLbl">رفع اليد</span>
-            <span class="lr-dock-badge" id="lrHandsBadge" style="display:none">0</span>
-          </button>
-          <button type="button" class="lr-dock-btn" data-open-drawer="poll" id="lrDockPoll">
-            <span class="ico">📊</span><span>تصويت</span>
-            <span class="lr-dock-badge" id="lrPollDot" style="display:none">!</span>
-          </button>
-          <button type="button" class="lr-dock-btn" data-open-drawer="files">
-            <span class="ico">📁</span><span>الملفات</span>
-          </button>
-          <button type="button" class="lr-dock-btn" data-open-drawer="people">
-            <span class="ico">👥</span><span>الحضور</span>
-          </button>
-          <button type="button" class="lr-dock-btn danger" id="lrLeaveBottomBtn">
-            <span class="ico">🚪</span><span>خروج</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- القائمة السفلية المنزلقة -->
-      <div class="lr-drawer" id="lrDrawer">
-        <div class="lr-drawer-head">
-          <strong id="lrDrawerTitle" style="font-size:14px;color:#FDE68A">💬 شات المحاضرة</strong>
-          <div style="display:flex;gap:6px;align-items:center">
-            <button type="button" class="lr-mini-btn" data-open-drawer="hands" style="font-size:11px">✋ الطابور (<span id="lrHandsCount">0</span>)</button>
-            <button type="button" class="lr-mini-btn danger" id="lrCloseDrawerBtn">✕ إغلاق</button>
-          </div>
-        </div>
-
-        <div class="lr-pane" id="lrPane-chat">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-            <button type="button" id="lrFilterQBtn" class="lr-mini-btn">❓ الأسئلة فقط</button>
-            ${isHost ? `<button type="button" id="lrLockChatBtn" class="lr-mini-btn">🔓 الشات مفتوح</button>` : `<span id="lrChatStatusHint" style="font-size:11px;color:#94A3B8"></span>`}
-          </div>
-          <div id="lrPinnedBox" class="lr-pinned" style="display:none"></div>
-          <div id="lrChatList" style="display:flex;flex-direction:column;gap:7px"></div>
-        </div>
-
-        <div class="lr-pane" id="lrPane-hands">
-          <div style="font-size:12px;color:#CBD5E1">قائمة المتدربين الرافعين أيديهم بالترتيب:</div>
-          <div id="lrHandsList" style="display:flex;flex-direction:column;gap:7px"></div>
-        </div>
-
-        <div class="lr-pane" id="lrPane-poll">
-          ${isHost ? `
-            <div class="lr-card-dark" style="border-color:rgba(212,175,55,0.45)">
-              <div style="font-weight:800;font-size:12.5px;color:#FDE68A;margin-bottom:7px">📊 إطلاق استفتاء سريع للمتدربين</div>
-              <input type="text" id="lrPollQ" class="lr-input-dark" placeholder="سؤال الاستفتاء" />
-              <input type="text" id="lrPollOpts" class="lr-input-dark" value="نعم واضحة تماماً، أحتاج إعادة سريعة، لدي سؤال" placeholder="الخيارات مفصولة بفاصلة" />
-              <button type="button" id="lrLaunchPollBtn" class="lr-mini-btn gold" style="width:100%">🚀 إطلاق التصويت للجميع</button>
+            <form id="liveChatForm" style="display:flex;gap:6px">
+              <input type="text" id="liveChatInp" class="input" style="margin:0;flex:1;background:#1E293B;color:#fff;border-color:#334155" placeholder="اكتب رسالة للمحاضرة..." autocomplete="off" />
+              <button type="submit" class="live-btn gold">إرسال</button>
+            </form>
+          ` : room.sideTab === "hands" ? `
+            <div class="live-chat-scroll">
+              ${!room.hands.length
+                ? `<div style="text-align:center;color:#64748B;font-size:12px;margin:auto">لا توجد أيدٍ مرفوعة حالياً.</div>`
+                : room.hands.map((h) => `
+                  <div class="live-chat-msg" style="display:flex;justify-content:space-between;align-items:center">
+                    <span>✋ <b>${esc(h.name)}</b></span>
+                    ${room.isHost ? `<button type="button" class="live-btn" style="padding:2px 8px;font-size:11px" data-clear-hand="${esc(h.id)}">تم ✓</button>` : ""}
+                  </div>
+                `).join("")}
             </div>
-          ` : ""}
-          <div id="lrPollBox"></div>
-        </div>
-
-        <!-- خيارات البريزنتيشن الكاملة (رفع PDF مباشر + رفع صور + لينك) -->
-        <div class="lr-pane" id="lrPane-files">
-          ${isHost ? `
-            <div class="lr-card-dark" style="border-color:rgba(212,175,55,0.45)">
-              <div style="font-weight:800;font-size:12.5px;color:#FDE68A;margin-bottom:8px">📊 رفع البريزنتيشن (كل الخيارات متاحة — يُدمج لوجو آفاق تلقائياً):</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px">
-                <label class="lr-mini-btn gold" style="cursor:pointer;text-align:center">📄 رفع ملف PDF مباشر<input type="file" id="lrDrawerPdfInput" accept="application/pdf,.pdf" style="display:none" /></label>
-                <label class="lr-mini-btn success" style="cursor:pointer;text-align:center">🖼️ رفع صور الشرائح<input type="file" id="lrDrawerImgInput" accept="image/*" multiple style="display:none" /></label>
+          ` : `
+            <div class="live-chat-scroll" style="gap:10px">
+              <div style="font-weight:800;font-size:12.5px;color:#F5D76E">📑 عرض الشرح بلوجو آفاق الإجباري:</div>
+              <label class="live-btn gold" style="text-align:center;display:block">📄 رفع ملف PDF مباشر (تحويل لشرائح)<input type="file" id="inpLivePdfFile" accept="application/pdf" style="display:none" /></label>
+              <label class="live-btn" style="text-align:center;display:block">🖼️ رفع صور الشرح (صورة أو أكثر)<input type="file" id="inpLiveImgFiles" accept="image/*" multiple style="display:none" /></label>
+              <div style="display:flex;gap:5px">
+                <input type="url" id="inpLiveDeckUrl" class="input" dir="ltr" style="margin:0;flex:1;background:#1E293B;color:#fff;border-color:#334155;font-size:12px" placeholder="رابط Google Slides أو YouTube..." value="${esc(s.deckUrl || "")}" />
+                <button type="button" id="btnLiveShowLink" class="live-btn ok">عرض</button>
               </div>
-              <div style="border-top:1px dashed rgba(255,255,255,0.16);padding-top:8px">
-                <div style="font-size:11.5px;color:#CBD5E1;margin-bottom:5px">أو أضف رابط ملف / Google Slides / PDF:</div>
-                <input type="text" id="lrFileTitle" class="lr-input-dark" placeholder="عنوان الملف أو العرض" />
-                <input type="url" id="lrFileUrl" class="lr-input-dark" placeholder="رابط Google Drive / PDF / Google Slides" />
-                <div style="display:flex;gap:6px">
-                  <button type="button" id="lrAddFileBtn" class="lr-mini-btn gold" style="flex:1">حفظ بالملفات</button>
-                  <button type="button" id="lrSetEmbedBtn" class="lr-mini-btn" style="flex:1">عرضه على المسرح</button>
-                </div>
-              </div>
+              <hr style="border-color:#334155;width:100%" />
+              <div style="font-weight:800;font-size:12.5px;color:#93C5FD">📊 إطلاق تصويت سريع للطلاب:</div>
+              <input type="text" id="inpPollQ" class="input" style="margin:0;background:#1E293B;color:#fff;border-color:#334155;font-size:12px" placeholder="السؤال (مثلاً: هل النقطة واضحة؟)" />
+              <input type="text" id="inpPollOpts" class="input" style="margin:0;background:#1E293B;color:#fff;border-color:#334155;font-size:12px" value="نعم واضحة, أعد الشرح باختصار" placeholder="الخيارات مفصولة بفاصلة" />
+              <button type="button" id="btnLaunchPoll" class="live-btn active">إرسال التصويت الآن</button>
             </div>
-          ` : ""}
-          <div id="lrFilesList" style="display:flex;flex-direction:column;gap:7px"></div>
+          `}
         </div>
-
-        <div class="lr-pane" id="lrPane-people">
-          <div style="font-size:12px;color:#94A3B8">يتم تسجيل حضور المتدربين ومزامنة الدقايق تلقائياً لاعتماد شهادة آفاق.</div>
-          <div id="lrPeopleList" style="display:flex;flex-direction:column;gap:6px"></div>
-        </div>
-
-        <form class="lr-chat-form" id="lrChatForm" style="display:none">
-          <label style="display:flex;align-items:center;gap:3px;font-size:11px;color:#CBD5E1;cursor:pointer;flex-shrink:0" title="تمييز كسؤال">
-            <input type="checkbox" id="lrIsQuestion" />
-            <span>❓</span>
-          </label>
-          <input type="text" id="lrChatInput" placeholder="اكتب رسالة أو سؤالاً في المحاضرة..." autocomplete="off" />
-          <button type="submit" class="lr-mini-btn gold">إرسال</button>
-        </form>
       </div>
     </div>
   `;
 
-  // === تسجيل الحضور التلقائي ===
-  if (!isSilentMonitor && !isTestRoom) {
-    const attRef = doc(db, "live_sessions", sessionId, "attendance", user.uid);
-    let mins = 1;
-    try {
-      const oldAtt = await getDoc(attRef);
-      if (oldAtt.exists()) mins = Number(oldAtt.data().minutesPresent || 1);
-      await setDoc(attRef, {
-        uid: user.uid, name: displayName, email: user.email || "",
-        role: isAdminMode ? "admin" : (isHost ? "host" : "student"),
-        joinedAt: oldAtt.exists() ? oldAtt.data().joinedAt : serverTimestamp(),
-        lastSeenAt: serverTimestamp(), minutesPresent: mins, present: true
-      }, { merge: true });
-      if (!isHost) syncOnlineMinutesToBooking(initialData.courseId, user.uid, mins);
-    } catch (_) {}
+  attachVideoStreamToDom();
+  const chatScroll = document.getElementById("liveChatScrollBox");
+  if (chatScroll) chatScroll.scrollTop = chatScroll.scrollHeight;
 
-    attendanceTimer = setInterval(async () => {
-      mins += 1;
-      try {
-        await updateDoc(attRef, { minutesPresent: mins, lastSeenAt: serverTimestamp(), present: true });
-        if (!isHost) syncOnlineMinutesToBooking(initialData.courseId, user.uid, mins);
-      } catch (_) {}
-    }, 60000);
-  }
-
-  const drawerEl = shell.querySelector("#lrDrawer");
-  const drawerTitleEl = shell.querySelector("#lrDrawerTitle");
-  const chatFormEl = shell.querySelector("#lrChatForm");
-  const DRAWER_TITLES = {
-    chat: "💬 شات المحاضرة المباشر",
-    hands: "✋ طابور رفع اليد",
-    poll: "📊 التصويت والاستفتاء المباشر",
-    files: "📁 رفع البريزنتيشن (PDF / صور / لينك)",
-    people: "👥 كشف الحضور التلقائي"
-  };
-
-  function openDrawer(paneKey) {
-    if (currentState.activeDrawer === paneKey) { closeDrawer(); return; }
-    currentState.activeDrawer = paneKey;
-    drawerEl.classList.add("open");
-    drawerTitleEl.textContent = DRAWER_TITLES[paneKey] || "";
-    shell.querySelectorAll(".lr-pane").forEach((p) => p.classList.toggle("active", p.id === `lrPane-${paneKey}`));
-    shell.querySelectorAll("[data-open-drawer]").forEach((b) => b.classList.toggle("active", b.dataset.openDrawer === paneKey));
-    chatFormEl.style.display = paneKey === "chat" ? "flex" : "none";
-    if (paneKey === "chat") {
-      currentState.unreadChat = 0;
-      const b = shell.querySelector("#lrUnreadBadge");
-      if (b) b.style.display = "none";
-    }
-  }
-
-  function closeDrawer() {
-    currentState.activeDrawer = null;
-    drawerEl.classList.remove("open");
-    shell.querySelectorAll("[data-open-drawer]").forEach((b) => b.classList.remove("active"));
-  }
-
-  function switchStage(mode) {
-    currentState.stageMode = mode;
-    shell.querySelectorAll(".lr-mode-chip[data-stage]").forEach((b) => b.classList.toggle("active", b.dataset.stage === mode));
-    shell.querySelector("#lrVideoWrap").style.display = mode === "video" ? "flex" : "none";
-    shell.querySelector("#lrSlidesWrap").style.display = mode === "slides" ? "flex" : "none";
-    shell.querySelector("#lrEmbedWrap").style.display = mode === "embed" ? "flex" : "none";
-  }
-
-  function spawnFloatingEmoji(emoji) {
-    const root = shell.querySelector("#lrCanvasRoot");
-    if (!root) return;
-    const sp = document.createElement("span");
-    sp.className = "lr-float-emoji";
-    sp.textContent = emoji;
-    sp.style.left = `${18 + Math.round(Math.random() * 64)}%`;
-    root.appendChild(sp);
-    setTimeout(() => sp.remove(), 2200);
-  }
-
-  // معالجة رفع PDF مباشر وتحويله لشرائح بلوجو آفاق
-  async function handlePdfUpload(file) {
-    if (!file) return;
-    closeDrawer();
-    switchStage("slides");
-    toast("جاري تحويل صفحات الـ PDF ودمج لوجو آفاق الرسمي... ⏳");
-    try {
-      const converted = await convertPdfFileToStampedSlides(file, (p, total) => {
-        toast(`جاري تجهيز صفحة ${p} من ${total} بلوجو آفاق...`);
-      });
-      let baseOrder = currentState.slides.length;
-      for (const sl of converted) {
-        await addDoc(collection(db, "live_sessions", sessionId, "slides"), {
-          order: ++baseOrder,
-          title: sl.title,
-          imageData: sl.imageData,
-          hasMandatoryAfaqLogo: true,
-          createdAt: serverTimestamp()
-        });
-      }
-      toast(`تم رفع ${converted.length} صفحة من ملف الـ PDF بلوجو آفاق ✅`);
-    } catch (err) {
-      toast(err.message || "تعذّر قراءة ملف الـ PDF");
-    }
-  }
-
-  // معالجة رفع الصور وتحويلها لشرائح بلوجو آفاق
-  async function handleImageSlidesUpload(files) {
-    if (!files || !files.length) return;
-    closeDrawer();
-    switchStage("slides");
-    toast(`جاري دمج لوجو آفاق ورفع ${files.length} شريحة...`);
-    let baseOrder = currentState.slides.length;
-    for (const file of files) {
-      try {
-        const imageData = await compressSlideWithMandatoryAfaqLogo(file);
-        await addDoc(collection(db, "live_sessions", sessionId, "slides"), {
-          order: ++baseOrder, title: file.name, imageData, hasMandatoryAfaqLogo: true, createdAt: serverTimestamp()
-        });
-      } catch (_) {}
-    }
-    toast("تم رفع الشرائح بلوجو آفاق الرسمي ✅");
-  }
-
-  function renderSlides() {
-    const slides = currentState.slides;
-    const countEl = shell.querySelector("#lrSlidesCount");
-    const indEl = shell.querySelector("#lrSlideIndicator");
-    const inner = shell.querySelector("#lrSlideStageInner");
-    if (countEl) countEl.textContent = String(slides.length);
-
-    if (!slides.length) {
-      if (indEl) indEl.textContent = "0 / 0";
-      if (inner) inner.innerHTML = `لا توجد شرائح Presentation بعد.<br/>${isHost ? "يمكنك رفع <b>ملف PDF مباشر</b> أو <b>صور</b> أو <b>لينك</b> من الأزرار بالأسفل — ويُدمج لوجو آفاق تلقائياً." : "بانتظار رفع المدرب لشرائح العرض."}`;
-      return;
-    }
-
-    const idx = Math.max(0, Math.min(slides.length - 1, currentState.syncSlides && !isHost ? (currentState.session.currentSlideIndex || 0) : currentState.localSlideIdx));
-    currentState.localSlideIdx = idx;
-    const slide = slides[idx];
-    if (indEl) indEl.textContent = `${idx + 1} / ${slides.length}`;
-    if (inner) {
-      inner.innerHTML = `<img src="${slide.imageData}" alt="شريحة" class="lr-slide-img" id="lrActiveSlideImg" />`;
-      inner.querySelector("#lrActiveSlideImg")?.addEventListener("click", () => shell.classList.toggle("hud-hidden"));
-    }
-  }
-
-  function renderEmbed() {
-    const url = currentState.session.embedDeckUrl || "";
-    const box = shell.querySelector("#lrEmbedContent");
-    if (!box) return;
-    if (!url) {
-      box.innerHTML = `لم يتم إضافة رابط عرض بعد.${isHost ? "<br/>أضف رابط PDF أو Google Slides من زر «📁 الملفات» بالأسفل." : ""}`;
-      return;
-    }
-    const embedSrc = url.includes("drive.google.com") && url.includes("/view") ? url.replace("/view", "/preview") : url;
-    box.innerHTML = `<iframe src="${esc(embedSrc)}" class="lr-embed-iframe" allowfullscreen></iframe>`;
-  }
-
-  function renderPoll() {
-    const poll = currentState.session.activePoll;
-    const box = shell.querySelector("#lrPollBox");
-    const dot = shell.querySelector("#lrPollDot");
-    if (dot) dot.style.display = poll && poll.active ? "inline-block" : "none";
-    if (!box) return;
-    if (!poll || !poll.question) {
-      box.innerHTML = `<div style="color:#64748B;font-size:12.5px;text-align:center;padding:18px 0">لا يوجد تصويت نشط حالياً.</div>`;
-      return;
-    }
-    const votes = poll.votes || {};
-    const myVote = votes[user.uid];
-    const total = Object.keys(votes).length;
-    box.innerHTML = `
-      <div class="lr-card-dark" style="border-color:#D4AF37">
-        <div style="font-weight:800;font-size:13.5px;color:#FDE68A;margin-bottom:8px">📊 ${esc(poll.question)}</div>
-        ${(poll.options || []).map((opt, idx) => {
-          const count = Object.values(votes).filter((v) => v === idx).length;
-          const pct = total ? Math.round((count / total) * 100) : 0;
-          return `
-            <button type="button" class="lr-mini-btn" data-vote-idx="${idx}" style="width:100%;text-align:start;margin-bottom:6px;padding:8px 10px;background:${myVote === idx ? "rgba(212,175,55,0.28)" : "rgba(255,255,255,0.08)"};border:1px solid ${myVote === idx ? "#D4AF37" : "rgba(255,255,255,0.12)"}">
-              <div style="display:flex;justify-content:space-between;font-size:12px"><span>${myVote === idx ? "✅ " : ""}${esc(opt)}</span><span>${pct}% (${count})</span></div>
-              <div style="height:4px;background:rgba(255,255,255,0.12);border-radius:99px;margin-top:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#D4AF37"></div></div>
-            </button>
-          `;
-        }).join("")}
-        <div style="font-size:11px;color:#94A3B8;margin-top:4px">إجمالي المصوّتين: ${total}</div>
-      </div>
-    `;
-    box.querySelectorAll("[data-vote-idx]").forEach((b) => {
-      b.addEventListener("click", async () => {
-        await updateDoc(sessionRef, { [`activePoll.votes.${user.uid}`]: Number(b.dataset.voteIdx) });
-        toast("تم تسجيل تصويتك ✅");
-      });
-    });
-  }
-
-  function renderChat() {
-    const list = shell.querySelector("#lrChatList");
-    const pinnedBox = shell.querySelector("#lrPinnedBox");
-    if (!list) return;
-
-    const pin = currentState.session.pinnedMessage;
-    if (pinnedBox) {
-      if (pin && pin.text) {
-        pinnedBox.style.display = "block";
-        pinnedBox.innerHTML = `📌 <strong>مثبّت (${esc(pin.author || "الإدارة")}):</strong> ${esc(pin.text)}`;
-      } else pinnedBox.style.display = "none";
-    }
-
-    const filtered = currentState.onlyQuestions ? currentState.messages.filter((m) => m.isQuestion) : currentState.messages;
-    if (!filtered.length) {
-      list.innerHTML = `<div style="text-align:center;color:#64748B;font-size:12px;padding:18px 0">لا توجد رسائل بعد — ابدأ التفاعل!</div>`;
-      return;
-    }
-
-    list.innerHTML = filtered.map((m) => {
-      const roleTag = m.roleBadge === "admin" ? `<span class="lr-badge-role admin">إدارة آفاق</span>` : m.roleBadge === "host" ? `<span class="lr-badge-role host">المحاضر</span>` : "";
-      return `
-        <div class="lr-chat-item ${m.isQuestion ? "is-q" : ""}">
-          <div class="lr-chat-meta">
-            <span><strong style="color:#F8FAFC">${esc(m.name)}</strong>${roleTag} ${m.isQuestion ? "❓" : ""}</span>
-            ${isHost ? `<button type="button" class="lr-mini-btn" style="padding:2px 6px;font-size:10px" data-pin-id="${esc(m.id)}">📌</button>` : ""}
-          </div>
-          <div>${esc(m.text)}</div>
-        </div>
-      `;
-    }).join("");
-
-    list.querySelectorAll("[data-pin-id]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const msg = currentState.messages.find((x) => x.id === btn.dataset.pinId);
-        if (!msg) return;
-        await updateDoc(sessionRef, { pinnedMessage: { text: msg.text, author: msg.name } });
-        toast("تم تثبيت الرسالة 📌");
-      });
-    });
-
-    const pane = shell.querySelector("#lrPane-chat");
-    if (pane) pane.scrollTop = pane.scrollHeight;
-  }
-
-  function renderHands() {
-    const hands = currentState.hands;
-    const cnt = shell.querySelector("#lrHandsCount");
-    const badge = shell.querySelector("#lrHandsBadge");
-    const box = shell.querySelector("#lrHandsList");
-    const btn = shell.querySelector("#lrRaiseHandBtn");
-    const lbl = shell.querySelector("#lrRaiseHandLbl");
-    if (cnt) cnt.textContent = String(hands.length);
-    if (badge) { badge.textContent = String(hands.length); badge.style.display = hands.length ? "inline-block" : "none"; }
-
-    const myHand = hands.find((h) => h.uid === user.uid);
-    const amSpeaking = Boolean(myHand && myHand.status === "speaking");
-    if (!isHost && amSpeaking !== currentState.wasSpeaking) {
-      currentState.wasSpeaking = amSpeaking;
-      const frame = shell.querySelector("#lrVideoFrame");
-      if (frame) {
-        frame.src = buildLiveStreamIframeUrl({ roomKey, displayName, isHost: false, isSilentMonitor: false, isSpeakingStudent: amSpeaking });
-      }
-      if (amSpeaking) toast("🎤 تم فتح المايك لك للتحدث مع المحاضر!");
-    }
-
-    if (btn && lbl) {
-      btn.classList.toggle("hand-on", !!myHand);
-      lbl.textContent = myHand ? (amSpeaking ? "دورك 🎤" : "إنزال") : "رفع اليد";
-    }
-
-    if (!box) return;
-    if (!hands.length) {
-      box.innerHTML = `<div style="color:#64748B;font-size:12px;text-align:center;padding:16px 0">لا يوجد متدربون رافعون أيديهم حالياً.</div>`;
-      return;
-    }
-    box.innerHTML = hands.map((h, i) => `
-      <div class="lr-card-dark" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div>
-          <strong>${i + 1}. ${esc(h.name)}</strong>
-          <div style="font-size:11px;color:${h.status === "speaking" ? "#4ADE80" : "#FDE68A"}">${h.status === "speaking" ? "🎤 سُمح له بالتحدث" : "✋ في انتظار الإذن"}</div>
-        </div>
-        ${isHost ? `<div style="display:flex;gap:4px"><button type="button" class="lr-mini-btn success" data-hand-speak="${esc(h.uid)}">🎤 إذن</button><button type="button" class="lr-mini-btn danger" data-hand-drop="${esc(h.uid)}">إنزال</button></div>` : ""}
-      </div>
-    `).join("");
-
-    box.querySelectorAll("[data-hand-speak]").forEach((b) => b.addEventListener("click", () => updateDoc(doc(db, "live_sessions", sessionId, "hands", b.dataset.handSpeak), { status: "speaking" })));
-    box.querySelectorAll("[data-hand-drop]").forEach((b) => b.addEventListener("click", () => deleteDoc(doc(db, "live_sessions", sessionId, "hands", b.dataset.handDrop))));
-  }
-
-  function renderFiles() {
-    const box = shell.querySelector("#lrFilesList");
-    if (!box) return;
-    if (!currentState.files.length) {
-      box.innerHTML = `<div style="color:#64748B;font-size:12px;text-align:center;padding:16px 0">لا توجد روابط ملفات مرفقة بعد.</div>`;
-      return;
-    }
-    box.innerHTML = currentState.files.map((f) => `
-      <div class="lr-card-dark" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="min-width:0">
-          <div style="font-weight:800;font-size:12.5px">📄 ${esc(f.title)}</div>
-          <div style="font-size:11px;color:#94A3B8">أضافه: ${esc(f.addedBy || "المحاضر")}</div>
-        </div>
-        <a href="${esc(f.url)}" target="_blank" rel="noopener" class="lr-mini-btn gold" style="text-decoration:none;flex-shrink:0">فتح</a>
-      </div>
-    `).join("");
-  }
-
-  function renderPeople() {
-    const people = currentState.attendance;
-    const cnt = shell.querySelector("#lrAttendCount");
-    const box = shell.querySelector("#lrPeopleList");
-    if (cnt) cnt.textContent = String(people.length);
-    if (!box) return;
-    if (!people.length) {
-      box.innerHTML = `<div style="color:#64748B;font-size:12px;text-align:center;padding:16px 0">لا يوجد حضور مسجل بعد.</div>`;
-      return;
-    }
-    box.innerHTML = people.map((p) => `
-      <div class="lr-card-dark" style="display:flex;justify-content:space-between;align-items:center">
-        <div><strong>${esc(p.name)}</strong><div style="font-size:11px;color:#94A3B8">${p.role === "host" ? "المحاضر" : p.role === "admin" ? "إدارة آفاق" : "متدرب"}</div></div>
-        <span style="font-size:11.5px;font-weight:800;color:#4ADE80">✅ ${Number(p.minutesPresent || 1)} دقيقة</span>
-      </div>
-    `).join("");
-  }
-
-  // === الأحداث ===
-  shell.querySelector("#lrLeaveBottomBtn")?.addEventListener("click", closeLiveClassroom);
-  shell.querySelector("#lrCloseDrawerBtn")?.addEventListener("click", closeDrawer);
-  shell.querySelectorAll("[data-open-drawer]").forEach((b) => b.addEventListener("click", () => openDrawer(b.dataset.openDrawer)));
-  shell.querySelectorAll(".lr-mode-chip[data-stage]").forEach((b) => b.addEventListener("click", () => switchStage(b.dataset.stage)));
-
-  // تبديل المحاضر بين الكاميرا ومشاركة الشاشة
-  shell.querySelector("#lrSwitchScreenBtn")?.addEventListener("click", (e) => {
-    currentState.hostStreamType = currentState.hostStreamType === "cam" ? "screen" : "cam";
-    const isScr = currentState.hostStreamType === "screen";
-    e.currentTarget.textContent = isScr ? "🎥 العودة للكاميرا" : "🖥️ مشاركة الشاشة";
-    e.currentTarget.classList.toggle("active", isScr);
-    const frame = shell.querySelector("#lrVideoFrame");
-    if (frame) {
-      frame.src = buildLiveStreamIframeUrl({ roomKey, displayName, isHost: true, isSilentMonitor: false, hostStreamType: currentState.hostStreamType });
-    }
-    switchStage("video");
+  // ربط الأحداث
+  shell.querySelector("#btnExitLiveRoomV29")?.addEventListener("click", closeLiveClassroom);
+  shell.querySelectorAll("[data-stab]").forEach((b) => {
+    b.addEventListener("click", () => { room.sideTab = b.dataset.stab; renderLiveShell(); });
   });
 
-  shell.querySelector("#lrToggleHudBtn")?.addEventListener("click", () => { closeDrawer(); shell.classList.add("hud-hidden"); });
-  shell.querySelector("#lrRestoreHudBtn")?.addEventListener("click", () => shell.classList.remove("hud-hidden"));
-
-  shell.querySelector("#lrFullscreenBtn")?.addEventListener("click", () => {
-    if (!document.fullscreenElement) modal.requestFullscreen?.().catch(() => shell.classList.toggle("hud-hidden"));
-    else document.exitFullscreen?.().catch(() => {});
+  shell.querySelector("#btnToggleHostCam")?.addEventListener("click", async () => {
+    if (!room.localStream) { await activateHostCameraAndMic(false); return; }
+    room.camMuted = !room.camMuted;
+    room.localStream.getVideoTracks().forEach((tr) => { tr.enabled = !room.camMuted; });
+    renderLiveShell();
   });
 
-  shell.querySelectorAll("[data-react]").forEach((b) => {
-    b.addEventListener("click", () => {
-      const emoji = b.dataset.react;
-      spawnFloatingEmoji(emoji);
-      updateDoc(sessionRef, { lastReaction: { emoji, ts: Date.now(), by: user.uid } }).catch(() => {});
-    });
+  shell.querySelector("#btnToggleHostMic")?.addEventListener("click", () => {
+    if (!room.localStream) return;
+    room.micMuted = !room.micMuted;
+    room.localStream.getAudioTracks().forEach((tr) => { tr.enabled = !room.micMuted; });
+    renderLiveShell();
   });
 
-  shell.querySelector("#lrLaunchPollBtn")?.addEventListener("click", async () => {
-    const q = shell.querySelector("#lrPollQ")?.value.trim();
-    const opts = (shell.querySelector("#lrPollOpts")?.value || "").split(/[،,]/).map((x) => x.trim()).filter(Boolean);
-    if (!q || opts.length < 2) return toast("اكتب السؤال وخيارين على الأقل مفصولين بفاصلة");
-    await updateDoc(sessionRef, { activePoll: { question: q, options: opts, votes: {}, active: true, createdAtMs: Date.now() } });
-    shell.querySelector("#lrPollQ").value = "";
-    toast("تم إطلاق التصويت للجميع 📊");
+  shell.querySelector("#btnReactivateCamMic")?.addEventListener("click", () => activateHostCameraAndMic(true));
+  shell.querySelector("#btnHostShareScreen")?.addEventListener("click", startHostScreenShare);
+
+  shell.querySelector("#btnHostHardMute")?.addEventListener("click", async () => {
+    await updateDoc(doc(db, "live_sessions", room.sessionId), { hardMuteLocked: !hardMute }).catch(() => {});
   });
 
-  async function changeSlide(delta) {
-    if (!currentState.slides.length) return;
-    const next = Math.max(0, Math.min(currentState.slides.length - 1, currentState.localSlideIdx + delta));
-    currentState.localSlideIdx = next;
-    renderSlides();
-    if (isHost) await updateDoc(sessionRef, { currentSlideIndex: next });
-  }
-  shell.querySelector("#lrPrevSlide")?.addEventListener("click", () => changeSlide(-1));
-  shell.querySelector("#lrNextSlide")?.addEventListener("click", () => changeSlide(1));
-  shell.querySelector("#lrSyncToggle")?.addEventListener("click", (e) => {
-    currentState.syncSlides = !currentState.syncSlides;
-    e.currentTarget.textContent = currentState.syncSlides ? "🔄 متزامن" : "🔓 تصفح حر";
-    renderSlides();
-  });
-
-  // ربط رفع PDF والصور واللينك من المسرح ومن القائمة السفلية
-  shell.querySelector("#lrPdfFileInput")?.addEventListener("change", (e) => { handlePdfUpload(e.target.files?.[0]); e.target.value = ""; });
-  shell.querySelector("#lrDrawerPdfInput")?.addEventListener("change", (e) => { handlePdfUpload(e.target.files?.[0]); e.target.value = ""; });
-  shell.querySelector("#lrSlideFileInput")?.addEventListener("change", (e) => { handleImageSlidesUpload(Array.from(e.target.files || [])); e.target.value = ""; });
-  shell.querySelector("#lrDrawerImgInput")?.addEventListener("change", (e) => { handleImageSlidesUpload(Array.from(e.target.files || [])); e.target.value = ""; });
-  shell.querySelector("#lrQuickEmbedLinkBtn")?.addEventListener("click", () => openDrawer("files"));
-
-  shell.querySelector("#lrAddFileBtn")?.addEventListener("click", async () => {
-    const title = shell.querySelector("#lrFileTitle")?.value.trim();
-    const url = shell.querySelector("#lrFileUrl")?.value.trim();
-    if (!title || !url) return toast("أدخل عنوان الملف والرابط أولاً");
-    await addDoc(collection(db, "live_sessions", sessionId, "files"), { title, url, addedBy: displayName, createdAt: serverTimestamp() });
-    shell.querySelector("#lrFileTitle").value = "";
-    shell.querySelector("#lrFileUrl").value = "";
-    toast("تمت إضافة الملف ✅");
-  });
-
-  shell.querySelector("#lrSetEmbedBtn")?.addEventListener("click", async () => {
-    const url = shell.querySelector("#lrFileUrl")?.value.trim();
-    if (!url) return toast("ضع رابط الـ PDF أو Google Slides أولاً");
-    await updateDoc(sessionRef, { embedDeckUrl: url });
-    closeDrawer();
-    switchStage("embed");
-    toast("تم العرض بملء الشاشة للجميع ✅");
-  });
-
-  shell.querySelector("#lrFilterQBtn")?.addEventListener("click", (e) => {
-    currentState.onlyQuestions = !currentState.onlyQuestions;
-    e.currentTarget.classList.toggle("gold", currentState.onlyQuestions);
-    renderChat();
-  });
-
-  shell.querySelector("#lrLockChatBtn")?.addEventListener("click", async () => {
-    const nextLock = !currentState.session.chatLocked;
-    await updateDoc(sessionRef, { chatLocked: nextLock });
-    toast(nextLock ? "تم قفل الشات للطلاب 🔒" : "تم فتح الشات للجميع 🔓");
-  });
-
-  shell.querySelector("#lrChatForm")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const inp = shell.querySelector("#lrChatInput");
-    const isQ = shell.querySelector("#lrIsQuestion")?.checked || false;
-    const text = inp.value.trim();
-    if (!text) return;
-    if (currentState.session.chatLocked && !isHost) return toast("الشات مغلق مؤقتاً");
-    inp.value = "";
-    if (shell.querySelector("#lrIsQuestion")) shell.querySelector("#lrIsQuestion").checked = false;
-    await addDoc(collection(db, "live_sessions", sessionId, "messages"), {
-      uid: user.uid, name: displayName,
-      roleBadge: isAdminMode ? "admin" : (isHost ? "host" : "student"),
-      text, isQuestion: isQ, createdAt: serverTimestamp()
-    });
-  });
-
-  shell.querySelector("#lrRaiseHandBtn")?.addEventListener("click", async () => {
-    if (isHost) { openDrawer("hands"); return; }
-    const myRef = doc(db, "live_sessions", sessionId, "hands", user.uid);
-    const exists = currentState.hands.some((h) => h.uid === user.uid);
-    if (exists) { await deleteDoc(myRef); toast("تم إنزال اليد"); }
-    else { await setDoc(myRef, { uid: user.uid, name: displayName, status: "raised", raisedAt: serverTimestamp() }); toast("تم رفع اليد ✋"); }
-  });
-
-  shell.querySelector("#lrStartLiveBtn")?.addEventListener("click", async () => {
-    if (isTestRoom) return;
-    await updateDoc(sessionRef, { status: "live", startedAt: serverTimestamp() });
-    toast("المحاضرة الآن في وضع البث المباشر 🔴");
-  });
-
-  shell.querySelector("#lrEndBtn")?.addEventListener("click", async () => {
-    if (!confirm("هل تريد إنهاء البث المباشر لهذه المحاضرة للجميع؟")) return;
-    await updateDoc(sessionRef, { status: "ended", endedAt: serverTimestamp() });
-    toast("تم إنهاء المحاضرة ✅");
+  shell.querySelector("#btnEndLiveSession")?.addEventListener("click", async () => {
+    await updateDoc(doc(db, "live_sessions", room.sessionId), { status: "ended", endedAtMs: Date.now() }).catch(() => {});
+    toast("تم إنهاء المحاضرة المباشرة وحفظ سجلات الحضور ✓");
     closeLiveClassroom();
   });
 
-  // === الاستماع اللحظي من Firestore ===
-  activeUnsubs.push(
-    onSnapshot(sessionRef, (s) => {
-      if (!s.exists() || !currentState) return;
-      currentState.session = s.data();
-      const badge = shell.querySelector("#lrStatusBadge");
-      if (badge) {
-        const st = currentState.session.status || "live";
-        badge.className = "lr-live-pill " + (st === "live" ? "" : st);
-        badge.textContent = st === "test" ? "🧪 تجريبي خاص" : st === "live" ? "🔴 لايف" : st === "ended" ? "✅ منتهية" : "🕒 مجدولة";
-      }
-      const lockBtn = shell.querySelector("#lrLockChatBtn");
-      if (lockBtn) lockBtn.textContent = currentState.session.chatLocked ? "🔒 الشات مغلق" : "🔓 الشات مفتوح";
-      const hint = shell.querySelector("#lrChatStatusHint");
-      if (hint) hint.textContent = currentState.session.chatLocked ? "🔒 الشات مغلق مؤقتاً" : "";
+  shell.querySelector("#btnAdminForceStop")?.addEventListener("click", async () => {
+    await updateDoc(doc(db, "live_sessions", room.sessionId), { status: "ended", stoppedByAdmin: true, endedAtMs: Date.now() }).catch(() => {});
+    toast("تم إيقاف المحاضرة بقرار إداري ⛔");
+    closeLiveClassroom();
+  });
 
-      const rx = currentState.session.lastReaction;
-      if (rx && rx.ts > lastReactionTsSeen && rx.by !== user.uid) {
-        lastReactionTsSeen = rx.ts;
-        spawnFloatingEmoji(rx.emoji || "👏");
-      }
+  shell.querySelector("#btnPrevSlide")?.addEventListener("click", () => {
+    if (slideIdx > 0) updateDoc(doc(db, "live_sessions", room.sessionId), { deckIndex: slideIdx - 1 }).catch(() => {});
+  });
+  shell.querySelector("#btnNextSlide")?.addEventListener("click", () => {
+    if (slideIdx < slides.length - 1) updateDoc(doc(db, "live_sessions", room.sessionId), { deckIndex: slideIdx + 1 }).catch(() => {});
+  });
+  shell.querySelector("#btnClearDeck")?.addEventListener("click", () => {
+    updateDoc(doc(db, "live_sessions", room.sessionId), { deckType: "none", deckSlides: [], deckUrl: "", deckIndex: 0 }).catch(() => {});
+  });
 
-      renderSlides();
-      renderEmbed();
-      renderChat();
-      renderPoll();
-    })
-  );
-
-  activeUnsubs.push(onSnapshot(query(collection(db, "live_sessions", sessionId, "slides"), orderBy("order", "asc")), (snap) => {
-    if (!currentState) return;
-    currentState.slides = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderSlides();
-  }));
-
-  activeUnsubs.push(onSnapshot(query(collection(db, "live_sessions", sessionId, "messages"), orderBy("createdAt", "asc")), (snap) => {
-    if (!currentState) return;
-    const prev = currentState.lastMsgCount;
-    currentState.messages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    currentState.lastMsgCount = currentState.messages.length;
-    if (currentState.activeDrawer !== "chat" && currentState.messages.length > prev && prev > 0) {
-      currentState.unreadChat += (currentState.messages.length - prev);
-      const b = shell.querySelector("#lrUnreadBadge");
-      if (b) { b.textContent = String(currentState.unreadChat); b.style.display = "inline-block"; }
+  shell.querySelector("#inpLivePdfFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    toast("⏳ جاري تحويل ملف الـ PDF لشرائح بعلامة آفاق...");
+    try {
+      const imgs = await convertPdfToSlideImages(file, 14);
+      await updateDoc(doc(db, "live_sessions", room.sessionId), {
+        deckType: "slides", deckSlides: imgs, deckIndex: 0, deckUpdatedAtMs: Date.now()
+      });
+      toast(`تم رفع وعرض ${imgs.length} شريحة PDF بلوجو آفاق ✓`);
+    } catch (err) {
+      toast(`تعذّر قراءة الـ PDF (${err.message}) — جرب رفع صور أو رابط.`);
     }
-    renderChat();
-  }));
+    e.target.value = "";
+  });
 
-  activeUnsubs.push(onSnapshot(query(collection(db, "live_sessions", sessionId, "hands"), orderBy("raisedAt", "asc")), (snap) => {
-    if (!currentState) return;
-    currentState.hands = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderHands();
-  }));
+  shell.querySelector("#inpLiveImgFiles")?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 12);
+    if (!files.length) return;
+    toast("⏳ جاري تجهيز صور العرض...");
+    try {
+      const imgs = [];
+      for (const f of files) imgs.push(await compressSlideImage(f));
+      await updateDoc(doc(db, "live_sessions", room.sessionId), {
+        deckType: "slides", deckSlides: imgs, deckIndex: 0, deckUpdatedAtMs: Date.now()
+      });
+      toast(`تم عرض ${imgs.length} صورة بلوجو آفاق ✓`);
+    } catch (err) { toast(err.message); }
+    e.target.value = "";
+  });
 
-  activeUnsubs.push(onSnapshot(collection(db, "live_sessions", sessionId, "files"), (snap) => {
-    if (!currentState) return;
-    currentState.files = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderFiles();
-  }));
+  shell.querySelector("#btnLiveShowLink")?.addEventListener("click", async () => {
+    const url = shell.querySelector("#inpLiveDeckUrl")?.value.trim();
+    if (!url) return toast("أدخل رابط العرض أولاً.");
+    await updateDoc(doc(db, "live_sessions", room.sessionId), { deckType: "link", deckUrl: url, deckUpdatedAtMs: Date.now() }).catch(() => {});
+    toast("تم عرض الرابط لجميع المتدربين ✓");
+  });
 
-  activeUnsubs.push(onSnapshot(collection(db, "live_sessions", sessionId, "attendance"), (snap) => {
-    if (!currentState) return;
-    currentState.attendance = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderPeople();
-  }));
+  shell.querySelector("#btnLaunchPoll")?.addEventListener("click", async () => {
+    const q = shell.querySelector("#inpPollQ")?.value.trim();
+    const opts = (shell.querySelector("#inpPollOpts")?.value || "").split(/[،,]/).map((x) => x.trim()).filter(Boolean);
+    if (!q || opts.length < 2) return toast("اكتب سؤالاً وخيارين على الأقل.");
+    await updateDoc(doc(db, "live_sessions", room.sessionId), {
+      activePoll: { question: q, options: opts, votes: {}, createdAtMs: Date.now() }
+    }).catch(() => {});
+    toast("تم إرسال التصويت السريع للطلاب 📊");
+  });
+
+  shell.querySelector("#btnClosePoll")?.addEventListener("click", () => {
+    updateDoc(doc(db, "live_sessions", room.sessionId), { activePoll: null }).catch(() => {});
+  });
+
+  shell.querySelectorAll("[data-vote-idx]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!userUid) return;
+      const idx = Number(btn.dataset.voteIdx);
+      await updateDoc(doc(db, "live_sessions", room.sessionId), { [`activePoll.votes.${userUid}`]: idx }).catch(() => {});
+    });
+  });
+
+  shell.querySelector("#btnStudentRaiseHand")?.addEventListener("click", async () => {
+    if (!userUid) return;
+    const myName = window.AfaqCore?.state?.userData?.name || auth.currentUser?.displayName || "متدرب";
+    await setDoc(doc(db, "live_sessions", room.sessionId, "hands", userUid), {
+      uid: userUid, name: myName, createdAtMs: Date.now()
+    }).catch(() => {});
+    toast("تم رفع يدك للمحاضر ✋");
+  });
+
+  shell.querySelectorAll("[data-clear-hand]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      deleteDoc(doc(db, "live_sessions", room.sessionId, "hands", btn.dataset.clearHand)).catch(() => {});
+    });
+  });
+
+  shell.querySelector("#btnViewerUnmuteAudio")?.addEventListener("click", () => {
+    const v = document.getElementById("liveMainVideo") || document.getElementById("livePipVideo");
+    if (v) { v.muted = false; v.play().catch(() => {}); toast("تم تفعيل صوت المحاضرة 🔊"); }
+  });
+
+  shell.querySelector("#btnViewerReconnectRtc")?.addEventListener("click", () => {
+    if (userUid) connectViewerRtc(room.sessionId, userUid);
+    toast("جاري إعادة الاتصال ببث المحاضر... 🔄");
+  });
+
+  shell.querySelector("#liveChatForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const inp = shell.querySelector("#liveChatInp");
+    const text = inp?.value.trim();
+    if (!text || !userUid) return;
+    inp.value = "";
+    const myName = window.AfaqCore?.state?.userData?.name || auth.currentUser?.displayName || "عضو آفاق";
+    await addDoc(collection(db, "live_sessions", room.sessionId, "messages"), {
+      uid: userUid, name: myName, isHost: room.isHost, text,
+      createdAt: serverTimestamp(), createdAtMs: Date.now()
+    }).catch(() => {});
+  });
+}
+
+// ===== فتح القاعة (المدرب/الإدارة أو الطالب) =====
+async function attachSessionListeners(sessionId) {
+  let lastEpoch = 0;
+  const userUid = auth.currentUser?.uid || "";
+
+  const u1 = onSnapshot(doc(db, "live_sessions", sessionId), (snap) => {
+    if (!snap.exists()) return;
+    const d = { id: snap.id, ...snap.data() };
+    room.sessionData = d;
+    if (!room.isHost && d.hostMediaActive && Number(d.hostStreamEpoch || 0) > lastEpoch) {
+      lastEpoch = Number(d.hostStreamEpoch);
+      connectViewerRtc(sessionId, userUid);
+    }
+    renderLiveShell();
+  }, () => {});
+  room.unsubs.push(u1);
+
+  const u2 = onSnapshot(query(collection(db, "live_sessions", sessionId, "messages"), orderBy("createdAtMs", "asc")), (snap) => {
+    room.messages = snap.docs.map((d) => ({ id: d.id, ...d.data() })).slice(-100);
+    renderLiveShell();
+  }, () => {});
+  room.unsubs.push(u2);
+
+  const u3 = onSnapshot(collection(db, "live_sessions", sessionId, "hands"), (snap) => {
+    room.hands = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    renderLiveShell();
+  }, () => {});
+  room.unsubs.push(u3);
+
+  if (room.isHost) {
+    startHostRtcSignaling(sessionId);
+  } else {
+    // عدّاد الحضور التلقائي + مراقب تأخر المدرب
+    room.attendTimer = setInterval(() => {
+      if (room.sessionData?.trainerJoined && room.sessionData?.status === "live") {
+        room.attendedSec += 10;
+        const lbl = document.getElementById("liveAttendMinLbl");
+        if (lbl) lbl.textContent = `${Math.floor(room.attendedSec / 60)} دقيقة`;
+        if (room.attendedSec % 60 === 0) saveAttendanceProgress();
+      }
+    }, 10000);
+
+    room.lateMonitorTimer = setInterval(checkAndAlertLateTrainer, 15000);
+    setTimeout(checkAndAlertLateTrainer, 3000);
+
+    room.countdownTimer = setInterval(() => {
+      const lbl = document.getElementById("liveCountdownLabel");
+      if (lbl && room.sessionData?.startAtMs) {
+        lbl.textContent = formatCountdown(Number(room.sessionData.startAtMs) - Date.now());
+      }
+    }, 1000);
+  }
+}
+
+export async function launchCourseLiveSession(opts = {}) {
+  injectLiveRoomStyles();
+  const user = auth.currentUser;
+  if (!user) return toast("يرجى تسجيل الدخول أولاً.");
+
+  closeLiveClassroom();
+  const sid = opts.sessionId || `course_${opts.courseId || "live"}_lec_${opts.lectureNumber || 1}`;
+  const isAdm = Boolean(window.AfaqRBAC?.getAccess?.()?.isSuper || window.AfaqRBAC?.can?.("courses"));
+
+  room.sessionId = sid;
+  room.isHost = true;
+  room.isAdmin = isAdm;
+  room.sideTab = "chat";
+
+  const payload = {
+    sessionId: sid,
+    courseId: opts.courseId || "",
+    courseTitle: opts.courseTitle || "محاضرة آفاق المباشرة",
+    lectureTitle: opts.lectureTitle || "المحاضرة المباشرة",
+    lectureNumber: Number(opts.lectureNumber || 1),
+    scheduledDate: opts.scheduledDate || "",
+    startTime: opts.startTime || "",
+    endTime: opts.endTime || "",
+    startAtMs: Number(opts.startAtMs || 0),
+    trainerId: opts.trainerId || user.uid,
+    trainerName: opts.trainerName || window.AfaqCore?.state?.userData?.name || user.displayName || "المحاضر",
+    trainerPhone: opts.trainerPhone || "",
+    isPublicWebinar: Boolean(opts.isPublicWebinar), // خاص بالكورس افتراضياً ولا يظهر بالرئيسية
+    status: opts.status || "live",
+    trainerJoined: true,
+    trainerJoinedAtMs: Date.now(),
+    hardMuteLocked: true,
+    deckUrl: opts.presentationUrl || "",
+    deckType: opts.presentationUrl ? "link" : "none",
+    updatedAt: serverTimestamp(),
+    updatedAtMs: Date.now()
+  };
+
+  await setDoc(doc(db, "live_sessions", sid), payload, { merge: true });
+  room.sessionData = payload;
+
+  document.body.classList.add("afaq-live-open");
+  document.getElementById("liveClassroomModal")?.classList.remove("hidden");
+  renderLiveShell();
+  await attachSessionListeners(sid);
+  await activateHostCameraAndMic(false);
+}
+
+export async function openLiveClassroom(sessionId, fallbackMeta = {}) {
+  injectLiveRoomStyles();
+  const user = auth.currentUser;
+  if (!user) return toast("يرجى تسجيل الدخول أولاً.");
+
+  closeLiveClassroom();
+  const ref = doc(db, "live_sessions", sessionId);
+  const snap = await getDoc(ref).catch(() => null);
+  const isAdm = Boolean(window.AfaqRBAC?.getAccess?.()?.isSuper || window.AfaqRBAC?.can?.("courses"));
+
+  let data = snap?.exists() ? { id: snap.id, ...snap.data() } : null;
+  const isHostUser = Boolean(isAdm || (data?.trainerId && data.trainerId === user.uid) || (fallbackMeta?.trainerId && fallbackMeta.trainerId === user.uid));
+
+  if (!data) {
+    // إنشاء قاعة الانتظار تلقائياً عند دخول الطالب قبل المحاضرة بـ 3 ساعات
+    data = {
+      sessionId,
+      courseId: fallbackMeta.courseId || "",
+      courseTitle: fallbackMeta.courseTitle || "محاضرة آفاق المباشرة",
+      lectureTitle: fallbackMeta.lectureTitle || "المحاضرة المباشرة",
+      scheduledDate: fallbackMeta.scheduledDate || "",
+      startTime: fallbackMeta.startTime || "",
+      startAtMs: Number(fallbackMeta.startAtMs || 0),
+      trainerId: fallbackMeta.trainerId || "",
+      trainerName: fallbackMeta.trainerName || "المدرب",
+      trainerPhone: fallbackMeta.trainerPhone || "",
+      isPublicWebinar: false,
+      status: "waiting",
+      trainerJoined: isHostUser,
+      lateAlertSent: false,
+      hardMuteLocked: true,
+      deckType: "none",
+      createdAtMs: Date.now()
+    };
+    await setDoc(ref, data, { merge: true }).catch(() => {});
+  } else if (isHostUser && !data.trainerJoined) {
+    await updateDoc(ref, { trainerJoined: true, status: "live", trainerJoinedAtMs: Date.now() }).catch(() => {});
+    data.trainerJoined = true;
+    data.status = "live";
+  }
+
+  room.sessionId = sessionId;
+  room.sessionData = data;
+  room.isHost = isHostUser;
+  room.isAdmin = isAdm;
+  room.bookingId = fallbackMeta.bookingId || (data.courseId ? `booking_${data.courseId}_${user.uid}` : "");
+  room.attendedSec = 0;
+  room.sideTab = "chat";
+
+  document.body.classList.add("afaq-live-open");
+  document.getElementById("liveClassroomModal")?.classList.remove("hidden");
+  renderLiveShell();
+  await attachSessionListeners(sessionId);
+
+  if (isHostUser) {
+    await activateHostCameraAndMic(false);
+  } else if (data.hostMediaActive) {
+    connectViewerRtc(sessionId, user.uid);
+  }
 }
 
 window.AfaqLiveRoom = {
-  openLiveClassroom,
   launchCourseLiveSession,
-  closeLiveClassroom
+  openLiveClassroom,
+  closeLiveClassroom,
+  checkLateTrainersForAdmin
 };
