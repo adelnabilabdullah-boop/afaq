@@ -859,3 +859,39 @@ body.afaq-live-open #afaqAiFab {
     display: none !important;
   }
 }
+
+/* ===== v30: الإيداع اليدوي — نسخ بلمسة + مهلة 10 دقائق ===== */
+.manual-deposit-card { border-color: #0B1F3A; }
+.md-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-timer { background: #0B1F3A; color: #fff; font-weight: 800; font-size: 14px; padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.md-timer.warn { background: #B91C1C; animation: mdPulse 1s ease-in-out infinite; }
+@keyframes mdPulse { 50% { opacity: .65; } }
+.md-timer-bar { height: 4px; background: #E2E8F0; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+.md-timer-bar span { display: block; height: 100%; width: 100%; background: var(--gold, #D4AF37); transition: width 1s linear; }
+.md-owner-warn { background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.7; margin-bottom: 10px; }
+.md-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.md-method { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border: 1.5px solid #E2E8F0; border-radius: 12px; background: #fff; font-family: inherit; font-size: 18px; cursor: pointer; color: #0B1F3A; }
+.md-method span { font-size: 11.5px; font-weight: 800; }
+.md-method.active { border-color: #0B1F3A; background: #0B1F3A; color: #fff; }
+.md-receiver { background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: 12px; padding: 10px; margin-bottom: 12px; }
+.md-receiver-title { font-weight: 800; color: #92400E; font-size: 13.5px; }
+.md-receiver-hint { font-size: 11.5px; color: #78350F; margin: 2px 0 8px; }
+.md-row { display: flex; align-items: center; gap: 8px; width: 100%; background: #fff; border: 1px solid #FDE68A; border-radius: 10px; padding: 9px 10px; margin-bottom: 6px; font-family: inherit; text-align: start; cursor: pointer; transition: background .15s, border-color .15s; }
+.md-row:active { transform: scale(.99); }
+.md-label { font-size: 11.5px; color: #64748B; font-weight: 700; min-width: 86px; }
+.md-val { flex: 1; font-size: 14.5px; font-weight: 800; color: #0B1F3A; word-break: break-all; }
+.md-copy { font-size: 11px; font-weight: 800; color: #B45309; background: #FEF3C7; border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.md-row.copied { background: #ECFDF5; border-color: #22C55E; }
+.md-row.copied .md-copy { background: #22C55E; color: #fff; }
+.md-row-empty { cursor: default; opacity: .7; }
+.md-row-empty .md-val { font-size: 12px; font-weight: 600; color: #94A3B8; }
+.md-link-btn { display: inline-block; text-decoration: none; margin-top: 4px; }
+.manual-deposit-card.is-expired .md-receiver,
+.manual-deposit-card.is-expired .md-form-body { opacity: .35; pointer-events: none; filter: grayscale(1); }
+.md-expired { background: #FEF2F2; border: 1.5px solid #DC2626; color: #991B1B; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.7; margin-top: 10px; }
+/* v30: عرض القيمة كاملة تحت العنوان عشان الأرقام الطويلة والـ IBAN ما تتكسرش على الموبايل */
+.md-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "label copy" "val val"; row-gap: 3px; align-items: center; }
+.md-label { grid-area: label; min-width: 0; }
+.md-copy { grid-area: copy; }
+.md-val { grid-area: val; word-break: normal; overflow-wrap: anywhere; font-size: 15px; text-align: start; }
+.md-val[dir="ltr"] { text-align: right; letter-spacing: .3px; }
