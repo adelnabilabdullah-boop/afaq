@@ -1,5 +1,5 @@
 /* ===== Afaq Live Classroom (v29): Zoom Web Desktop Layout (70/30) + Mobile Full-Screen + In-Browser WebRTC Video + Camera Re-activate + Direct PDF/Image/Link with Mandatory Afaq Logo + 3h Auto-Open + Late Trainer Admin Alert + Private by Default ===== */
-import { db, auth } from "../config/firebase.js?v=29";
+import { db, auth } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,

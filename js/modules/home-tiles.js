@@ -1,5 +1,5 @@
 // ===== وحدة الرئيسية والدليل الموحّدة (v29): تمييز وقت النشر + التحميل التدريجي (+25) + الشركات والمكاتب غير المسجلة + المدربون والكورسات المنتهية + خصوصية البث =====
-import { db } from "../config/firebase.js?v=29";
+import { db } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,
@@ -696,7 +696,7 @@ export function renderHomeTilesView(ctx) {
 
   container.querySelectorAll(".btn-join-home-live").forEach((b) => {
     b.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
       mod.openLiveClassroom(b.dataset.sid);
     });
   });

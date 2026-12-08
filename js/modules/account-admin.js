@@ -1,5 +1,5 @@
 // ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v29): Paymob + Apple/Google Pay + البدائل الـ 3 بالتفصيل + سحب حصري للمدربين والمراكز + فيسبوك وجيميل خدمة العملاء + استيراد CSV + إنذار المدرب المتأخر =====
-import { db } from "../config/firebase.js?v=29";
+import { db } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,
@@ -13,7 +13,7 @@ import {
   where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { SPECIALTY_KEYS } from "../data/catalog.js?v=29";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=30";
 import {
   openAdminBrandAssetsUploadModal,
   openBrandAssetsDownloadModal,
@@ -22,7 +22,7 @@ import {
   toggleCourseFundsFreeze,
   approveAndIssueCertificateFromBooking,
   ensureCourseGroupAndJoin
-} from "./courses-system.js?v=29";
+} from "./courses-system.js?v=30";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -644,6 +644,7 @@ function renderWalletSection(body, ctx) {
   const paymobDirectLink = String(ts.paymobPaymentLink || "").trim();
   const applePayOn = ts.paymobApplePayEnabled !== false;
   const googlePayOn = ts.paymobGooglePayEnabled !== false;
+  const paymobOn = ts.paymobEnabled === true; // تظهر بوابة Paymob فقط لو الإدارة فعّلتها صراحةً
 
   // دعم التعبئة التلقائية عند التحويل من حجز كورس أو جدية 100 ج.م أو تمييز إعلان
   const prefillAmt = Number(s.walletPrefillAmount || 0);
@@ -673,6 +674,7 @@ function renderWalletSection(body, ctx) {
         </div>
       ` : ""}
 
+      ${paymobOn ? `
       <!-- الإيداع الأساسي الفوري عبر Paymob (Visa / Mastercard / Apple Pay / Google Pay / E-Wallets) -->
       <div class="pay-method-card primary-paymob">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
@@ -711,40 +713,51 @@ function renderWalletSection(body, ctx) {
           </button>
         </form>
       </div>
+      ` : ""}
 
-      <!-- خيارات الإيداع البديلة الـ 3 بالتفصيل (محفظة إلكترونية / إنستا باي باللينك / حساب بنكي) -->
-      <details ${prefillAmt > 0 && !paymobWorker && !paymobDirectLink ? "open" : ""} class="pay-method-card" style="background:#F8FAFC">
-        <summary style="cursor:pointer;font-weight:800;font-size:13.5px;color:#0B1F3A">🏦 خيارات الإيداع البديلة (محفظة إلكترونية / إنستا باي / حساب بنكي)</summary>
-        <div style="margin-top:10px">
-          <form id="topUpForm">
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label">المبلغ المطلوب إيداعه (${cur}) *</label>
-                <input type="number" id="inpTopUpAmount" class="input" min="10" required placeholder="500" value="${prefillAmt > 0 ? prefillAmt : ""}" />
-              </div>
-              <div class="form-group">
-                <label class="form-label">اختر وسيلة التحويل البديلة *</label>
-                <select id="inpTopUpMethod" class="select-input">
-                  <option value="ewallet">1. 📱 محفظة إلكترونية (فودافون / إنستا / أورنج / اتصالات)</option>
-                  <option value="instapay">2. ⚡ إنستا باي (InstaPay — تحويل باللينك أو العنوان)</option>
-                  <option value="bank">3. 🏦 حساب بنكي</option>
-                </select>
-              </div>
+      <!-- الإيداع اليدوي (v30): محفظة إلكترونية / إنستا باي / حساب بنكي — نسخ بلمسة + مهلة 10 دقائق -->
+      <div class="pay-method-card manual-deposit-card" id="manualDepositCard">
+        <div class="md-head">
+          <div class="section-title" style="margin:0">🏦 شحن المحفظة بالتحويل</div>
+          <div class="md-timer" id="mdTimer" aria-live="polite" title="مهلة إتمام التحويل">⏳ <span id="mdTimerText" dir="ltr">10:00</span></div>
+        </div>
+        <div class="md-timer-bar"><span id="mdTimerBar"></span></div>
+        <p class="muted-xs" style="margin:6px 0 8px;line-height:1.6">اختار وسيلة التحويل، انسخ البيانات بلمسة، حوّل المبلغ، وبعدين ارفع صورة الإيصال خلال <b>10 دقائق</b>.</p>
+
+        <div class="md-owner-warn">
+          ⚠️ <b>تنبيه مهم:</b> لازم التحويل يتم من محفظة أو حساب <b>باسم صاحب الحساب المسجّل على آفاق نفسه</b>${state.userData?.name ? ` (<b>${escapeHtml(state.userData.name)}</b>)` : ""}. أي تحويل من اسم شخص تاني بيتم رفضه ومش بيتضاف للرصيد.
+        </div>
+
+        <form id="topUpForm">
+          <input type="hidden" id="inpTopUpMethod" value="ewallet" />
+          <div class="md-methods" role="tablist" aria-label="وسيلة التحويل">
+            <button type="button" class="md-method active" data-method="ewallet" role="tab">📱<span>محفظة إلكترونية</span></button>
+            <button type="button" class="md-method" data-method="instapay" role="tab">⚡<span>إنستا باي</span></button>
+            <button type="button" class="md-method" data-method="bank" role="tab">🏦<span>حساب بنكي</span></button>
+          </div>
+
+          <div id="walletReceiverInfoBox" class="md-receiver"></div>
+
+          <div class="md-form-body">
+            <div class="form-group">
+              <label class="form-label">المبلغ اللي حوّلته (${cur}) *</label>
+              <input type="number" id="inpTopUpAmount" class="input" min="10" required placeholder="500" value="${prefillAmt > 0 ? prefillAmt : ""}" />
             </div>
-
-            <!-- بيانات الحساب المقصود + حقول الإثبات الديناميكية -->
-            <div id="walletReceiverInfoBox" class="note-box" style="margin-bottom:10px;background:#FFFBEB;border-color:#F59E0B"></div>
             <div id="walletDynamicFields"></div>
-
             <div class="form-group">
               <label class="form-label">📸 صورة إيصال / سكرين شوت التحويل (إلزامي) *</label>
               <input type="file" id="inpWalletProof" accept="image/*" required style="font-size:12px;max-width:100%" />
               <img id="walletProofPreview" class="doc-preview-img hidden" alt="Proof" />
             </div>
             <button type="submit" id="btnSendTopUp" class="btn-primary full-width">${t("sendTopUpBtn")}</button>
-          </form>
-        </div>
-      </details>
+          </div>
+
+          <div id="mdExpired" class="md-expired hidden">
+            ⌛ <b>انتهت مهلة الـ 10 دقائق.</b> لو لسه ما حوّلتش، ابدأ مهلة جديدة. ولو حوّلت فعلاً، ابدأ مهلة جديدة وارفع الإيصال فوراً.
+            <button type="button" id="btnMdRestart" class="btn-gold btn-sm" style="margin-top:8px">🔄 بدء مهلة جديدة (10 دقائق)</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <!-- قسم السحب: حصري للمدربين ومراكز التدريب فقط (حساب بنكي أو محفظة إلكترونية فقط — خلال يوم عمل واحد) -->
@@ -839,79 +852,191 @@ function renderWalletSection(body, ctx) {
     }
   });
 
-  // 2) البدائل الـ 3 للإيداع بالتفصيل
+  // 2) الإيداع اليدوي: بيانات الاستلام قابلة للنسخ بلمسة + مهلة 10 دقائق
+  const DEPOSIT_WINDOW_MS = 10 * 60 * 1000;
+  let depositStartedAt = Date.now();
+  let depositDeadline = depositStartedAt + DEPOSIT_WINDOW_MS;
+  let currentReceiver = { method: "ewallet", summary: "" };
+
+  const cleanNum = (v) => String(v || "").replace(/\s+/g, "");
+  const copyRow = (label, value, { ltr = true, clean = false } = {}) => {
+    const v = String(value || "").trim();
+    if (!v) {
+      return `<div class="md-row md-row-empty"><span class="md-label">${label}</span><span class="md-val">لم يُحدَّد بعد من الإدارة</span></div>`;
+    }
+    const copyVal = clean ? cleanNum(v) : v;
+    return `<button type="button" class="md-row copy-row" data-copy="${escapeHtml(copyVal)}" data-label="${escapeHtml(label)}">
+      <span class="md-label">${label}</span>
+      <span class="md-val"${ltr ? ' dir="ltr"' : ""}>${escapeHtml(v)}</span>
+      <span class="md-copy">📋 نسخ</span>
+    </button>`;
+  };
+
+  const getReceiver = (method) => {
+    if (method === "instapay") {
+      return {
+        title: "⚡ بيانات التحويل عبر إنستا باي",
+        rows: [
+          ["رقم الحساب", ts.instapay, { clean: !String(ts.instapay || "").includes("@") }],
+          ["اسم صاحب الحساب", ts.instapayName, { ltr: false }],
+          ["اسم البنك", ts.instapayBankName, { ltr: false }]
+        ],
+        extra: ts.instapayLink
+          ? `<a href="${escapeHtml(ts.instapayLink)}" target="_blank" rel="noopener" class="btn-gold btn-sm md-link-btn">⚡ افتح لينك الدفع المباشر على إنستا باي ←</a>`
+          : ""
+      };
+    }
+    if (method === "bank") {
+      return {
+        title: "🏦 بيانات التحويل البنكي",
+        rows: [
+          ["اسم البنك", ts.bankName, { ltr: false }],
+          ["رقم الحساب", ts.bankAccountNo || ts.bank, { clean: true }],
+          ["IBAN", ts.bankIban, { clean: true }],
+          ["اسم صاحب الحساب", ts.bankAccountName, { ltr: false }]
+        ],
+        extra: ""
+      };
+    }
+    return {
+      title: "📱 بيانات التحويل للمحفظة الإلكترونية",
+      rows: [
+        ["رقم المحفظة", ts.ewallet, { clean: true }],
+        ["اسم صاحب المحفظة", ts.ewalletName, { ltr: false }]
+      ],
+      extra: ""
+    };
+  };
+
   const renderMethodInputs = () => {
     const method = document.getElementById("inpTopUpMethod")?.value || "ewallet";
     const infoBox = document.getElementById("walletReceiverInfoBox");
     const dyn = document.getElementById("walletDynamicFields");
     if (!dyn || !infoBox) return;
 
+    const rcv = getReceiver(method);
+    currentReceiver = {
+      method,
+      summary: rcv.rows.filter(([, v]) => String(v || "").trim()).map(([l, v]) => `${l}: ${String(v).trim()}`).join(" • ")
+    };
+    infoBox.innerHTML = `
+      <div class="md-receiver-title">${rcv.title}</div>
+      <div class="md-receiver-hint">👆 دوس على أي رقم أو اسم وهيتنسخ على طول</div>
+      ${rcv.rows.map(([l, v, o]) => copyRow(l, v, o)).join("")}
+      ${rcv.extra}
+    `;
+
+    const userName = escapeHtml(state.userData?.name || "");
     if (method === "ewallet") {
-      infoBox.innerHTML = `
-        <strong>📱 بيانات المحفظة الإلكترونية للاستلام (منصة آفاق):</strong><br/>
-        • رقم المحفظة: <b dir="ltr" style="font-size:14px">${escapeHtml(ts.ewallet || "غير محدد بعد")}</b><br/>
-        • اسم صاحب المحفظة: <b>${escapeHtml(ts.ewalletName || "منصة آفاق")}</b><br/>
-        <span class="muted-xs">⚠️ يُشترط التحويل من نفس رقم محفظتك وإدخال بياناتك بدقة وإرفاق صورة الإيصال.</span>
-      `;
       dyn.innerHTML = `
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">رقم المحفظة المحوَّل منها (نفس رقمك) *</label>
-            <input type="tel" id="inpSenderPhone" class="input" required placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || state.userData?.phone || "")}" />
+            <label class="form-label">رقم المحفظة اللي حوّلت منها *</label>
+            <input type="tel" id="inpSenderPhone" class="input" dir="ltr" required placeholder="01xxxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.phone || state.userData?.phone || "")}" />
           </div>
           <div class="form-group">
-            <label class="form-label">اسم صاحب المحفظة المحوِّل *</label>
-            <input type="text" id="inpSenderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" placeholder="الاسم الكامل" />
+            <label class="form-label">اسم صاحب المحفظة المحوِّلة (لازم يكون اسمك) *</label>
+            <input type="text" id="inpSenderName" class="input" required value="${userName}" placeholder="الاسم الكامل" />
           </div>
         </div>
       `;
     } else if (method === "instapay") {
-      const linkBtn = ts.instapayLink
-        ? `<div style="margin-top:6px"><a href="${escapeHtml(ts.instapayLink)}" target="_blank" rel="noopener" class="btn-gold btn-sm" style="display:inline-block;text-decoration:none">⚡ افتح لينك الدفع المباشر عبر InstaPay ←</a></div>`
-        : "";
-      infoBox.innerHTML = `
-        <strong>⚡ بيانات إنستا باي (InstaPay) للاستلام:</strong><br/>
-        • رقم / عنوان إنستا باي: <b dir="ltr" style="font-size:14px">${escapeHtml(ts.instapay || "afaq.eg@instapay")}</b><br/>
-        • اسم المستلم: <b>${escapeHtml(ts.instapayName || "منصة آفاق")}</b>
-        ${linkBtn}
-        <div class="muted-xs" style="margin-top:4px">⚠️ يُشترط التحويل من نفس رقمك / حسابك على إنستا باي وإرفاق صورة الإيصال.</div>
-      `;
       dyn.innerHTML = `
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">رقمك أو عنوان إنستا باي المحوَّل منه *</label>
-            <input type="text" id="inpSenderAccount" class="input" required placeholder="01xxxxxxxxx أو name@instapay" />
+            <label class="form-label">رقمك أو عنوانك على إنستا باي *</label>
+            <input type="text" id="inpSenderAccount" class="input" dir="ltr" required placeholder="01xxxxxxxxx أو name@instapay" />
           </div>
           <div class="form-group">
-            <label class="form-label">اسم صاحب حساب إنستا باي *</label>
-            <input type="text" id="inpSenderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" />
+            <label class="form-label">اسم صاحب حساب إنستا باي المحوِّل (لازم يكون اسمك) *</label>
+            <input type="text" id="inpSenderName" class="input" required value="${userName}" />
           </div>
         </div>
       `;
     } else {
-      infoBox.innerHTML = `
-        <strong>🏦 بيانات الحساب البنكي للاستلام (منصة آفاق):</strong><br/>
-        • اسم البنك: <b>${escapeHtml(ts.bankName || "البنك الأهلي المصري")}</b><br/>
-        • رقم الحساب / IBAN: <b dir="ltr" style="font-size:13.5px">${escapeHtml(ts.bank || "يُحدّث من الإدارة")}</b><br/>
-        • اسم صاحب الحساب: <b>${escapeHtml(ts.bankAccountName || "منصة آفاق")}</b><br/>
-        <span class="muted-xs">⚠️ يُشترط التحويل من حساب بنكي باسمك وإرفاق رقم المرجع وصورة الإيصال.</span>
-      `;
       dyn.innerHTML = `
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">اسم صاحب الحساب البنكي المحوِّل (باسمك) *</label>
-            <input type="text" id="inpSenderName" class="input" required value="${escapeHtml(state.userData?.name || "")}" />
+            <label class="form-label">اسم صاحب الحساب البنكي المحوِّل (لازم يكون اسمك) *</label>
+            <input type="text" id="inpSenderName" class="input" required value="${userName}" />
           </div>
           <div class="form-group">
             <label class="form-label">رقم المرجع البنكي للتحويل *</label>
-            <input type="text" id="inpBankRef" class="input" required placeholder="رقم العملية / المرجع" />
+            <input type="text" id="inpBankRef" class="input" dir="ltr" required placeholder="رقم العملية / المرجع" />
           </div>
         </div>
       `;
     }
   };
-  document.getElementById("inpTopUpMethod")?.addEventListener("change", renderMethodInputs);
-  renderMethodInputs();
+
+  const setMethod = (method) => {
+    const hidden = document.getElementById("inpTopUpMethod");
+    if (hidden) hidden.value = method;
+    body.querySelectorAll(".md-method").forEach((b) => {
+      const on = b.dataset.method === method;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    renderMethodInputs();
+  };
+  body.querySelectorAll(".md-method").forEach((b) => b.addEventListener("click", () => setMethod(b.dataset.method)));
+
+  // النسخ بلمسة واحدة (مع بديل للمتصفحات اللي ما بتدعمش Clipboard API)
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", "");
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand("copy"); ta.remove(); return ok;
+      } catch (__) { return false; }
+    }
+  };
+  if (!body.__afaqCopyBound) body.__afaqCopyBound = true, body.addEventListener("click", async (e) => {
+    const row = e.target.closest(".copy-row");
+    if (!row || !body.contains(row)) return;
+    const ok = await copyText(row.dataset.copy || "");
+    if (!ok) return showToast("تعذّر النسخ — انسخ الرقم يدوياً.");
+    const tag = row.querySelector(".md-copy");
+    row.classList.add("copied");
+    if (tag) tag.textContent = "✓ تم النسخ";
+    setTimeout(() => { row.classList.remove("copied"); if (tag) tag.textContent = "📋 نسخ"; }, 1600);
+    showToast(`تم نسخ ${row.dataset.label || ""} ✓`);
+  });
+
+  // العدّاد التنازلي 10 دقائق
+  if (window.__afaqDepositTimer) clearInterval(window.__afaqDepositTimer);
+  const tickDeposit = () => {
+    const txt = document.getElementById("mdTimerText");
+    if (!txt) { clearInterval(window.__afaqDepositTimer); window.__afaqDepositTimer = null; return; }
+    const left = Math.max(0, depositDeadline - Date.now());
+    const m = Math.floor(left / 60000);
+    const sec = Math.floor((left % 60000) / 1000);
+    txt.textContent = `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+    const bar = document.getElementById("mdTimerBar");
+    if (bar) bar.style.width = `${(left / DEPOSIT_WINDOW_MS) * 100}%`;
+    document.getElementById("mdTimer")?.classList.toggle("warn", left > 0 && left < 2 * 60 * 1000);
+    const expired = left <= 0;
+    document.getElementById("manualDepositCard")?.classList.toggle("is-expired", expired);
+    document.getElementById("mdExpired")?.classList.toggle("hidden", !expired);
+    const sendBtn = document.getElementById("btnSendTopUp");
+    if (sendBtn && expired) sendBtn.disabled = true;
+    if (expired) { clearInterval(window.__afaqDepositTimer); window.__afaqDepositTimer = null; }
+  };
+  const startDepositTimer = () => {
+    depositStartedAt = Date.now();
+    depositDeadline = depositStartedAt + DEPOSIT_WINDOW_MS;
+    const sendBtn = document.getElementById("btnSendTopUp");
+    if (sendBtn) sendBtn.disabled = false;
+    if (window.__afaqDepositTimer) clearInterval(window.__afaqDepositTimer);
+    tickDeposit();
+    window.__afaqDepositTimer = setInterval(tickDeposit, 1000);
+  };
+  document.getElementById("btnMdRestart")?.addEventListener("click", startDepositTimer);
+
+  setMethod("ewallet");
+  startDepositTimer();
 
   document.getElementById("inpWalletProof")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
@@ -925,6 +1050,7 @@ function renderWalletSection(body, ctx) {
   document.getElementById("topUpForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!s.tempWalletProofBase64) return showToast(t("proofRequiredErr"));
+    if (Date.now() > depositDeadline) return showToast("انتهت مهلة الـ 10 دقائق — اضغط «بدء مهلة جديدة» وحاول تاني.");
     const btn = document.getElementById("btnSendTopUp");
     btn.disabled = true;
     const amount = Number(document.getElementById("inpTopUpAmount").value || 0);
@@ -937,7 +1063,11 @@ function renderWalletSection(body, ctx) {
         requestType: "topup", userId: state.user.uid, userEmail: state.user.email, userName: state.userData?.name || "",
         amountEGP: amount, method, senderName, senderInfo, bankRef,
         reference: [senderName, senderInfo, bankRef].filter(Boolean).join(" • ") || "Screenshot",
-        proofBase64: s.tempWalletProofBase64, status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
+        proofBase64: s.tempWalletProofBase64,
+        receiverMethod: currentReceiver.method, receiverSummary: currentReceiver.summary,
+        senderNameMatchesAccount: senderName.trim() === String(state.userData?.name || "").trim(),
+        depositWindowStartedAtMs: depositStartedAt, depositWindowDeadlineMs: depositDeadline,
+        status: "pending", createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
       sendNotification({
         userId: "ADMIN", type: "wallet_topup",
@@ -947,12 +1077,14 @@ function renderWalletSection(body, ctx) {
         route: { tab: "account", subTab: "admin", adminTab: "wallet" }
       });
       showToast(t("topUpSent"));
+      const keepMethod = currentReceiver.method;
       document.getElementById("topUpForm").reset();
       s.tempWalletProofBase64 = "";
       document.getElementById("walletProofPreview").classList.add("hidden");
-      renderMethodInputs();
+      setMethod(keepMethod);
+      startDepositTimer();
       await loadAllData();
-    } catch (err) { showToast(err.message); } finally { btn.disabled = false; }
+    } catch (err) { showToast(err.message); } finally { btn.disabled = Date.now() > depositDeadline; }
   });
 
   // 3) حقول السحب الحصرية للمدربين والمراكز (حساب بنكي أو محفظة إلكترونية فقط)
@@ -1863,10 +1995,12 @@ async function renderAdminPanelSection(body, ctx, access) {
               <div>
                 <div style="font-weight:800;color:var(--navy)">${w.requestType === "withdrawal" ? "⬇️ سحب مدرب/مركز" : w.requestType === "subscription_payment" ? "⭐ تمييز / اشتراك" : w.requestType === "course_deposit" ? "🛡️ جدية كورس" : "⬆️ إيداع"}: ${w.amountEGP} ${cur}</div>
                 <div class="muted-xs">${escapeHtml(w.userName || w.userEmail)} • ${escapeHtml(w.method || "")} • ${escapeHtml(w.reference || w.destination || "")}</div>
+                ${w.receiverSummary ? `<div class="muted-xs" style="margin-top:3px">🎯 حوّل على: <b>${escapeHtml(w.receiverSummary)}</b></div>` : ""}
+                ${w.requestType === "topup" && w.senderName ? `<div class="muted-xs" style="margin-top:3px;font-weight:800;color:${w.senderNameMatchesAccount === false ? "#B91C1C" : "#15803D"}">${w.senderNameMatchesAccount === false ? `⚠️ اسم المحوِّل (${escapeHtml(w.senderName)}) مختلف عن اسم الحساب — راجع قبل الاعتماد` : "✓ اسم المحوِّل مطابق لاسم الحساب"}</div>` : ""}
               </div>
               ${getReqStatusBadge(w.status)}
             </div>
-            ${w.proofBase64 ? `<img src="${w.proofBase64}" class="doc-preview-img btn-zoom-proof" alt="Proof" />` : ""}
+            ${w.proofBase64 ? `<img src="${escapeHtml(w.proofBase64)}" class="doc-preview-img btn-zoom-proof" alt="Proof" />` : ""}
             ${w.status === "pending" ? `<div class="actions-row"><button class="btn-success btn-adm-approve-wal" data-id="${w.id}">${t("adminApproveBtn")}</button><button class="btn-danger-outline btn-adm-reject-wal" data-id="${w.id}">${t("adminRejectBtn")}</button></div>` : ""}
           </div>
         `).join("")}
@@ -2392,7 +2526,7 @@ async function renderAdminPanelSection(body, ctx, access) {
 
         <div class="doc-capture-box" style="background:#F0FDF4;border-color:#16A34A">
           <div class="form-label" style="color:#15803D">💳 إعدادات الإيداع الفوري عبر Paymob + Apple Pay + Google Pay</div>
-          <label class="checkbox-row"><input type="checkbox" id="chkSetPaymobOn" ${ts.paymobEnabled !== false ? "checked" : ""} /><span>تفعيل بوابة الإيداع المباشر Paymob (فيزا / ماستركارد / محافظ)</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkSetPaymobOn" ${ts.paymobEnabled !== false ? "checked" : ""} /><span><b>إظهار بوابة Paymob للمستخدمين في المحفظة</b> — شيل العلامة واحفظ عشان تختفي، وحطها تاني عشان ترجع</span></label>
           <div class="form-row" style="margin-bottom:6px">
             <label class="checkbox-row"><input type="checkbox" id="chkSetApplePay" ${ts.paymobApplePayEnabled !== false ? "checked" : ""} /><span> تفعيل Apple Pay (عبر Paymob)</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkSetGooglePay" ${ts.paymobGooglePayEnabled !== false ? "checked" : ""} /><span>🟢 تفعيل Google Pay (عبر Paymob)</span></label>
@@ -2411,18 +2545,22 @@ async function renderAdminPanelSection(body, ctx, access) {
           <div class="form-label" style="color:#92400E">🏦 بيانات خيارات الإيداع البديلة الـ 3 (تظهر للمستخدم في المحفظة)</div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">1. رقم المحفظة الإلكترونية</label><input type="text" id="inpSetWallet" class="input" placeholder="010xxxxxxxx" value="${escapeHtml(ts.ewallet || "")}" required /></div>
-            <div class="form-group"><label class="form-label">اسم صاحب المحفظة</label><input type="text" id="inpSetWalletName" class="input" placeholder="الاسم الكامل" value="${escapeHtml(ts.ewalletName || "منصة آفاق")}" /></div>
+            <div class="form-group"><label class="form-label">اسم صاحب المحفظة</label><input type="text" id="inpSetWalletName" class="input" placeholder="الاسم الكامل" value="${escapeHtml(ts.ewalletName || "")}" /></div>
           </div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">2. رقم / عنوان إنستا باي</label><input type="text" id="inpSetInsta" class="input" placeholder="name@instapay" value="${escapeHtml(ts.instapay || "")}" required /></div>
-            <div class="form-group"><label class="form-label">اسم المستلم (إنستا باي)</label><input type="text" id="inpSetInstaName" class="input" placeholder="الاسم الكامل" value="${escapeHtml(ts.instapayName || "منصة آفاق")}" /></div>
+            <div class="form-group"><label class="form-label">2. رقم حساب إنستا باي (أو العنوان)</label><input type="text" id="inpSetInsta" class="input" placeholder="name@instapay" value="${escapeHtml(ts.instapay || "")}" required /></div>
+            <div class="form-group"><label class="form-label">اسم صاحب حساب إنستا باي</label><input type="text" id="inpSetInstaName" class="input" placeholder="الاسم الكامل" value="${escapeHtml(ts.instapayName || "")}" /></div>
           </div>
+          <div class="form-group"><label class="form-label">اسم البنك المربوط بإنستا باي</label><input type="text" id="inpSetInstaBank" class="input" placeholder="مثال: بنك مصر" value="${escapeHtml(ts.instapayBankName || "")}" /></div>
           <div class="form-group"><label class="form-label">لينك الدفع المباشر لـ إنستا باي (اختياري — يظهر كزر تحويل مباشر)</label><input type="url" id="inpSetInstaLink" class="input" dir="ltr" placeholder="https://ipn.eg/S/..." value="${escapeHtml(ts.instapayLink || "")}" /></div>
           <div class="form-row">
-            <div class="form-group"><label class="form-label">3. اسم البنك</label><input type="text" id="inpSetBankName" class="input" placeholder="البنك الأهلي المصري" value="${escapeHtml(ts.bankName || "البنك الأهلي المصري")}" /></div>
-            <div class="form-group"><label class="form-label">اسم صاحب الحساب البنكي</label><input type="text" id="inpSetBankHolder" class="input" placeholder="الاسم كما بالبنك" value="${escapeHtml(ts.bankAccountName || "منصة آفاق")}" /></div>
+            <div class="form-group"><label class="form-label">3. اسم البنك</label><input type="text" id="inpSetBankName" class="input" placeholder="البنك الأهلي المصري" value="${escapeHtml(ts.bankName || "")}" /></div>
+            <div class="form-group"><label class="form-label">اسم صاحب الحساب البنكي</label><input type="text" id="inpSetBankHolder" class="input" placeholder="الاسم كما بالبنك" value="${escapeHtml(ts.bankAccountName || "")}" /></div>
           </div>
-          <div class="form-group" style="margin-bottom:0"><label class="form-label">رقم الحساب البنكي / IBAN</label><input type="text" id="inpSetBank" class="input" dir="ltr" style="margin-bottom:0" placeholder="EG..." value="${escapeHtml(ts.bank || "")}" /></div>
+          <div class="form-row">
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">رقم الحساب البنكي</label><input type="text" id="inpSetBank" class="input" dir="ltr" style="margin-bottom:0" placeholder="رقم الحساب" value="${escapeHtml(ts.bankAccountNo || ts.bank || "")}" /></div>
+            <div class="form-group" style="margin-bottom:0"><label class="form-label">IBAN</label><input type="text" id="inpSetBankIban" class="input" dir="ltr" style="margin-bottom:0" placeholder="EG..." value="${escapeHtml(ts.bankIban || "")}" /></div>
+          </div>
         </div>
 
         <div class="doc-capture-box">
@@ -2531,7 +2669,10 @@ async function renderAdminPanelSection(body, ctx, access) {
       instapayLink: document.getElementById("inpSetInstaLink").value.trim(),
       bankName: document.getElementById("inpSetBankName").value.trim(),
       bankAccountName: document.getElementById("inpSetBankHolder").value.trim(),
+      instapayBankName: document.getElementById("inpSetInstaBank").value.trim(),
+      bankAccountNo: document.getElementById("inpSetBank").value.trim(),
       bank: document.getElementById("inpSetBank").value.trim(),
+      bankIban: document.getElementById("inpSetBankIban").value.trim().toUpperCase(),
       freeTrialEnabled: document.getElementById("chkSetTrialOn").checked,
       freeTrialDays: Number(document.getElementById("inpSetTrialDays").value || 0),
       subPriceAgency: Number(document.getElementById("inpSetSubAgency").value || 0),

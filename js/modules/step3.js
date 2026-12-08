@@ -1,5 +1,5 @@
 // ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + الـ 25 وظيفة المنتهية + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=29";
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,
@@ -28,9 +28,9 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=29";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=29";
-import { renderAccountExtrasView } from "./account-admin.js?v=29";
+} from "../data/catalog.js?v=30";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=30";
+import { renderAccountExtrasView } from "./account-admin.js?v=30";
 import {
   injectCourseModals,
   ensureCourseGroupAndJoin,
@@ -49,7 +49,7 @@ import {
   deductTrainerPendingBalance,
   toggleCourseFundsFreeze,
   parseCairoDateTimeMs
-} from "./courses-system.js?v=29";
+} from "./courses-system.js?v=30";
 import {
   openSingleCVPreview as openSingleCVPreviewExtra,
   openPublicCVByUid as openPublicCVByUidExtra,
@@ -63,7 +63,7 @@ import {
   openAtsModal as openAtsModalExtra,
   handleBulkPrintCVs,
   handleExportExcel
-} from "./step3-extra.js?v=29";
+} from "./step3-extra.js?v=30";
 
 const TRAINER_TITLE_OPTIONS = ["المدرب", "المدرب الدكتور", "الدكتور", "المهندس", "الأستاذ", "الخبير"];
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
@@ -158,7 +158,7 @@ const s = {
     ...DEFAULT_TRANSFER_SETTINGS,
     currencySymbol: "ج.م",
     showDemoCatalog: true,
-    paymobEnabled: true,
+    paymobEnabled: false,
     paymobApplePayEnabled: true,
     paymobGooglePayEnabled: true,
     paymobWorkerUrl: "",
@@ -609,7 +609,7 @@ async function openLiveClassroomModal(course, options = {}) {
     return;
   }
   const titleAr = core().getLocalizedText(course?.title, "ar") || core().getLocalizedText(course?.title) || "محاضرة آفاق المباشرة";
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
 
   if (options.practiceMode) {
     await mod.launchCourseLiveSession({

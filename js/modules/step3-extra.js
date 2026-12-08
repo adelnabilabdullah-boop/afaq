@@ -1,5 +1,5 @@
 // ===== وحدة مساعدة لـ step3 (v29): الـ CV الملون، الدردشة المربوطة بالإشعارات، شات طلبات العمالة المباشر، ونظام الـ ATS =====
-import { db } from "../config/firebase.js?v=29";
+import { db } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,
@@ -44,7 +44,7 @@ export function stopLiveClassroomMedia(s) {
 }
 
 export async function saveTraineeOnlineAttendance() {
-  // يتم تسجيل الحضور تلقائياً داخل live-classroom.js?v=29
+  // يتم تسجيل الحضور تلقائياً داخل live-classroom.js?v=30
 }
 
 export function closeLiveClassroomModal(s) {
@@ -70,7 +70,7 @@ export async function openLiveClassroomModal(course, options = {}, ctx) {
   const sid = options.sessionId || lec.sessionId || `course_${course.id}_lec_${lecIdx + 1}`;
   const isHost = Boolean(options.isHost || isSuperAdmin() || course.trainerId === state.user.uid);
 
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
   if (isHost) {
     await mod.launchCourseLiveSession({
       sessionId: sid,

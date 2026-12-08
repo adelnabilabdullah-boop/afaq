@@ -381,8 +381,8 @@
     },
     {
       keys: ["محفظه", "شحن", "ايداع", "سحب", "paymob", "انستا باي", "بنك", "فودافون", "wallet", "withdraw", "deposit"],
-      replyAr: "• شحن المحفظة: عبر Paymob (فيزا/ماستركارد ومحفظة) للتحويل الفوري، أو عبر البدائل الـ 3 (محفظة إلكترونية / إنستا باي باللينك المباشر / حساب بنكي) مع إرفاق الإيصال.\n• السحب: حصري للمدربين ومراكز التدريب خلال يوم عمل واحد (حساب بنكي أو محفظة إلكترونية).",
-      replyEn: "Deposits: Paymob (instant) or 3 manual alternatives (E-Wallet, InstaPay direct link, Bank). Withdrawals: Exclusively for Trainers & Centers within 1 business day.",
+      replyAr: "• شحن المحفظة: بالتحويل على محفظة إلكترونية أو إنستا باي أو حساب بنكي (البيانات بتتنسخ بلمسة)، ولازم التحويل يكون من حساب باسمك أنت، وترفع الإيصال خلال 10 دقائق.\n• السحب: حصري للمدربين ومراكز التدريب خلال يوم عمل واحد (حساب بنكي أو محفظة إلكترونية).",
+      replyEn: "Deposits: transfer via E-Wallet, InstaPay, or Bank (tap any detail to copy) from an account in your own name, and upload the receipt within 10 minutes. Withdrawals: Exclusively for Trainers & Centers within 1 business day.",
       actions: [{ labelAr: "💳 فتح المحفظة", labelEn: "💳 Open Wallet", fn: () => window.AfaqStep3?.openAccountWithTab?.("wallet") || document.querySelector('.nav-item[data-tab="account"]')?.click() }]
     },
     {

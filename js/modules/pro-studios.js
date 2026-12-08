@@ -1,5 +1,5 @@
 /* ===== Afaq Unified Studios (v29): Course Builder (100 EGP Deposit + Instant Wallet Redirect + Cairo Timezone) + 3h Auto-Open Live + Support Chat with Bell Notifications ===== */
-import { db, auth } from "../config/firebase.js?v=29";
+import { db, auth } from "../config/firebase.js?v=30";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -381,7 +381,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   drawPreview();
 
   containerEl.querySelector("#ucbTestBroadcastBtn")?.addEventListener("click", async () => {
-    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
     toast("جاري فتح قاعة البث التجريبية الخاصة بك... 🧪");
     await mod.launchCourseLiveSession({
       sessionId: `test_rehearsal_${user.uid}`,
@@ -631,7 +631,7 @@ async function renderInAppChatHub(user) {
         const c = cSnap?.exists() ? { id: cSnap.id, ...cSnap.data() } : { id: cid, title: { ar: b.dataset.courseTitle } };
         const lec = pickNearestLectureForCourse(c);
         const sSnap = await getDoc(doc(db, "live_sessions", lec.sessionId)).catch(() => null);
-        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
         const isHostOrAdmin = Boolean(c.trainerId === user.uid || access.isSuper || access.perms.includes("courses"));
 
         if (isHostOrAdmin) {

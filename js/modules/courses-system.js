@@ -1,5 +1,5 @@
 // ===== نظام الكورسات الموحّد (v29): قفل الـ 3 ساعات بتوقيت القاهرة، التحويل المباشر للمحفظة، التحويل الفوري لجروب الكورس، استرداد 85% للمتدرب، ومصادرة 100% جدية + تقييم 1★ لإلغاء المدرب =====
-import { db } from "../config/firebase.js?v=29";
+import { db } from "../config/firebase.js?v=30";
 import {
   doc,
   getDoc,
@@ -1101,7 +1101,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       const lec = sched[idx] || {};
       const sid = lec.sessionId || `course_${liveCourse.id}_lec_${idx + 1}`;
       const lecStartMs = Number(lec.startAtMs || parseCairoDateTimeMs(lec.date || liveCourse.startDate, lec.timeFrom || liveCourse.timeFrom || "20:00"));
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
       document.getElementById("attendanceModal").classList.add("hidden");
 
       await mod.launchCourseLiveSession({
@@ -1141,7 +1141,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
     document.getElementById("btnDashOpenOffMedia")?.addEventListener("click", () => window.AfaqOfflineMedia?.open(liveCourse.id, titleAr, { isAdmin: adminFlag }));
 
     document.getElementById("btnDashTestBroadcast")?.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=29"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
       document.getElementById("attendanceModal").classList.add("hidden");
       await mod.launchCourseLiveSession({
         sessionId: `test_rehearsal_${state.user.uid}`, courseId: "test_mode",
