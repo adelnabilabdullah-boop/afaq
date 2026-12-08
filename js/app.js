@@ -1,5 +1,5 @@
 /* ===== Afaq Core Engine (v29): Mandatory First-Login Role/Terms + Updated Policies + RBAC Notifications + Dynamic Legal/Social Links ===== */
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=29";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=30";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -23,12 +23,12 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=29";
-import en from "./i18n/en.js?v=29";
+import ar from "./i18n/ar.js?v=30";
+import en from "./i18n/en.js?v=30";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=29").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=30").catch(() => {});
   });
 }
 
@@ -289,10 +289,10 @@ function getTermsContent() {
           <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب شهادة ورقية مختومة بختم آفاق الحقيقي وتُحدّث حالتها في فحص الـ QR.</li>
         </ul>`,
       refund: `
-        <h4>المحفظة والدفع (Paymob والبدائل) وسياسة الاسترداد</h4>
+        <h4>المحفظة والدفع وسياسة الاسترداد</h4>
         <ul>
-          <li><strong>الإيداع الأساسي (فوري):</strong> شحن المحفظة عبر بوابة <strong>Paymob</strong> (Visa / Mastercard والمحافظ الإلكترونية).</li>
-          <li><strong>خيارات الإيداع البديلة (3 وسائل):</strong> (1) <strong>محفظة إلكترونية</strong> (التحويل من نفس رقم المستخدم وإرفاق الإيصال)، (2) <strong>إنستا باي InstaPay</strong> (عبر الرابط المباشر أو العنوان وإرفاق الإيصال)، (3) <strong>حساب بنكي</strong> (من حساب باسم المستخدم مع رقم المرجع والإيصال).</li>
+          <li><strong>وسائل الإيداع:</strong> شحن المحفظة بالتحويل عبر <strong>محفظة إلكترونية</strong> أو <strong>إنستا باي</strong> أو <strong>حساب بنكي</strong>، بالإضافة لأي وسيلة دفع إلكتروني تفعّلها الإدارة.</li>
+          <li><strong>شروط التحويل اليدوي:</strong> يجب أن يتم التحويل من محفظة أو حساب <strong>باسم صاحب الحساب المسجّل على آفاق نفسه</strong>، ورفع الإيصال خلال مهلة <strong>10 دقائق</strong> من فتح صفحة الإيداع؛ وأي تحويل من اسم مختلف يُرفض. (1) <strong>محفظة إلكترونية</strong> (التحويل من نفس رقم المستخدم وإرفاق الإيصال)، (2) <strong>إنستا باي InstaPay</strong> (عبر الرابط المباشر أو العنوان وإرفاق الإيصال)، (3) <strong>حساب بنكي</strong> (من حساب باسم المستخدم مع رقم المرجع والإيصال).</li>
           <li><strong>استرداد المتدرب عند الإلغاء:</strong> إذا ألغى المتدرب حجزه <strong>قبل بدء الكورس بـ 24 ساعة أو أكثر</strong> ← يُخصم <strong>15%</strong> رسوم إدارية ويُرد <strong>85%</strong> فوراً لمحفظته داخل التطبيق. وخلال آخر 24 ساعة قبل البدء يُغلق الإلغاء. وإذا ألغى المدرب/المركز أو الإدارة الكورس ← يسترد المتدرب <strong>100%</strong> لمحفظته.</li>
           <li><strong>السحب من المحفظة:</strong> متاح <strong>حصرياً للمدربين ومراكز التدريب فقط</strong> (حساب بنكي أو محفظة إلكترونية) ويُنفذ خلال <strong>يوم عمل واحد</strong>.</li>
           <li><strong>الخدمات المنفّذة:</strong> رسوم تمييز الإعلانات والشهادات الورقية لا تُسترد بعد التفعيل أو بدء الطباعة.</li>
@@ -329,10 +329,10 @@ function getTermsContent() {
           <li><strong>Attendance &amp; Certificates:</strong> Enrollment closes 3 hours prior; online attendance is tracked automatically (<strong>75%+</strong> required for Admin-approved QR certificates).</li>
         </ul>`,
       refund: `
-        <h4>Wallet (Paymob &amp; Alternatives) &amp; Refund Policy</h4>
+        <h4>Wallet &amp; Refund Policy</h4>
         <ul>
-          <li><strong>Primary Deposit:</strong> Instant top-up via <strong>Paymob</strong> (Visa/Mastercard &amp; E-Wallets).</li>
-          <li><strong>3 Alternative Deposits:</strong> E-Wallet, InstaPay (direct link/handle), or Bank Transfer with receipt upload from an account/number matching the user.</li>
+          <li><strong>Deposit Methods:</strong> Transfer via E-Wallet, InstaPay, or Bank account, plus any online payment method enabled by Admin.</li>
+          <li><strong>Manual Transfer Rules:</strong> Transfers must come from an account in the <strong>registered account holder's own name</strong>, with the receipt uploaded within <strong>10 minutes</strong> of opening the deposit page. Transfers from a different name are rejected.</li>
           <li><strong>Trainee Refunds:</strong> Canceling <strong>24+ hours before course start</strong> deducts a <strong>15% fee</strong> and refunds <strong>85%</strong> to your in-app wallet. Within 24 hours, cancellation is closed. Provider/Admin cancellation issues a <strong>100% refund</strong>.</li>
           <li><strong>Withdrawals:</strong> Exclusively for Trainers &amp; Training Centers within <strong>1 business day</strong> via Bank Account or E-Wallet.</li>
         </ul>`,
@@ -1603,7 +1603,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=29");
+      step3Mod = await import("./modules/step3.js?v=30");
     }
     step3Mod.initStep3();
 
