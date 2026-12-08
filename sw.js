@@ -1,9 +1,9 @@
 /* ===== Afaq Service Worker (v29): Clean Cache + Offline Resilience ===== */
-const CACHE_NAME = "afaq-pwa-v29";
+const CACHE_NAME = "afaq-pwa-v30";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./css/afaq-pro.css?v=29",
+  "./css/afaq-pro.css?v=30",
   "./logo.jpg"
 ];
 
