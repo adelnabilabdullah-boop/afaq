@@ -40,3 +40,205 @@
   <link rel="stylesheet" href="./css/courses-cert.css?v=28" />
   <link rel="stylesheet" href="./css/afaq-pro.css?v=29" />
 </head>
+<body>
+  <header class="top-bar">
+    <div class="brand">
+      <div class="brand-logo brand-logo-photo">
+        <img src="./logo.jpg" alt="آفاق | Afaq" class="brand-logo-img" />
+      </div>
+      <div class="brand-text">
+        <div class="brand-name" data-i18n="appName">آفاق | Afaq</div>
+        <div class="brand-sub" data-i18n="appTagline">توظيف وسفر وتدريب موثّق</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnNotifications" class="icon-btn notif-btn hidden" title="Notifications" aria-label="Notifications">
+        <span>🔔</span>
+        <span id="notifBadge" class="notif-badge hidden">0</span>
+      </button>
+      <button id="btnVerifyCert" class="icon-btn gold-outline qr-pill-btn" title="QR" aria-label="QR Verify">
+        <span>QR</span>
+      </button>
+      <button id="btnLang" class="icon-btn lang-pill-btn">EN</button>
+      <button id="btnAuthHeader" class="icon-btn primary-btn auth-pill-btn hidden" data-i18n="login">دخول</button>
+    </div>
+  </header>
+
+  <main id="appMain" class="main-content">
+    <div id="expiryBanner" class="expiry-banner hidden"></div>
+
+    <section id="tab-home" class="tab-view active">
+      <div class="hero-card">
+        <span class="badge-gold" data-i18n="officialBadge">منصة موثّقة للتوظيف والعمل والتدريب</span>
+        <h1 data-i18n="heroTitle">بوابتك الآمنة للتوظيف والعمل والتدريب</h1>
+        <p data-i18n="heroDesc">نصائح عملية للتوظيف والعمل داخل وخارج مصر، كورسات وتدريبات معتمدة، وشركات ومكاتب إلحاق عمالة وسياحة موثّقة في مكان واحد.</p>
+      </div>
+      <div id="homeDynamicContent"></div>
+      <footer id="afaqHomeFooter" class="afaq-footer"></footer>
+    </section>
+
+    <section id="tab-requests" class="tab-view"></section>
+    <section id="tab-agencies" class="tab-view"></section>
+    <section id="tab-jobs" class="tab-view"></section>
+    <section id="tab-chat" class="tab-view"></section>
+
+    <section id="tab-account" class="tab-view">
+      <div id="accountContainer" class="card"></div>
+      <div id="step3AccountExtra"></div>
+      <div id="accountLegalCard" class="card account-legal-card"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="home"><span class="nav-icon">🏠</span><span data-i18n="navHome">الرئيسية</span></button>
+    <button class="nav-item" data-tab="requests"><span class="nav-icon">📋</span><span data-i18n="accTabRequests">طلباتي</span></button>
+    <button class="nav-item" data-tab="jobs"><span class="nav-icon">💼</span><span data-i18n="navJobs">الوظائف</span></button>
+    <button class="nav-item" data-tab="chat"><span class="nav-icon">💬</span><span data-i18n="navChat">الدردشة</span></button>
+    <button class="nav-item" data-tab="account"><span class="nav-icon">👤</span><span data-i18n="navAccount">حسابي</span></button>
+  </nav>
+
+  <div id="authModal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="authModalTitle" data-i18n="loginTitle">تسجيل الدخول إلى آفاق</h3>
+        <button class="close-modal" data-close="authModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <button id="btnGoogleLogin" class="btn-google"><span data-i18n="continueGoogle">المتابعة بحساب Google</span></button>
+        <div class="divider"><span data-i18n="or">أو</span></div>
+        <form id="emailAuthForm">
+          <input type="text" id="authName" class="input hidden" data-i18n-placeholder="fullName" placeholder="الاسم الكامل" />
+          <select id="authRole" class="select-input hidden" style="margin-bottom:10px">
+            <option value="seeker" data-i18n="roleSeeker">فرد / باحث عن عمل</option>
+            <option value="company" data-i18n="roleCompany">شركة (داخل أو خارج مصر — طلب عمالة من آفاق)</option>
+            <option value="agency" data-i18n="roleAgency">شركة / مكتب إلحاق عمالة بالخارج (مجاني حالياً)</option>
+            <option value="tourism" data-i18n="roleTourism">شركة سياحة وتأشيرات (مجاني حالياً)</option>
+            <option value="service" data-i18n="roleService">مكتب خدمات سفر وترجمة (مجاني حالياً)</option>
+            <option value="trainer" data-i18n="roleTrainer">مدرب معتمد (أونلاين فقط)</option>
+            <option value="center">مركز تدريب وتأهيل / أكاديمية</option>
+          </select>
+
+          <div id="registerTermsBox" class="register-terms-box hidden">
+            <div id="registerTermsSummary" class="register-terms-summary"></div>
+            <label class="register-agree-row">
+              <input type="checkbox" id="authAgreeTerms" />
+              <span id="authAgreeLabel">قرأت وأوافق على شروط ومعايير وسياسة استرداد منصة آفاق</span>
+            </label>
+            <button type="button" id="btnOpenTermsFromAuth" class="terms-inline-link">قراءة الشروط والأحكام الكاملة ←</button>
+          </div>
+
+          <input type="email" id="authEmail" class="input" required data-i18n-placeholder="email" placeholder="البريد الإلكتروني" />
+          <input type="password" id="authPassword" class="input" required minlength="6" data-i18n-placeholder="password" placeholder="كلمة المرور (6 أحرف على الأقل)" />
+          <div id="forgotPassRow" style="text-align:end;margin:-4px 0 10px">
+            <button type="button" id="btnForgotPassword" class="forgot-pass-link">نسيت كلمة المرور؟</button>
+          </div>
+          <button type="submit" id="btnEmailSubmit" class="btn-primary full-width" data-i18n="login">دخول</button>
+        </form>
+        <p class="switch-auth">
+          <span id="authSwitchText" data-i18n="noAccount">ليس لديك حساب؟</span>
+          <a href="#" id="toggleAuthMode" data-i18n="createAccount">إنشاء حساب جديد</a>
+        </p>
+        <div id="authError" class="error-msg hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="certModal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 data-i18n="verifyCertTitle">التحقق من شهادة آفاق</h3>
+        <button class="close-modal" data-close="certModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted-sm" id="verifyCertDescText" data-i18n="verifyCertDesc">امسح كود الـ QR بالكاميرا مباشرة، أو اختار صورة الشهادة، أو أدخل الكود للتحقق الفوري بدون تسجيل دخول.</p>
+        <div class="qr-cam-actions">
+          <button type="button" id="btnStartQrCam" class="btn-primary btn-sm">📷 فتح الكاميرا لمسح QR</button>
+          <button type="button" id="btnStopQrCam" class="btn-danger btn-sm hidden">⏹️ إغلاق الكاميرا</button>
+          <button type="button" id="btnScanQrFile" class="btn-outline btn-sm">🖼️ مسح من صورة</button>
+          <input type="file" id="qrFileInput" accept="image/*" class="hidden" />
+        </div>
+        <div id="qrCameraBox" class="qr-camera-box hidden">
+          <video id="qrVideo" playsinline autoplay muted></video>
+          <div class="qr-scan-overlay"><div class="qr-scan-frame"></div></div>
+        </div>
+        <div class="search-row">
+          <input type="text" id="certCodeInput" class="input" placeholder="AFAQ-2026-0001" />
+          <button id="btnCheckCert" class="btn-primary" data-i18n="check">فحص</button>
+        </div>
+        <div id="certResult" class="cert-result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="termsModal" class="modal hidden">
+    <div class="modal-box ats-modal-box">
+      <div class="modal-header">
+        <h3 id="termsModalTitle">📜 الشروط والأحكام وسياسة الاسترداد — منصة آفاق</h3>
+        <button class="close-modal" data-close="termsModal">✕</button>
+      </div>
+      <div class="ats-modal-body">
+        <div id="termsTabsBar" class="terms-tabs"></div>
+        <div id="termsModalBody" class="terms-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="notificationsModal" class="modal hidden">
+    <div class="modal-box ats-modal-box">
+      <div class="modal-header">
+        <h3 data-i18n="notificationsTitle">الإشعارات</h3>
+        <button class="close-modal" data-close="notificationsModal">✕</button>
+      </div>
+      <div class="ats-modal-body">
+        <div class="actions-row" style="margin-top:0;margin-bottom:10px;justify-content:space-between">
+          <button id="btnMarkAllRead" class="btn-outline btn-sm" data-i18n="markAllRead">تحديد الكل كمقروء</button>
+        </div>
+        <div id="notificationsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal hidden">
+    <div class="modal-box confirm-modal-box">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle">تأكيد</h3>
+        <button class="close-modal" id="confirmModalCloseBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="confirmModalBody" class="confirm-modal-text"></div>
+        <div class="confirm-actions">
+          <button id="confirmModalCancel" class="btn-outline full-width" data-i18n="cancelBtn">إلغاء</button>
+          <button id="confirmModalOk" class="btn-primary full-width" data-i18n="confirmBtn">تأكيد</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="liveClassroomModal" class="modal hidden">
+    <div id="liveClassroomShell" class="modal-box live-room-box"></div>
+  </div>
+
+  <div id="afaqLightboxModal" class="modal hidden">
+    <div class="modal-box" style="max-width:680px;background:#0B1F3A;color:#fff;padding:12px">
+      <div class="modal-header" style="border-bottom-color:rgba(255,255,255,0.15)">
+        <h3 id="afaqLightboxTitle" style="color:#fff;font-size:14px">معاينة</h3>
+        <button class="close-modal" data-close="afaqLightboxModal" style="color:#fff">✕</button>
+      </div>
+      <div id="afaqLightboxBody" style="text-align:center;padding-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js?v=29").catch(function () {});
+    }
+  </script>
+  <script src="./js/modules/afaq-ux.js?v=29"></script>
+  <script type="module" src="./js/app.js?v=29"></script>
+  <script type="module" src="./js/modules/live-classroom.js?v=29"></script>
+  <script type="module" src="./js/modules/admin-panel.js?v=29"></script>
+  <script type="module" src="./js/modules/pro-studios.js?v=29"></script>
+</body>
+</html>
