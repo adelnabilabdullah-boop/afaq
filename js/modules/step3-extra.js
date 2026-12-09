@@ -1,5 +1,5 @@
 // ===== وحدة مساعدة لـ step3 (v29): الـ CV الملون، الدردشة المربوطة بالإشعارات، شات طلبات العمالة المباشر، ونظام الـ ATS =====
-import { db } from "../config/firebase.js?v=31";
+import { db } from "../config/firebase.js?v=32";
 import {
   doc,
   getDoc,
@@ -27,7 +27,7 @@ const CV_THEMES = [
   { id: "burgundy", labelAr: "عنابي", labelEn: "Burgundy", color: "#5c162e" }
 ];
 
-// ===== 1. ربط القاعة الأونلاين الموحّدة (v29) بدون أي تكرار =====
+// ===== 1. ربط التوافق مع إيقاف قاعات الاجتماعات الداخلية =====
 export function stopLiveClassroomMedia(s) {
   if (s?.liveRoom?.attendTimer) {
     clearInterval(s.liveRoom.attendTimer);
@@ -44,7 +44,7 @@ export function stopLiveClassroomMedia(s) {
 }
 
 export async function saveTraineeOnlineAttendance() {
-  // يتم تسجيل الحضور تلقائياً داخل live-classroom.js?v=31
+  // يتم تسجيل الحضور تلقائياً داخل live-classroom.js?v=32
 }
 
 export function closeLiveClassroomModal(s) {
@@ -57,52 +57,10 @@ export function closeLiveClassroomModal(s) {
 }
 
 export async function openLiveClassroomModal(course, options = {}, ctx) {
-  const { core, isSuperAdmin } = ctx;
-  const { state, getLocalizedText, showToast } = core();
-  if (!state.user || !course?.id) {
-    showToast(core().t("loginRequired"));
-    return;
-  }
-  const titleAr = getLocalizedText(course.title, "ar") || getLocalizedText(course.title) || "محاضرة آفاق";
-  const sched = Array.isArray(course.schedule) ? course.schedule : [];
-  const lecIdx = Number(options.lectureIndex || 0);
-  const lec = sched[lecIdx] || sched[0] || {};
-  const sid = options.sessionId || lec.sessionId || `course_${course.id}_lec_${lecIdx + 1}`;
-  const isHost = Boolean(options.isHost || isSuperAdmin() || course.trainerId === state.user.uid);
-
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-  if (isHost) {
-    await mod.launchCourseLiveSession({
-      sessionId: sid,
-      courseId: course.id,
-      courseTitle: titleAr,
-      lectureTitle: lec.title || `المحاضرة ${lecIdx + 1}`,
-      lectureNumber: lecIdx + 1,
-      scheduledDate: lec.date || course.startDate || "",
-      startTime: lec.timeFrom || course.timeFrom || "20:00",
-      endTime: lec.timeTo || course.timeTo || "22:00",
-      startAtMs: lec.startAtMs || course.startAtMs || 0,
-      trainerId: course.trainerId || state.user.uid,
-      trainerName: course.providerName || state.userData?.name || "المحاضر",
-      trainerPhone: course.trainerPhone || state.userData?.portfolio?.phone || "",
-      status: "live"
-    });
-  } else {
-    await mod.openLiveClassroom(sid, {
-      courseId: course.id,
-      courseTitle: titleAr,
-      lectureTitle: lec.title || `المحاضرة ${lecIdx + 1}`,
-      scheduledDate: lec.date || course.startDate || "",
-      startTime: lec.timeFrom || course.timeFrom || "20:00",
-      startAtMs: lec.startAtMs || course.startAtMs || 0,
-      trainerId: course.trainerId || "",
-      trainerName: course.providerName || "المدرب",
-      bookingId: options.bookingId || ""
-    });
-  }
+  ctx?.core?.()?.showToast?.("تم إيقاف القاعات والاجتماعات الداخلية؛ يتم تقديم الكورس خارج منصة آفاق.");
+  return null;
 }
 
-// ===== 2. الـ CV الملون الاحترافي (4 ثيمات + كود QR + Share + طباعة عمودية A4) =====
 export function buildCVHtml(portfolio, email = "", afaqCerts = [], lang, theme, ownerUid = "", ctx) {
   const { core, s } = ctx;
   const { t, escapeHtml, getLocalizedText } = core();
@@ -305,7 +263,7 @@ export async function openPublicCVByUid(uid, ctx) {
   }
 }
 
-// ===== 3. الدردشة الفردية + جروب الكورسات + شات طلبات العمالة المباشر (mp_<id>) + إشعارات الجرس =====
+// ===== 3. الدردشة الفردية + شات طلبات العمالة المباشر (mp_<id>) + إشعارات الجرس =====
 function isManpowerAdminUser(isSuperAdminFn) {
   return Boolean((typeof isSuperAdminFn === "function" && isSuperAdminFn()) || window.AfaqRBAC?.can?.("manpower"));
 }
@@ -334,7 +292,8 @@ export function startChatsListener(ctx) {
   }
 
   s.chatsUnsub = onSnapshot(q, (snap) => {
-    s.myChats = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    // إخفاء مجموعات الكورسات القديمة بعد نقل التواصل إلى WhatsApp الخارجي.
+    s.myChats = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.isCourseGroup).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
     if (s.activeChatId) refreshActiveGroupControls(ctx);
     else renderChatTab(ctx);
   }, () => {});
@@ -590,10 +549,6 @@ export function renderChatTab(ctx) {
     document.getElementById("chatSendForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const chatObj = s.myChats.find((c) => c.id === s.activeChatId);
-      if (chatObj?.isCourseGroup) {
-        const ws = getCourseGroupWriteState(chatObj, state.user?.uid, isSuperAdmin());
-        if (!ws.canSend) { core().showToast("الكتابة مقفولة حالياً من المدرب في جروب الكورس."); return; }
-      }
       const inp = document.getElementById("inpChatMsg");
       const text = inp.value.trim();
       if (!text || !s.activeChatId) return;

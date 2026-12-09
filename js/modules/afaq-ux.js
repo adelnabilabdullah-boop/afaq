@@ -369,8 +369,8 @@
     },
     {
       keys: ["كورس", "كورسات", "محاضر", "محاضره", "لايف", "اونلاين", "مدرب", "اكاديميه", "ميعاد", "جدول", "course", "lecture", "live"],
-      replyAr: "• يُغلق الاشتراك وتُفتح قاعة المحاضرة اللايف تلقائياً قبل الميعاد بـ 3 ساعات.\n• فور الدفع تنضم تلقائياً لجروب الكورس المباشر (ويتحكم المدرب في فتحه وقفله).\n• القاعة تعمل داخل المتصفح على الموبايل واللابتوب (مع PDF وصور ولينك بلوجو آفاق).",
-      replyEn: "Enrollment closes and the live classroom opens automatically 3 hours before each session. Confirmed trainees join the course group chat immediately.",
+      replyAr: "• بعد تأكيد الاشتراك يتم التواصل معك على رقم WhatsApp المسجل.\n• تفاصيل المواعيد وروابط التدريب ومجموعة التواصل يتم إرسالها خارج منصة آفاق.\n• لا توجد قاعات محاضرات أو اجتماعات Zoom داخل المنصة.",
+      replyEn: "After enrollment is confirmed, the provider contacts you through your registered WhatsApp number with the external training schedule, links, and group details. Afaq has no built-in live classroom or Zoom meeting.",
       actions: [{ labelAr: "استعراض الكورسات", labelEn: "Browse Courses", fn: () => document.querySelector('.nav-item[data-tab="home"]')?.click() }]
     },
     {
@@ -419,7 +419,7 @@
       return {
         text: isEn()
           ? "Welcome to Afaq Smart Support! Ask me about verification, jobs, live courses, QR certificates, wallet deposits/withdrawals, or refunds."
-          : "أهلاً بيك في مساعد آفاق الذكي! 👋\nاسألني عن: التوثيق، الوظائف وطلب العمالة، الكورسات والقاعة اللايف، شهادات QR، المحفظة والسحب، أو سياسة الاسترداد.",
+          : "أهلاً بيك في مساعد آفاق الذكي! 👋\nاسألني عن: التوثيق، الوظائف وطلب العمالة، الكورسات والتواصل عبر WhatsApp، شهادات QR، المحفظة والسحب، أو سياسة الاسترداد.",
         actions: []
       };
     }
@@ -465,7 +465,7 @@
         <div class="afaq-ai-chips" id="afaqAiChips">
           <button type="button" class="afaq-ai-chip" data-q="إزاي أوثّق حسابي؟">✅ التوثيق</button>
           <button type="button" class="afaq-ai-chip" data-q="إزاي أتحقق من شهادة QR؟">🎓 شهادات QR</button>
-          <button type="button" class="afaq-ai-chip" data-q="تفاصيل الكورسات والمحاضرات اللايف">🎥 المحاضرات اللايف</button>
+          <button type="button" class="afaq-ai-chip" data-q="كيف يتم التواصل بعد الاشتراك في الكورس عبر WhatsApp؟">📲 التواصل للكورسات</button>
           <button type="button" class="afaq-ai-chip" data-q="المحفظة والشحن والسحب">💳 المحفظة والسحب</button>
           <button type="button" class="afaq-ai-chip" data-q="سياسة الاسترداد والإلغاء">📜 الاسترداد</button>
           <button type="button" class="afaq-ai-chip" data-q="عايز أتواصل مع موظف دعم فني">🎧 خدمة العملاء</button>

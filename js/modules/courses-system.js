@@ -1,5 +1,5 @@
-// ===== نظام الكورسات الموحّد (v29): قفل الـ 3 ساعات بتوقيت القاهرة، التحويل المباشر للمحفظة، التحويل الفوري لجروب الكورس، استرداد 85% للمتدرب، ومصادرة 100% جدية + تقييم 1★ لإلغاء المدرب =====
-import { db } from "../config/firebase.js?v=31";
+// ===== نظام الكورسات الموحّد: تنفيذ خارجي عبر WhatsApp، دفع آمن، استرداد، وشهادات =====
+import { db } from "../config/firebase.js?v=32";
 import {
   doc,
   getDoc,
@@ -463,8 +463,8 @@ export async function openBrandAssetsDownloadModal(ctx) {
     body.innerHTML = `
       <div class="note-box" style="margin-top:0;margin-bottom:12px">
         <strong>📌 التزام إجباري للمدربين والأكاديميات:</strong><br/>
-        • <b>أونلاين:</b> يُدمج لوجو منصة آفاق تلقائياً وإجبارياً على شرائح البريزنتيشن داخل القاعة.<br/>
-        • <b>أوفلاين:</b> حمّل البنر الرسمي أدناه واطبعه وعلّقه داخل القاعة وارفع صور وفيديوهات المحاضرة في داشبورد الحضور.
+        • <b>أونلاين خارجي:</b> يُستخدم لوجو منصة آفاق على شرائح البريزنتيشن وملفات التدريب التي يرسلها مقدم الكورس للمتدربين.<br/>
+        • <b>أوفلاين:</b> حمّل البنر الرسمي أدناه واطبعه وعلّقه في مقر التدريب وارفع صور توثيق التدريب الحضوري في داشبورد الكورس.
       </div>
       <div class="brand-kit-section">
         <h4>1. لوجو منصة آفاق الرسمي (لشرائح الأونلاين)</h4>
@@ -526,66 +526,18 @@ export async function openAdminBrandAssetsUploadModal(ctx) {
   });
 }
 
-// ===== 2. الشات الجماعي للكورس (مفتوح افتراضياً مع تحكم كامل للمدرب في الفتح والقفل) =====
+// ===== 2. مجموعات الكورسات الداخلية متوقفة؛ التواصل الخارجي عبر WhatsApp =====
 export async function ensureCourseGroupAndJoin(course, userId, userName, isHost = false) {
-  if (!course?.id || !userId) return null;
-  const chatId = `course_${course.id}`;
-  const ref = doc(db, "chats", chatId);
-  const titleAr = typeof course.title === "string" ? course.title : (course.title?.ar || course.title?.en || course.courseTitle || "كورس آفاق");
-  const hostUid = course.trainerId || (isHost ? userId : "ADMIN");
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      const participants = Array.from(new Set([userId, hostUid, "ADMIN"].filter(Boolean)));
-      const participantNames = { [userId]: userName || "مستخدم آفاق", [hostUid]: course.providerName || "المدرب / المركز", ADMIN: "إدارة آفاق | Afaq" };
-      await setDoc(ref, {
-        isCourseGroup: true, courseId: course.id, courseTitle: titleAr,
-        courseStartDate: course.startDate || course.courseStartDate || "2027-01-15",
-        hostUid, chatManualMode: "open", participants, participantNames,
-        lastMessage: `🎓 مرحباً بكم في جروب كورس (${titleAr}) — تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات.`,
-        updatedAt: serverTimestamp(), updatedAtMs: Date.now()
-      });
-      await addDoc(collection(db, "chats", chatId, "messages"), {
-        senderId: "ADMIN",
-        senderName: "إدارة منصة آفاق",
-        text: `🎓 أهلاً بكم في الشات الجماعي لكورس (${titleAr}).\n• موعد البداية: ${course.startDate || "-"} ${course.timeFrom ? `(${course.timeFrom} بتوقيت القاهرة)` : ""}\n• تُفتح القاعة اللايف تلقائياً قبل كل محاضرة بـ 3 ساعات.\n• يمكن للمدرب التحكم في فتح وقفل الكتابة في الجروب.`,
-        createdAt: serverTimestamp(),
-        createdAtMs: Date.now()
-      });
-    } else {
-      const cur = snap.data() || {};
-      const names = { ...(cur.participantNames || {}), [userId]: userName || cur.participantNames?.[userId] || "متدرب" };
-      await updateDoc(ref, { participants: arrayUnion(userId), participantNames: names, updatedAtMs: Date.now() });
-    }
-    return chatId;
-  } catch (err) {
-    console.error("Course group join error:", err);
-    return null;
-  }
+  // سياسة آفاق الجديدة: لا توجد مجموعات دردشة داخلية للكورسات.
+  // التواصل وتنظيم المتدربين يتم خارج المنصة عبر WhatsApp بواسطة مقدم الكورس.
+  return null;
 }
 
-export function getCourseGroupWriteState(chat, currentUid, isAdmin) {
-  if (!chat?.isCourseGroup) return { canSend: true, canControl: false, statusText: "", isOpenForStudents: true, mode: "open" };
-  const isHost = Boolean(currentUid && chat.hostUid === currentUid);
-  const canControl = Boolean(isAdmin || isHost);
-  const mode = chat.chatManualMode === "locked" ? "locked" : "open";
-  const isOpenForStudents = mode !== "locked";
-  const statusText = isOpenForStudents
-    ? "🔓 جروب الكورس مفتوح حالياً لجميع المتدربين والمدرب."
-    : "🔒 جروب الكورس مقفول حالياً من المدرب — للمدرب وإدارة آفاق فقط.";
-  return { canSend: canControl || isOpenForStudents, canControl, isOpenForStudents, mode, statusText };
-}
+export async function getCourseGroupWriteState() { return { canWrite: false, reason: "external" }; }
+export async function toggleCourseGroupLock() { return false; }
 
-export async function toggleCourseGroupLock(chat, newMode, ctx) {
-  const cleanMode = newMode === "locked" ? "locked" : "open";
-  try {
-    await updateDoc(doc(db, "chats", chat.id), { chatManualMode: cleanMode, updatedAtMs: Date.now() });
-    ctx.core().showToast(cleanMode === "open" ? "تم فتح الجروب للطلاب 🔓" : "تم قفل الجروب (للمدرب والإدارة فقط) 🔒");
-  } catch (err) { ctx.core().showToast(err.message); }
-}
 
-// ===== 3. نافذة حجز الكورس (تحويل فوري للمحفظة عند نقص الرصيد + تحويل مباشر لجروب الكورس بعد الدفع + منع الخصم المزدوج) =====
+// ===== 3. نافذة حجز الكورس (WhatsApp خارجي + تحويل فوري للمحفظة + منع الخصم المزدوج) =====
 export function openCourseBookingModalV2(course, ctx) {
   const { core, formatCourseProviderLine, formatCourseModeLine, loadAllData } = ctx;
   const { state, t, escapeHtml, getLocalizedText, showToast, sendNotification } = core();
@@ -606,7 +558,6 @@ export function openCourseBookingModalV2(course, ctx) {
   const split = calculateCourseSplit(price, commPct);
   const provLine = formatCourseProviderLine(course);
   const modeLine = formatCourseModeLine(course);
-  const sched = Array.isArray(course.schedule) ? course.schedule : [];
   const pf = state.userData?.portfolio || {};
   const defaultAr = pf.fullName?.ar || state.userData?.name || "";
   const defaultEn = pf.fullName?.en || "";
@@ -620,17 +571,15 @@ export function openCourseBookingModalV2(course, ctx) {
       <div class="muted-xs" style="margin-top:4px;font-weight:800;color:var(--navy)">👨‍🏫 ${escapeHtml(provLine)}</div>
       <div class="muted-xs" style="margin-top:3px;font-weight:700;color:#1D4ED8">${escapeHtml(modeLine)}</div>
       <div class="muted-xs" style="margin-top:5px">💰 ${t("afaqPriceLabel")} <b>${price} ${cur}</b> • ${t("walletBalance")}: <b style="color:${hasBalance ? "#15803D" : "#DC2626"}">${bal} ${cur}</b></div>
-      ${sched.length ? `
-        <details style="margin-top:8px;font-size:12px;background:#fff;padding:7px 9px;border-radius:8px;border:1px solid #E2E8F0">
-          <summary style="cursor:pointer;font-weight:800;color:#1E3A8A">📅 عرض جدول المحاضرات (${sched.length} محاضرة)</summary>
-          <div style="margin-top:5px">
-            ${sched.map((l, i) => `<div style="padding:3px 0;border-bottom:1px dashed #E2E8F0">${i + 1}. ${escapeHtml(l.title || "")} — ${escapeHtml(l.date || "")} (${escapeHtml(l.timeFrom || "")} - ${escapeHtml(l.timeTo || "")})</div>`).join("")}
-          </div>
-        </details>
-      ` : ""}
+      <div class="note-box" style="margin-top:8px">📲 تفاصيل المحاضرات وروابط الحضور يتم إرسالها خارج المنصة عبر WhatsApp من مقدم الكورس.</div>
     </div>
 
     ${!hasBalance ? `
+      <div class="form-group" style="margin-bottom:12px">
+        <label class="form-label">رقم WhatsApp للتواصل وإضافتك لمجموعة الكورس الخارجية *</label>
+        <input type="tel" id="inpBookWhatsApp" class="input" required inputmode="tel" placeholder="مثال: +2010xxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.whatsapp || state.userData?.portfolio?.phone || state.userData?.phone || "")}" />
+        <small class="muted-xs">اكتب الرقم بكود الدولة، وسيستخدمه مقدم الكورس للتواصل معك خارج آفاق.</small>
+      </div>
       <div class="expiry-banner warn" style="margin-bottom:12px">
         ⚠️ <b>رصيد محفظتك غير كافٍ حالياً</b> (المطلوب ${price} ${cur}، رصيدك ${bal} ${cur} — المتبقي للشحن <b>${deficit} ${cur}</b>).<br/>
         اضغط بالأسفل للتحويل فوراً لشحن المحفظة والمبلغ الناقص مكتوب جاهز، ثم ارجع لتأكيد الاشتراك فوراً.
@@ -646,18 +595,29 @@ export function openCourseBookingModalV2(course, ctx) {
           <label class="form-label">Full Quadruple Name in English (للشهادة المعتمدة) *</label>
           <input type="text" id="inpBookQuadEn" class="input" dir="ltr" required placeholder="e.g., Adel Nabil Abdalla Mohamed" value="${escapeHtml(defaultEn)}" />
         </div>
-        <div class="note-box" style="margin-bottom:12px">
-          • فور الدفع يتم <b>تحويلك تلقائياً لجروب الكورس المباشر</b>، وتُفتح القاعة اللايف قبل المحاضرة بـ <b>3 ساعات</b>.<br/>
-          • <b>سياسة الاسترداد:</b> إذا ألغيت حجزك قبل بدء الكورس بـ <b>24 ساعة أو أكثر</b> يُخصم <b>15%</b> ويُرد <b>85%</b> لمحفظتك (وفي آخر 24 ساعة يُغلق الإلغاء؛ وإذا ألغى المدرب/الإدارة يُرد <b>100%</b>).<br/>
-          • تصدر شهادة آفاق الرسمية بالإنجليزية بعد الحضور وموافقة الإدارة.
+        <div class="form-group">
+          <label class="form-label">رقم WhatsApp للتواصل وإضافتك لمجموعة الكورس الخارجية *</label>
+          <input type="tel" id="inpBookWhatsApp" class="input" required inputmode="tel" placeholder="مثال: +2010xxxxxxxx" value="${escapeHtml(state.userData?.portfolio?.whatsapp || state.userData?.portfolio?.phone || state.userData?.phone || "")}" />
+          <small class="muted-xs">اكتب الرقم بكود الدولة، وسيستخدمه مقدم الكورس للتواصل معك خارج آفاق.</small>
         </div>
-        <button type="submit" id="btnBookConfirmPay" class="btn-primary full-width">تأكيد الدفع (${price} ${cur}) والدخول لجروب الكورس ✓</button>
+        <div class="note-box" style="margin-bottom:12px">
+          • المحاضرات والتواصل يتمان خارج منصة آفاق، وسيتم التواصل معك على رقم WhatsApp المسجل لإرسال تفاصيل الكورس.<br/>
+          • <b>سياسة الاسترداد:</b> إذا ألغيت حجزك قبل بدء الكورس بـ <b>24 ساعة أو أكثر</b> يُخصم <b>15%</b> ويُرد <b>85%</b> لمحفظتك (وفي آخر 24 ساعة يُغلق الإلغاء؛ وإذا ألغى المدرب/الإدارة يُرد <b>100%</b>).<br/>
+          • تصدر شهادة آفاق الرسمية بالإنجليزية بعد إتمام الكورس وتأكيد الحضور وموافقة الإدارة.
+        </div>
+        <button type="submit" id="btnBookConfirmPay" class="btn-primary full-width">تأكيد الدفع (${price} ${cur}) وإتمام الاشتراك ✓</button>
       </form>
     `}
   `;
   document.getElementById("courseBookingModal").classList.remove("hidden");
 
-  document.getElementById("btnBookGoWalletNow")?.addEventListener("click", () => {
+  document.getElementById("btnBookGoWalletNow")?.addEventListener("click", async () => {
+    const wa = document.getElementById("inpBookWhatsApp")?.value.trim() || "";
+    if (wa.replace(/\D/g, "").length < 8) return showToast("يرجى إدخال رقم WhatsApp صحيح مع كود الدولة.");
+    try {
+      await updateDoc(doc(db, "users", state.user.uid), { "portfolio.whatsapp": wa });
+      state.userData.portfolio = { ...(state.userData.portfolio || {}), whatsapp: wa };
+    } catch (_) {}
     document.getElementById("courseBookingModal").classList.add("hidden");
     redirectToWalletWithAmount(deficit, `حجز كورس: ${titleAr}`, ctx);
   });
@@ -672,6 +632,8 @@ export function openCourseBookingModalV2(course, ctx) {
     }
     const quadAr = document.getElementById("inpBookQuadAr").value.trim();
     const quadEn = document.getElementById("inpBookQuadEn").value.trim();
+    const whatsappNumber = document.getElementById("inpBookWhatsApp")?.value.trim() || "";
+    if (whatsappNumber.replace(/\D/g, "").length < 8) return showToast("يرجى إدخال رقم WhatsApp صحيح مع كود الدولة.");
     if (quadAr.split(/\s+/).filter(Boolean).length < 3 || quadEn.split(/\s+/).filter(Boolean).length < 3) {
       return showToast("يرجى كتابة الاسم الكامل (ثلاثي أو رباعي) بالعربي وبالإنجليزي للشهادة.");
     }
@@ -687,8 +649,6 @@ export function openCourseBookingModalV2(course, ctx) {
       if (existingSnap.exists() && existingSnap.data()?.status === "approved" && existingSnap.data()?.paidFromWallet) {
         document.getElementById("courseBookingModal").classList.add("hidden");
         showToast("أنت مشترك ومؤكد في هذا الكورس بالفعل ✓");
-        const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
-        if (chatId && window.AfaqStep3?.openChatById) window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${titleAr}`);
         return;
       }
 
@@ -711,7 +671,7 @@ export function openCourseBookingModalV2(course, ctx) {
       bookBatch.set(doc(db, "wallet_requests", bookingId), {
         requestType: "course_booking",
         userId: state.user.uid, userEmail: state.user.email, userName: quadAr,
-        studentNameAr: quadAr, studentNameEn: quadEn, phone: state.userData?.portfolio?.phone || "",
+        studentNameAr: quadAr, studentNameEn: quadEn, phone: whatsappNumber, whatsappNumber,
         courseId: course.id, trainerId: course.trainerId || "",
         providerType: course.providerType || "afaq", providerName: course.providerName || "Afaq Training",
         providerDisplay: provLine, courseTitle: titleAr, courseTitleEn: titleEn,
@@ -729,16 +689,15 @@ export function openCourseBookingModalV2(course, ctx) {
       await bookBatch.commit();
       state.userData.balanceEGP = newBal;
 
-      const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
       if (course.trainerId) await creditTrainerPendingBalance(course.trainerId, split.trainerNetEGP, titleAr, split.pct, core);
 
       sendNotification({
         userId: state.user.uid, type: "course_booked",
-        titleAr: "تم تأكيد اشتراكك وتحويلك لجروب الكورس ✓",
-        titleEn: "Course Confirmed & Added to Group ✓",
-        bodyAr: `تم تأكيد حجزك في (${titleAr}) وانضمامك للشات الجماعي وقاعة المحاضرات.`,
+        titleAr: "تم تأكيد اشتراكك بنجاح ✓",
+        titleEn: "Course Confirmed ✓",
+        bodyAr: `تم تأكيد حجزك في (${titleAr}). سيتم التواصل معك خارج المنصة على WhatsApp لإرسال تفاصيل الكورس.`,
         bodyEn: `Confirmed for ${titleEn}.`,
-        route: chatId ? { tab: "chat", chatId, peerName: `🎓 جروب: ${titleAr}` } : { tab: "requests" }
+        route: { tab: "requests" }
       });
 
       sendNotification({
@@ -750,19 +709,11 @@ export function openCourseBookingModalV2(course, ctx) {
       });
 
       document.getElementById("courseBookingModal").classList.add("hidden");
-      showToast("تم الدفع وتأكيد اشتراكك — جاري تحويلك لجروب الكورس المباشر 🎓✓");
+      showToast("تم الدفع وتأكيد اشتراكك بنجاح 🎓✓ سيتم التواصل معك عبر WhatsApp.");
       core().refreshAccountUI();
       await loadAllData();
 
-      // تحويل فوري لجروب الكورس المباشر
-      if (chatId) {
-        if (typeof ctx.openChatThread === "function") {
-          ctx.openChatThread(chatId, `🎓 جروب: ${titleAr}`);
-          core().openTab("chat");
-        } else if (window.AfaqStep3?.openChatById) {
-          window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${titleAr}`);
-        }
-      }
+      // لا يتم إنشاء جروب داخلي؛ مقدم الكورس يتواصل خارجياً عبر WhatsApp.
     } catch (err) {
       showToast(err.message);
       isSubmittingBooking = false;
@@ -895,7 +846,7 @@ export async function confirmPendingCourseBooking(booking, ctx) {
 
   const ok = await core().showConfirm({
     title: "تأكيد ودفع حجز الكورس",
-    bodyHtml: `سيتم خصم <b>${price} ${cur}</b> من محفظتك لتأكيد حجزك في (<b>${core().escapeHtml(booking.courseTitle)}</b>) والانضمام فوراً للجروب.`
+    bodyHtml: `سيتم خصم <b>${price} ${cur}</b> من محفظتك لتأكيد حجزك في (<b>${core().escapeHtml(booking.courseTitle)}</b>). وسيتم التواصل معك عبر WhatsApp لإرسال تفاصيل التنفيذ الخارجي.`
   });
   if (!ok) return;
 
@@ -918,26 +869,23 @@ export async function confirmPendingCourseBooking(booking, ctx) {
     await confirmBatch.commit();
     state.userData.balanceEGP = newBal;
 
-    const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, booking.studentNameAr || booking.userName, false);
     if (crs.trainerId) await creditTrainerPendingBalance(crs.trainerId, split.trainerNetEGP, booking.courseTitle, split.pct, core);
 
     sendNotification({
       userId: state.user.uid, type: "course_booked",
-      titleAr: "تم تأكيد حجز الكورس وانضمامك للجروب ✓", titleEn: "Course Confirmed ✓",
+      titleAr: "تم تأكيد حجز الكورس بنجاح ✓", titleEn: "Course Confirmed ✓",
       bodyAr: `تم الدفع وتأكيد مقعدك في (${booking.courseTitle}).`, bodyEn: `Confirmed for ${booking.courseTitle}.`,
-      route: chatId ? { tab: "chat", chatId, peerName: `🎓 جروب: ${booking.courseTitle}` } : { tab: "chat" }
+      route: { tab: "requests" }
     });
 
-    showToast("تم تأكيد الحجز وتحويلك لجروب الكورس المباشر ✓");
+    showToast("تم تأكيد الحجز بنجاح ✓ وسيتم التواصل عبر WhatsApp.");
     core().refreshAccountUI();
     await loadAllData();
-    if (chatId && window.AfaqStep3?.openChatById) {
-      window.AfaqStep3.openChatById(chatId, `🎓 جروب: ${booking.courseTitle}`);
-    }
+
   } catch (err) { showToast(err.message); }
 }
 
-// ===== 4. داشبورد الحضور + جدول المحاضرات + إطلاق البث (v29) + صور القاعة والمراقب + طلب الشهادة =====
+// ===== 4. داشبورد متابعة المتدربين والشهادات والتدريب الخارجي =====
 export async function openTrainerAttendanceDashboard(course, ctx) {
   injectCourseModals();
   const { core, isSuperAdmin, openChatThread, loadAllData } = ctx;
@@ -990,14 +938,14 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       ? `<div class="deck-status-pill ok">✓ تم تسليم البريزنتيشن: ${escapeHtml(liveCourse.presentationName || "مرفوع")} ${liveCourse.presentationApproved ? "(معتمد ✓)" : "(قيد مراجعة الإدارة)"}</div>`
       : isOverdue48h
         ? `<div class="deck-status-pill danger">🚨 تحذير: متبقي ${hoursLeft} ساعة فقط ولم يُرفع البريزنتيشن!</div>`
-        : `<div class="deck-status-pill warn">⏳ يُدمج لوجو آفاق تلقائياً على شرائح PDF والصور واللينك داخل القاعة الأونلاين.</div>`;
+        : `<div class="deck-status-pill warn">⏳ يُستخدم لوجو آفاق على مواد التدريب الخارجية وفق متطلبات النشر.</div>`;
 
     const isFrozen = Boolean(liveCourse.fundsFrozen);
 
     body.innerHTML = `
       <div class="note-box" style="margin-top:0;margin-bottom:10px">
         <strong>📅 البداية:</strong> ${escapeHtml(liveCourse.startDate || "-")}${liveCourse.endDate ? ` ← ${escapeHtml(liveCourse.endDate)}` : ""}
-        ${liveCourse.days?.length ? ` • 🗓️ ${escapeHtml(Array.isArray(liveCourse.days) ? liveCourse.days.join("، ") : liveCourse.days)} (${escapeHtml(liveCourse.timeFrom || "")} - ${escapeHtml(liveCourse.timeTo || "")} القاهرة)` : ""}
+        • 📲 التنفيذ والتواصل خارج المنصة عبر WhatsApp
         <br/><strong>👥 المتدربون المؤكدون:</strong> ${bookings.length}
         ${liveCourse.location ? ` • 📍 <b>${escapeHtml(liveCourse.location)}</b>` : ""}
       </div>
@@ -1019,25 +967,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         ` : ""}
       </div>
 
-      ${isOnlineOrHybrid ? `
-        <div class="deck-compliance-box" style="border-inline-start-color:#5B21B6">
-          <div class="deck-compliance-head">
-            <strong>🎥 قاعة المحاضرات اللايف (بلوجو آفاق — تفتح تلقائياً قبل 3 ساعات)</strong>
-            <button type="button" id="btnDashTestBroadcast" class="btn-outline btn-sm">🧪 بث تجريبي خاص</button>
-          </div>
-          ${sched.length ? `
-            <div style="margin-top:6px">
-              ${sched.map((lec, idx) => `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #E2E8F0;font-size:12px">
-                  <span><b>${idx + 1}.</b> ${escapeHtml(lec.title || `المحاضرة ${idx + 1}`)} — ${escapeHtml(lec.date || "")} (${escapeHtml(lec.timeFrom || liveCourse.timeFrom || "")})</span>
-                  <button type="button" class="btn-primary btn-sm btn-dash-launch-lec" style="padding:3px 9px;font-size:11px" data-lec-idx="${idx}">🔴 بدء / دخول</button>
-                </div>
-              `).join("")}
-            </div>
-          ` : `<button type="button" id="btnDashLaunchMainLive" class="btn-primary btn-sm" style="margin-top:6px">🔴 فتح قاعة المحاضرة اللايف الآن</button>`}
-        </div>
-      ` : ""}
-
       <div class="deck-compliance-box">
         <div class="deck-compliance-head">
           <strong>🎨 الهوية البصرية: لوجو الأونلاين وبنر الأوفلاين</strong>
@@ -1046,7 +975,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         ${deckStatusHtml}
         ${isOfflineOrHybrid ? `
           <div style="margin-top:8px;padding:9px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px">
-            <div style="font-weight:800;font-size:12.5px;color:#92400E;margin-bottom:5px">📸 صور وفيديوهات المحاضرة الأوفلاين ومراقب الجودة:</div>
+            <div style="font-weight:800;font-size:12.5px;color:#92400E;margin-bottom:5px">📸 صور وفيديوهات التدريب الحضوري ومراقب الجودة:</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
               <button type="button" id="btnDashOpenOffMedia" class="btn-primary btn-sm">📸 فتح معرض صور/فيديو القاعة ${adminFlag ? "والمراقب" : ""}</button>
               ${(isOwner || adminFlag) ? `<label class="btn-outline btn-sm" style="cursor:pointer">🖼️ إثبات تعليق البنر<input type="file" id="inpOfflineBannerProof" accept="image/*" style="display:none" /></label>` : ""}
@@ -1069,7 +998,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       </div>
 
       <div class="actions-row" style="margin-top:0;margin-bottom:12px;flex-wrap:wrap">
-        <button id="btnOpenCrsGroupFromDash" class="btn-primary btn-sm">💬 الشات الجماعي للكورس</button>
         ${(isOwner || adminFlag) && !liveCourse.cancelled ? `
           <button id="btnReqPostponeCrs" class="btn-outline btn-sm">📅 طلب تأجيل</button>
           <button id="btnReqCancelCrs" class="btn-danger-outline btn-sm">⛔ طلب إلغاء</button>
@@ -1090,7 +1018,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
                     <div>
                       <div style="font-weight:800;color:var(--navy)">👤 ${escapeHtml(b.studentNameAr || b.userName)}</div>
                       <div class="muted-xs" dir="ltr" style="text-align:start">EN: <b>${escapeHtml(b.studentNameEn || "-")}</b></div>
-                      <div class="muted-xs">${escapeHtml(b.userEmail || "")}${b.phone ? ` • 📞 ${escapeHtml(b.phone)}` : ""}${b.onlineAttendanceMins ? ` • ⏱️ حضور أونلاين: <b>${b.onlineAttendanceMins} دقيقة</b>` : ""}</div>
+                      <div class="muted-xs">${escapeHtml(b.userEmail || "")}${b.whatsappNumber || b.phone ? ` • 📲 WhatsApp: ${escapeHtml(b.whatsappNumber || b.phone)}` : ""}</div>
                     </div>
                     ${isIssued ? `<span class="status-badge status-approved">🏅 صدرت الشهادة</span>` : isPendingAdmin ? `<span class="status-badge status-interview">⏳ حضر — بانتظار موافقة آفاق</span>` : st === "absent" ? `<span class="status-badge status-rejected">✕ غائب</span>` : `<span class="status-badge status-pending">قيد الانتظار</span>`}
                   </div>
@@ -1113,59 +1041,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       </div>
     `;
 
-    const launchLecByIndex = async (idx) => {
-      const lec = sched[idx] || {};
-      const sid = lec.sessionId || `course_${liveCourse.id}_lec_${idx + 1}`;
-      const lecStartMs = Number(lec.startAtMs || parseCairoDateTimeMs(lec.date || liveCourse.startDate, lec.timeFrom || liveCourse.timeFrom || "20:00"));
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-      document.getElementById("attendanceModal").classList.add("hidden");
-
-      await mod.launchCourseLiveSession({
-        sessionId: sid,
-        courseId: liveCourse.id,
-        courseTitle: titleAr,
-        lectureTitle: lec.title || `المحاضرة ${idx + 1}`,
-        lectureNumber: idx + 1,
-        scheduledDate: lec.date || liveCourse.startDate || "",
-        startTime: lec.timeFrom || liveCourse.timeFrom || "20:00",
-        endTime: lec.timeTo || liveCourse.timeTo || "22:00",
-        startAtMs: lecStartMs,
-        trainerId: liveCourse.trainerId || state.user.uid,
-        trainerName: liveCourse.providerName || state.userData?.name || "المحاضر",
-        trainerPhone: liveCourse.trainerPhone || state.userData?.portfolio?.phone || "",
-        presentationUrl: liveCourse.presentationUrl || "",
-        status: "live"
-      });
-
-      // إشعار فوري لكل المتدربين المؤكدين يفتح لهم القاعة اللايف بضغطة واحدة
-      bookings.forEach((b) => {
-        if (!b.userId) return;
-        sendNotification({
-          userId: b.userId,
-          type: "live_started",
-          titleAr: `🔴 بدأت محاضرة (${titleAr}) الآن!`,
-          titleEn: `🔴 Live Session Started: ${titleAr}`,
-          bodyAr: `دخل المحاضر إلى القاعة اللايف (${lec.title || `المحاضرة ${idx + 1}`}) — اضغط هنا للدخول فوراً.`,
-          bodyEn: `Instructor is live now — tap to join the classroom.`,
-          route: { liveSessionId: sid, tab: "requests" }
-        });
-      });
-    };
-
-    body.querySelectorAll(".btn-dash-launch-lec").forEach((b) => b.addEventListener("click", () => launchLecByIndex(Number(b.dataset.lecIdx || 0))));
-    document.getElementById("btnDashLaunchMainLive")?.addEventListener("click", () => launchLecByIndex(0));
     document.getElementById("btnDashOpenOffMedia")?.addEventListener("click", () => window.AfaqOfflineMedia?.open(liveCourse.id, titleAr, { isAdmin: adminFlag }));
-
-    document.getElementById("btnDashTestBroadcast")?.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-      document.getElementById("attendanceModal").classList.add("hidden");
-      await mod.launchCourseLiveSession({
-        sessionId: `test_rehearsal_${state.user.uid}`, courseId: "test_mode",
-        courseTitle: `🧪 وضع تجريبي للبث — ${titleAr}`,
-        lectureTitle: "تجربة الكاميرا والمايك والبرزنتيشن (خاص بالمدرب ولا يظهر للطلاب)",
-        lectureNumber: 0, status: "test"
-      });
-    });
 
     document.getElementById("inpOfflineBannerProof")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
@@ -1210,15 +1086,6 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
         const snapCert = await getDoc(doc(db, "certificates", btn.dataset.code));
         if (snapCert.exists()) openCertificateA4Modal(snapCert.data(), ctx);
       });
-    });
-
-    document.getElementById("btnOpenCrsGroupFromDash")?.addEventListener("click", async () => {
-      const chatId = await ensureCourseGroupAndJoin(liveCourse, state.user.uid, state.userData?.name || "المدرب", true);
-      if (chatId) {
-        document.getElementById("attendanceModal").classList.add("hidden");
-        if (typeof openChatThread === "function") { openChatThread(chatId, `🎓 جروب: ${titleAr}`); core().openTab("chat"); }
-        else window.AfaqStep3?.openChatById?.(chatId, `🎓 جروب: ${titleAr}`);
-      }
     });
 
     document.getElementById("btnReqPostponeCrs")?.addEventListener("click", () => openCourseChangeRequestModal(liveCourse, "postpone", ctx));

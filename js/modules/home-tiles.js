@@ -1,5 +1,5 @@
 // ===== وحدة الرئيسية والدليل الموحّدة (v29): تمييز وقت النشر + التحميل التدريجي (+25) + الشركات والمكاتب غير المسجلة + المدربون والكورسات المنتهية + خصوصية البث =====
-import { db } from "../config/firebase.js?v=31";
+import { db } from "../config/firebase.js?v=32";
 import {
   doc,
   getDoc,
@@ -34,9 +34,9 @@ const DEFAULT_BANNERS = [
   },
   {
     id: "def-2",
-    badge: "🎥 قاعة محاضرات لايف (موبايل ولابتوب)",
-    title: "كورسات وتدريبات معتمدة بجدول مواعيد وشهادة QR",
-    subtitle: "احضر أونلاين بالبرزنتيشن والشات المباشر أو أوفلاين في مراكز معتمدة ومُراقَبة.",
+    badge: "📲 تدريب أونلاين خارجي أو حضوري",
+    title: "كورسات وتدريبات معتمدة وشهادات QR",
+    subtitle: "تواصل مباشر مع مقدم الكورس عبر WhatsApp، أو احضر التدريب في مراكز معتمدة.",
     ctaText: "استكشف الكورسات الآن ←",
     targetTab: "courses",
     gradient: "linear-gradient(135deg, #1E1B4B 0%, #5B21B6 58%, #0EA5E9 145%)"
@@ -203,7 +203,7 @@ function getCourseModeText(c, ctx, isAr) {
   if (ctx.formatCourseModeLine) return ctx.formatCourseModeLine(c);
   if (c.deliveryMode === "offline") return isAr ? "📍 أوفلاين (حضوري)" : "📍 Offline";
   if (c.deliveryMode === "hybrid") return isAr ? "🔄 هجين (أونلاين + حضوري)" : "🔄 Hybrid";
-  return isAr ? "🎥 أونلاين (قاعة آفاق اللايف)" : "🎥 Online";
+  return isAr ? "📲 أونلاين خارجي عبر WhatsApp" : "🎥 Online";
 }
 
 function buildLogoHtml(office, nameStr, cls = "top-rated-logo") {
@@ -436,10 +436,6 @@ export function renderHomeTilesView(ctx) {
   });
   const bannersToShow = activeBanners.length ? activeBanners : DEFAULT_BANNERS;
 
-  // لا يظهر في الرئيسية إلا الندوات العامة المعلنة صراحة فقط — محاضرات الكورسات مخفية عن العامة
-  const publicLiveSessions = (s.liveSessions || []).filter(
-    (ls) => (ls.isPublic === true || ls.isPublicWebinar === true) && (ls.status === "live" || ls.status === "scheduled")
-  );
 
   container.innerHTML = `
     ${s.urgentBanner?.active && s.urgentBanner?.text ? `
@@ -480,32 +476,7 @@ export function renderHomeTilesView(ctx) {
       </div>
     </div>
 
-    <!-- 2. شريط الندوات العامة المفتوحة فقط -->
-    ${publicLiveSessions.length ? `
-      <div class="home-block" id="homeLiveStripBlock">
-        <div class="home-block-title">
-          <span>🔴 ${isAr ? "ندوات آفاق العامة المباشرة" : "Public Live Seminars"}</span>
-          <span class="muted-xs">${publicLiveSessions.length}</span>
-        </div>
-        <div class="h-scroll-strip">
-          ${publicLiveSessions.slice(0, 8).map((ls) => `
-            <div class="pro-mini-entity" style="flex:0 0 242px;border-color:${ls.status === "live" ? "#FCA5A5" : "#FDE68A"};background:${ls.status === "live" ? "#FFF5F5" : "#FFFBEB"}">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
-                <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:${ls.status === "live" ? "#DC2626;color:#fff" : "#D97706;color:#fff"}">
-                  ${ls.status === "live" ? "🔴 لايف الآن" : "🕒 قادمة"}
-                </span>
-                <span class="muted-xs">${escapeHtml(ls.scheduledDate || "")} ${escapeHtml(ls.startTime || "")}</span>
-              </div>
-              <div style="font-weight:800;font-size:13px;color:#0B1F3A;margin-bottom:2px">${escapeHtml(ls.courseTitle || "ندوة آفاق")}</div>
-              <div class="muted-xs" style="margin-bottom:8px">${escapeHtml(ls.lectureTitle || "")} • ${escapeHtml(ls.trainerName || "")}</div>
-              <button type="button" class="btn-primary btn-sm full-width btn-join-home-live" data-sid="${escapeHtml(ls.id)}">
-                ${ls.status === "live" ? "🎥 دخول الندوة الآن" : "🚪 معاينة الندوة"}
-              </button>
-            </div>
-          `).join("")}
-        </div>
-      </div>
-    ` : ""}
+    <!-- تم إلغاء المحاضرات والندوات المباشرة الداخلية؛ الكورسات تقدم خارج المنصة. -->
 
     <!-- 3. شبكة الـ 12 أيقونة السريعة -->
     <div class="home-block">
@@ -581,7 +552,7 @@ export function renderHomeTilesView(ctx) {
                 </div>
                 <h3>${escapeHtml(getLocalizedText(c.title))}</h3>
                 <div class="muted-xs" style="margin-top:4px;font-weight:700;color:var(--navy)">
-                  👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}
+                  <span class="afaq-profile-link" role="button" tabindex="0" data-afaq-profile-id="${c.trainerId || ""}">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</span>
                   ${trStats.count > 0 ? `<span class="rating-pill" style="margin-inline-start:4px">★ ${trStats.avg.toFixed(1)}</span>` : ""}
                 </div>
                 <div class="muted-xs" style="margin-top:3px;color:#1D4ED8;font-weight:700">
@@ -693,13 +664,6 @@ export function renderHomeTilesView(ctx) {
 
   document.getElementById("btnHomeGoVerifyNow")?.addEventListener("click", () => ctx.openAccountWithTab("verify"));
   document.getElementById("btnHomeSupportCard")?.addEventListener("click", () => openInquiryChat?.(""));
-
-  container.querySelectorAll(".btn-join-home-live").forEach((b) => {
-    b.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-      mod.openLiveClassroom(b.dataset.sid);
-    });
-  });
 
   document.getElementById("btnHomeFeatureMySeekerAd")?.addEventListener("click", () => {
     if (!state.user) { core().showToast(t("loginRequired")); document.getElementById("authModal")?.classList.remove("hidden"); return; }
@@ -1215,7 +1179,6 @@ export function renderTileDirectoryView(ctx) {
         box.innerHTML = partnerCourses.map((c) => {
           const isHost = Boolean(isSuperAdmin() || (state.user && c.trainerId === state.user.uid));
           const booking = findUserApprovedBookingForCourse(c.id, s);
-          const canEnterLive = c.deliveryMode !== "offline" && (isHost || Boolean(booking));
           const reg = getCourseRegistrationStatus ? getCourseRegistrationStatus(c) : { closed: false };
           const isOff = c.deliveryMode === "offline" || c.deliveryMode === "hybrid";
           return `
@@ -1225,7 +1188,6 @@ export function renderTileDirectoryView(ctx) {
               <div class="muted-xs" style="margin-bottom:6px">📅 ${escapeHtml(c.startDate || "")} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)}` : ""} • 💰 ${c.priceEGP || 0} ${cur}</div>
               <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
                 ${reg.closed ? `<span class="status-badge status-approved">${c.completedDemo ? "✅ تم التنفيذ — انتهى الكورس" : "✅ تم — أُغلق الاشتراك"}</span>` : `<button class="btn-primary btn-sm btn-enroll-cc" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
-                ${canEnterLive ? `<button class="btn-gold btn-sm btn-live-cc" data-cid="${c.id}">🎥 القاعة اللايف</button>` : ""}
                 ${isOff ? `<button class="btn-outline btn-sm btn-off-pics-cc" data-cid="${c.id}">📸 صور القاعة</button>` : ""}
                 <button class="btn-outline btn-sm btn-inq-cc" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">💬 استفسار</button>
               </div>
@@ -1238,12 +1200,6 @@ export function renderTileDirectoryView(ctx) {
           if (!checkVerified()) return;
           const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
           if (crs) ctx.openCourseBookingModal(crs);
-        }));
-        box.querySelectorAll(".btn-live-cc").forEach((b) => b.addEventListener("click", () => {
-          const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
-          if (!crs || !ctx.openLiveClassroomModal) return;
-          const isHost = Boolean(isSuperAdmin() || (state.user && crs.trainerId === state.user.uid));
-          ctx.openLiveClassroomModal(crs, { isHost, bookingId: findUserApprovedBookingForCourse(crs.id, s)?.id || null });
         }));
         box.querySelectorAll(".btn-off-pics-cc").forEach((b) => b.addEventListener("click", () => {
           const crs = partnerCourses.find((x) => x.id === b.dataset.cid);
@@ -1442,7 +1398,7 @@ export function renderTileDirectoryView(ctx) {
               ${trStats.count > 0 ? `<span class="rating-pill">★ ${trStats.avg.toFixed(1)}</span>` : ""}
               ${reg.closed ? `<span class="status-badge status-approved">${closedBadge}</span>` : `<span class="status-badge status-new">🟢 الاشتراك مفتوح</span>`}
             </div>
-            <div class="muted-xs" style="font-weight:800;color:var(--navy);margin-bottom:4px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
+            <div class="muted-xs afaq-profile-link" role="button" tabindex="0" data-afaq-profile-id="${c.trainerId || ""}" style="font-weight:800;color:var(--navy);margin-bottom:4px">👨‍🏫 ${escapeHtml(getCourseProviderLine(c, isAr))}</div>
             <div class="muted-xs" style="font-weight:700;color:#1D4ED8;margin-bottom:6px">${escapeHtml(getCourseModeText(c, ctx, isAr))}</div>
             ${c.days?.length ? `<div class="muted-xs" style="margin-bottom:5px">🗓️ الأيام: <b>${escapeHtml(Array.isArray(c.days) ? c.days.join("، ") : c.days)}</b></div>` : ""}
             <p class="job-desc">${escapeHtml(getLocalizedText(c.body))}</p>
@@ -1463,8 +1419,7 @@ export function renderTileDirectoryView(ctx) {
               </div>
               <div class="actions-row" style="margin-top:0;flex-wrap:wrap">
                 ${reg.closed ? `<button class="btn-outline btn-sm" disabled style="opacity:0.75">${c.completedDemo ? "✅ تم التنفيذ" : "✅ تم — أُغلق الاشتراك"}</button>` : `<button class="btn-primary btn-sm btn-dir-enroll" data-cid="${c.id}">${t("enrollNowBtn")}</button>`}
-                ${canEnterLive ? `<button class="btn-gold btn-sm btn-dir-live-crs" data-cid="${c.id}">🎥 القاعة اللايف</button>` : ""}
-                ${isOff && !c.completedDemo ? `<button class="btn-outline btn-sm btn-dir-off-pics" data-cid="${c.id}">📸 صور المحاضرة الأوفلاين</button>` : ""}
+                ${isOff && !c.completedDemo ? `<button class="btn-outline btn-sm btn-dir-off-pics" data-cid="${c.id}">📸 صور التدريب الحضوري</button>` : ""}
                 <button class="btn-outline btn-sm btn-dir-inquire-crs" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">💬 استفسار</button>
                 ${!c.isSeed ? `<button class="btn-report-sm btn-report-crs" data-cid="${c.id}" data-title="${escapeHtml(getLocalizedText(c.title))}" data-owner="${c.trainerId || "ADMIN"}">🚩 إبلاغ</button>` : ""}
                 ${isSuperAdmin() && !c.completedDemo ? `<button class="btn-outline btn-sm btn-dir-edit-crs" data-cid="${c.id}">${t("editExtendCourseBtn")}</button>` : ""}
@@ -1487,12 +1442,6 @@ export function renderTileDirectoryView(ctx) {
         if (!checkVerified()) return;
         const course = list.find((c) => c.id === b.dataset.cid);
         if (course) ctx.openCourseBookingModal(course);
-      }));
-      area.querySelectorAll(".btn-dir-live-crs").forEach((b) => b.addEventListener("click", () => {
-        const course = list.find((c) => c.id === b.dataset.cid);
-        if (!course || !ctx.openLiveClassroomModal) return;
-        const isHost = Boolean(isSuperAdmin() || (state.user && course.trainerId === state.user.uid));
-        ctx.openLiveClassroomModal(course, { isHost, bookingId: findUserApprovedBookingForCourse(course.id, s)?.id || null });
       }));
       area.querySelectorAll(".btn-dir-off-pics").forEach((b) => b.addEventListener("click", () => {
         const course = list.find((c) => c.id === b.dataset.cid);
