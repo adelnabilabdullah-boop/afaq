@@ -1,5 +1,5 @@
-/* ===== Afaq Unified Studios (v29): Course Builder (100 EGP Deposit + Instant Wallet Redirect + Cairo Timezone) + 3h Auto-Open Live + Support Chat with Bell Notifications ===== */
-import { db, auth } from "../config/firebase.js?v=31";
+/* ===== Afaq Unified Studios (v32): Course Builder (100 EGP Deposit + Instant Wallet Redirect + WhatsApp Course Group + No Live Stream) + Support Chat with Profile Inspect ===== */
+import { db, auth } from "../config/firebase.js?v=32";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -25,8 +25,6 @@ const DAY_LIST = [
   { idx: 4, label: "الخميس" },
   { idx: 5, label: "الجمعة" }
 ];
-
-const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 
 let activeChatUnsub = null;
 let supportInboxUnsub = null;
@@ -82,7 +80,6 @@ function fmtTime(ts) {
   }
 }
 
-// تحويل التاريخ والساعة لتوقيت القاهرة الدقيق (UTC+2) لتفادي فروق التوقيت بين الدول
 export function parseCairoDateTimeMs(dateStr, timeStr = "20:00") {
   const d = String(dateStr || "").trim();
   if (!d) return 0;
@@ -158,40 +155,6 @@ export function generateCourseSchedule(startDateStr, weeks, selectedDayIndices, 
   return { schedule, endDate };
 }
 
-function pickNearestLectureForCourse(course) {
-  const sched = Array.isArray(course?.schedule) ? course.schedule : [];
-  const now = Date.now();
-  if (sched.length) {
-    // اختر أقرب محاضرة جارية الآن أو قادمة (أو آخر محاضرة لو كلها انتهت)
-    const activeOrNext = sched.find((l) => {
-      const sMs = Number(l.startAtMs || parseCairoDateTimeMs(l.date, l.timeFrom || course.timeFrom));
-      const eMs = Number(l.endAtMs || (sMs ? sMs + 3 * 3600000 : 0));
-      return eMs > now - 30 * 60000;
-    });
-    const chosen = activeOrNext || sched[0];
-    const startAtMs = Number(chosen.startAtMs || parseCairoDateTimeMs(chosen.date, chosen.timeFrom || course.timeFrom));
-    return {
-      sessionId: chosen.sessionId || `course_${course.id}_lec_${chosen.number || 1}`,
-      lectureTitle: chosen.title || "المحاضرة المباشرة",
-      lectureNumber: chosen.number || 1,
-      scheduledDate: chosen.date || course.startDate || "",
-      startTime: chosen.timeFrom || course.timeFrom || "20:00",
-      endTime: chosen.timeTo || course.timeTo || "22:00",
-      startAtMs
-    };
-  }
-  const startAtMs = Number(course?.startAtMs || parseCairoDateTimeMs(course?.startDate, course?.timeFrom || "20:00"));
-  return {
-    sessionId: `course_${course.id}_lec_1`,
-    lectureTitle: "المحاضرة المباشرة",
-    lectureNumber: 1,
-    scheduledDate: course?.startDate || "",
-    startTime: course?.timeFrom || "20:00",
-    endTime: course?.timeTo || "22:00",
-    startAtMs
-  };
-}
-
 // ===== حراس الترابط =====
 function installIntegrationGuards() {
   if (guardsInstalled) return;
@@ -201,16 +164,6 @@ function installIntegrationGuards() {
   if (lb) {
     lb.querySelector(".close-modal")?.addEventListener("click", () => lb.classList.add("hidden"));
     lb.addEventListener("click", (e) => { if (e.target === lb) lb.classList.add("hidden"); });
-  }
-
-  const liveModal = document.getElementById("liveClassroomModal");
-  if (liveModal) {
-    new MutationObserver(() => {
-      const shell = document.getElementById("liveClassroomShell");
-      if (liveModal.classList.contains("hidden") && shell && shell.innerHTML.trim() !== "") {
-        window.AfaqLiveRoom?.closeLiveClassroom();
-      }
-    }).observe(liveModal, { attributes: true, attributeFilter: ["class"] });
   }
 
   const chatTab = document.getElementById("tab-chat");
@@ -236,7 +189,7 @@ function installIntegrationGuards() {
   });
 }
 
-// ===== 1. منشئ الكورسات الموحّد (خصم جدية 100 ج.م + تحويل مباشر للمحفظة عند نقص الرصيد) =====
+// ===== 1. منشئ الكورسات الموحّد (خصم جدية 100 ج.م + تحويل مباشر للمحفظة + جروب واتساب الكورس) =====
 export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmitted) {
   if (!containerEl || !user) return;
   const role = userData?.role || "trainer";
@@ -248,17 +201,14 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
 
   containerEl.innerHTML = `
     <div class="section-card" style="margin-top:0;border:1.5px solid #5B21B6">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div>
-          <div class="section-title" style="margin:0">➕ إضافة كورس جديد بجدول محاضرات (يرسل لاعتماد آفاق)</div>
-          <div class="muted-xs">
-            ${isTrainerOnly
-              ? "🎥 نظام المدرب الفردي: <b>محاضرات أونلاين فقط</b> داخل قاعة آفاق اللايف (بلوجو آفاق الإجباري)."
-              : "🏫 نظام المراكز والأكاديميات: يمكنك إنشاء كورسات <b>أونلاين أو أوفلاين أو هجين</b>."}
-            • ⏰ يُغلق الاشتراك وتُفتح القاعة تلقائياً قبل البدء بـ <b>3 ساعات</b> (بتوقيت القاهرة).
-          </div>
+      <div style="margin-bottom:8px">
+        <div class="section-title" style="margin:0">➕ إضافة كورس جديد بجدول محاضرات (يرسل لاعتماد آفاق)</div>
+        <div class="muted-xs">
+          ${isTrainerOnly
+            ? "💻 نظام المدرب الفردي: <b>كورسات أونلاين</b> تُدار وتُتابع عبر <b>جروب واتساب الكورس الخاص</b> بإشراف منصة آفاق."
+            : "🏫 نظام المراكز والأكاديميات: يمكنك إنشاء كورسات <b>أونلاين أو أوفلاين أو هجين</b> مع جروب واتساب خاص بالمتدربين."}
+          • ⏰ يُغلق الاشتراك تلقائياً قبل البدء بـ <b>3 ساعات</b> (بتوقيت القاهرة).
         </div>
-        <button type="button" id="ucbTestBroadcastBtn" class="btn-gold btn-sm">🧪 تجربة البث والبرزنتيشن (تجريبي)</button>
       </div>
 
       ${deposit > 0 ? `
@@ -277,15 +227,21 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         <input type="number" id="ucbPrice" class="input" min="0" placeholder="سعر الكورس (${esc(cur)}) — 0 للمجاني" />
         ${isTrainerOnly ? `
           <select id="ucbMode" class="select-input" disabled style="background:#F1F5F9;font-weight:800;color:#1E3A8A">
-            <option value="online" selected>🎥 أونلاين فقط (قاعة آفاق اللايف)</option>
+            <option value="online" selected>💻 أونلاين (متابعة عبر جروب الواتساب)</option>
           </select>
         ` : `
           <select id="ucbMode" class="select-input">
-            <option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option>
+            <option value="online">💻 أونلاين (متابعة عبر جروب الواتساب)</option>
             <option value="offline">📍 أوفلاين (حضوري في مقر المركز)</option>
             <option value="hybrid">🔄 هجين (أونلاين + حضوري)</option>
           </select>
         `}
+      </div>
+
+      <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:11px;padding:9px 10px;margin-bottom:10px">
+        <label class="form-label" style="color:#065F46;font-size:12px">🟢 رابط جروب واتساب الكورس (يظهر للمتدربين بعد تأكيد حجزهم):</label>
+        <input type="url" id="ucbWaGroup" class="input" dir="ltr" style="margin-bottom:3px" placeholder="https://chat.whatsapp.com/..." />
+        <div class="muted-xs" style="color:#047857">يمكنك تركه فارغاً الآن وإضافته أو تعديله لاحقاً، أو ستقوم إدارة آفاق بإنشائه وإضافته عند الاعتماد.</div>
       </div>
 
       <div id="ucbOfflineFields" class="hidden" style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px;margin-bottom:10px">
@@ -380,22 +336,10 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   containerEl.querySelectorAll(".ucb-day-cb").forEach((cb) => cb.addEventListener("change", drawPreview));
   drawPreview();
 
-  containerEl.querySelector("#ucbTestBroadcastBtn")?.addEventListener("click", async () => {
-    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-    toast("جاري فتح قاعة البث التجريبية الخاصة بك... 🧪");
-    await mod.launchCourseLiveSession({
-      sessionId: `test_rehearsal_${user.uid}`,
-      courseId: "test_mode",
-      courseTitle: "🧪 وضع تجريبي للبث (خاص بالمدرب)",
-      lectureTitle: "اختبار الكاميرا والمايك والبرزنتيشن بلوجو آفاق — لا يظهر للطلاب",
-      lectureNumber: 0,
-      status: "test"
-    });
-  });
-
   containerEl.querySelector("#ucbSubmitBtn")?.addEventListener("click", async () => {
     const title = containerEl.querySelector("#ucbTitle").value.trim();
     const desc = containerEl.querySelector("#ucbDesc").value.trim();
+    const whatsappGroupUrl = containerEl.querySelector("#ucbWaGroup")?.value.trim() || "";
     if (!title) return toast("اكتب عنوان الكورس أولاً");
 
     const finalMode = isTrainerOnly ? "online" : (modeSel?.value || "online");
@@ -419,7 +363,6 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
     btn.disabled = true;
 
     try {
-      // فحص رصيد جدية الكورس (100 ج.م) من السيرفر مباشرة لمنع أي تعارض
       const uRef = doc(db, "users", user.uid);
       const uSnap = await getDoc(uRef);
       const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : currentBal);
@@ -447,7 +390,6 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
       const durationText = weeksSel.options[weeksSel.selectedIndex]?.text || `${weeks} أسابيع`;
       const priceEGP = Math.max(0, Number(containerEl.querySelector("#ucbPrice").value || 0));
 
-      // خصم مبلغ الجدية فعلياً قبل حفظ الكورس
       const paidDeposit = (!isSuper && reqDeposit > 0) ? reqDeposit : 0;
       if (paidDeposit > 0) {
         const newBal = liveBal - paidDeposit;
@@ -466,11 +408,13 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         category: "courses",
         approvalStatus: "pending",
         cancelled: false,
+        isFull: false,
         title: { ar: title, en: title },
         body: { ar: desc || title, en: desc || title },
         duration: { ar: `${durationText} (${schedule.length} محاضرة)`, en: `${weeks} weeks (${schedule.length} lectures)` },
         priceEGP,
         deliveryMode: finalMode,
+        whatsappGroupUrl,
         city: city || (finalMode === "online" ? "أونلاين" : "مصر"),
         location,
         trainingLocation: locBi,
@@ -497,13 +441,10 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         payoutCompleted: false,
         brandingTermText: isOfflineOrHybrid
           ? "ملتزم بتعليق بنر آفاق + رفع صور وفيديوهات المحاضرة + السماح بحضور مراقب جودة من منصة آفاق."
-          : "ملتزم بوضع لوجو منصة آفاق الإجباري في شرائح البريزنتيشن والقاعة الأونلاين.",
+          : "ملتزم بمتابعة المتدربين عبر جروب واتساب الكورس الخاص بإشراف منصة آفاق.",
         createdAt: serverTimestamp(),
         createdAtMs: Date.now()
       });
-
-      const enrichedSched = schedule.map((lec) => ({ ...lec, sessionId: `course_${docRef.id}_lec_${lec.number}` }));
-      await updateDoc(docRef, { schedule: enrichedSched });
 
       if (paidDeposit > 0) {
         await addDoc(collection(db, "wallet_requests"), {
@@ -535,6 +476,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
 
       containerEl.querySelector("#ucbTitle").value = "";
       containerEl.querySelector("#ucbDesc").value = "";
+      if (containerEl.querySelector("#ucbWaGroup")) containerEl.querySelector("#ucbWaGroup").value = "";
       toast("تم تحصيل الجدية وإرسال الكورس والجدول لإدارة آفاق للاعتماد ✅");
       if (typeof onSubmitted === "function") onSubmitted();
     } catch (err) {
@@ -545,7 +487,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   });
 }
 
-// ===== 2. شات الدعم الفني المباشر والاستفسار + قاعات الكورسات (فتح قبل 3 ساعات + إشعارات جرس) =====
+// ===== 2. شات الدعم الفني المباشر والاستفسار + جروبات واتساب الكورسات + إشعارات جرس =====
 function cleanupChatListener() {
   if (activeChatUnsub) { try { activeChatUnsub(); } catch (_) {} activeChatUnsub = null; }
 }
@@ -581,9 +523,24 @@ async function renderInAppChatHub(user) {
       ? chatsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.isCourseGroup)
       : [];
 
+    // جلب روابط جروبات الواتساب للكورسات المشترك فيها المستخدم
+    const courseWaButtons = [];
+    for (const g of courseGroups) {
+      let waLink = g.whatsappGroupUrl || "";
+      if (!waLink && g.courseId) {
+        const cSnap = await getDoc(doc(db, "home_posts", g.courseId)).catch(() => null);
+        if (cSnap?.exists()) waLink = cSnap.data()?.whatsappGroupUrl || "";
+      }
+      courseWaButtons.push({
+        courseId: g.courseId || "",
+        courseTitle: g.courseTitle || "كورس آفاق",
+        waLink
+      });
+    }
+
     hub.innerHTML = `
       <div class="card" style="border:1.5px solid #0B1F3A;margin-bottom:12px">
-        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني والاستفسار وقاعات الكورسات</div>
+        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني والاستفسار وجروبات الكورسات</div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
           <button type="button" id="chatOpenLiveSupportBtn" class="btn-primary btn-sm">
@@ -592,12 +549,16 @@ async function renderInAppChatHub(user) {
           <button type="button" id="chatOpenAiSupportBtn" class="btn-outline btn-sm">🤖 مساعد آفاق AI</button>
         </div>
 
-        ${courseGroups.length ? `
-          <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 قاعات كورساتك اللايف (تُفتح تلقائياً قبل المحاضرة بـ 3 ساعات):</div>
+        ${courseWaButtons.length ? `
+          <div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:5px">🟢 جروبات واتساب كورساتك المعتمدة:</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-            ${courseGroups.map((g) => `
-              <button type="button" class="btn-outline btn-sm" data-enter-course-live="${esc(g.courseId || "")}" data-course-title="${esc(g.courseTitle || "كورس آفاق")}">
-                🎥 قاعة لايف: ${esc(g.courseTitle || "كورس")}
+            ${courseWaButtons.map((g) => g.waLink ? `
+              <a href="${esc(g.waLink)}" target="_blank" rel="noopener" class="btn-sm" style="background:#16A34A;color:#fff;text-decoration:none;border-radius:8px;padding:5px 10px;font-weight:800;display:inline-flex;align-items:center;gap:4px">
+                🟢 جروب واتساب: ${esc(g.courseTitle)}
+              </a>
+            ` : `
+              <button type="button" class="btn-outline btn-sm" data-ask-wa-group="${esc(g.courseTitle)}">
+                ⏳ جروب واتساب: ${esc(g.courseTitle)} (قيد الإضافة — استفسر)
               </button>
             `).join("")}
           </div>
@@ -606,7 +567,7 @@ async function renderInAppChatHub(user) {
         ${isSupportStaff ? `
           <div style="border-top:1px dashed #CBD5E1;padding-top:8px;margin-top:6px">
             <div style="font-size:12.5px;font-weight:800;color:#B91C1C;margin-bottom:6px">🛡️ محادثات العملاء مع الدعم الفني (تحديث لحظي):</div>
-            <div id="adminSupportInboxList" style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto">
+            <div id="adminSupportInboxList" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto">
               <div class="muted-sm">جاري تحميل محادثات العملاء...</div>
             </div>
           </div>
@@ -623,54 +584,9 @@ async function renderInAppChatHub(user) {
       window.AfaqUX?.openAiSupport();
     });
 
-    hub.querySelectorAll("[data-enter-course-live]").forEach((b) => {
-      b.addEventListener("click", async () => {
-        const cid = b.dataset.enterCourseLive;
-        if (!cid) return;
-        const cSnap = await getDoc(doc(db, "home_posts", cid)).catch(() => null);
-        const c = cSnap?.exists() ? { id: cSnap.id, ...cSnap.data() } : { id: cid, title: { ar: b.dataset.courseTitle } };
-        const lec = pickNearestLectureForCourse(c);
-        const sSnap = await getDoc(doc(db, "live_sessions", lec.sessionId)).catch(() => null);
-        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-        const isHostOrAdmin = Boolean(c.trainerId === user.uid || access.isSuper || access.perms.includes("courses"));
-
-        if (isHostOrAdmin) {
-          await mod.launchCourseLiveSession({
-            sessionId: lec.sessionId,
-            courseId: cid,
-            courseTitle: b.dataset.courseTitle,
-            lectureTitle: lec.lectureTitle,
-            lectureNumber: lec.lectureNumber,
-            scheduledDate: lec.scheduledDate,
-            startTime: lec.startTime,
-            endTime: lec.endTime,
-            startAtMs: lec.startAtMs,
-            trainerId: c.trainerId || user.uid,
-            trainerName: c.providerName || currentUserDoc?.name || "المحاضر",
-            trainerPhone: c.trainerPhone || "",
-            status: "live"
-          });
-          return;
-        }
-
-        // للطلاب: القاعة تُفتح تلقائياً قبل ميعاد المحاضرة بـ 3 ساعات (أو لو الجلسة مفتوحة فعلاً)
-        const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
-        if (canAutoOpen) {
-          await mod.openLiveClassroom(lec.sessionId, {
-            courseId: cid,
-            courseTitle: b.dataset.courseTitle,
-            lectureTitle: lec.lectureTitle,
-            scheduledDate: lec.scheduledDate,
-            startTime: lec.startTime,
-            startAtMs: lec.startAtMs,
-            trainerId: c.trainerId || "",
-            trainerName: c.providerName || "المدرب",
-            trainerPhone: c.trainerPhone || ""
-          });
-        } else {
-          const hrsLeft = Math.ceil((lec.startAtMs - Date.now()) / 3600000);
-          toast(`⏳ تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات (متبقي حوالي ${hrsLeft} ساعة على الموعد).`);
-        }
+    hub.querySelectorAll("[data-ask-wa-group]").forEach((b) => {
+      b.addEventListener("click", () => {
+        openSupportChatThread(user.uid, currentUserDoc?.name || user.displayName || "دعم آفاق", false, `طلب رابط جروب الواتساب لكورس: ${b.dataset.askWaGroup}`);
       });
     });
 
@@ -693,18 +609,24 @@ async function renderInAppChatHub(user) {
           return;
         }
         listEl.innerHTML = threads.slice(0, 30).map((th) => `
-          <button type="button" data-admin-support-uid="${esc(th.id)}" data-admin-support-name="${esc(th.userName || th.userEmail || "عميل آفاق")}"
-            style="text-align:start;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1.5px solid ${th.unreadByAdmin ? "#EF4444" : "#E2E8F0"};background:${th.unreadByAdmin ? "#FEF2F2" : "#F8FAFC"};cursor:pointer;font-family:inherit">
-            <div style="min-width:0">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;border-radius:10px;border:1.5px solid ${th.unreadByAdmin ? "#EF4444" : "#E2E8F0"};background:${th.unreadByAdmin ? "#FEF2F2" : "#F8FAFC"}">
+            <button type="button" data-admin-support-uid="${esc(th.id)}" data-admin-support-name="${esc(th.userName || th.userEmail || "عميل آفاق")}"
+              style="text-align:start;flex:1;min-width:0;background:none;border:none;cursor:pointer;font-family:inherit;padding:0">
               <div style="font-weight:800;font-size:12.5px;color:#0B1F3A">${th.unreadByAdmin ? "🔴 " : "👤 "}${esc(th.userName || th.userEmail || "عميل آفاق")}</div>
-              <div style="font-size:11px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px">${esc(th.lastMessage || "محادثة دعم فني")}</div>
+              <div style="font-size:11px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(th.lastMessage || "محادثة دعم فني")}</div>
+            </button>
+            <div style="display:flex;gap:4px;flex-shrink:0">
+              <button type="button" class="btn-outline btn-xs" data-inspect-sup-uid="${esc(th.id)}" data-inspect-sup-name="${esc(th.userName || th.userEmail || "عميل")}" style="padding:3px 7px;font-size:10.5px">👤 بروفايل</button>
+              <button type="button" class="btn-primary btn-xs" data-admin-support-uid="${esc(th.id)}" data-admin-support-name="${esc(th.userName || th.userEmail || "عميل آفاق")}" style="padding:3px 8px;font-size:10.5px">رد ←</button>
             </div>
-            <span style="font-size:10.5px;font-weight:800;color:#1E3A8A;flex-shrink:0">رد الآن ←</span>
-          </button>
+          </div>
         `).join("");
 
         listEl.querySelectorAll("[data-admin-support-uid]").forEach((b) => {
           b.addEventListener("click", () => openSupportChatThread(b.dataset.adminSupportUid, b.dataset.adminSupportName));
+        });
+        listEl.querySelectorAll("[data-inspect-sup-uid]").forEach((b) => {
+          b.addEventListener("click", () => window.AfaqStep3?.openUserProfileInspectModal?.(b.dataset.inspectSupUid, b.dataset.inspectSupName));
         });
       }, () => {});
     }
@@ -745,12 +667,15 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
 
   box.innerHTML = `
     <div style="border:1.5px solid #1E3A8A;border-radius:14px;overflow:hidden;margin-top:10px;background:#F8FAFC">
-      <div style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
+      <div style="background:linear-gradient(135deg,#0B1F3A,#163A6B);color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px">
         <div>
           <strong style="font-size:13.5px">🎧 ${isStaffReply ? `تواصل مع العميل: ${esc(titleName)}` : "شات الدعم الفني والاستفسار — منصة آفاق"}</strong>
           <div style="font-size:11px;color:#CBD5E1">${isStaffReply ? "ردك يصل فوراً للعميل مع إشعار جرس" : "رد مباشر من فريق خدمة عملاء وإدارة آفاق"}</div>
         </div>
-        <button type="button" id="closeActiveSupportChat" class="btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:3px 8px">✕</button>
+        <div style="display:flex;gap:5px;align-items:center">
+          ${isStaffReply ? `<button type="button" id="inspectOpenChatUserBtn" class="btn-gold btn-sm" style="padding:3px 8px;font-size:11px">👤 بروفايل</button>` : ""}
+          <button type="button" id="closeActiveSupportChat" class="btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:3px 8px">✕</button>
+        </div>
       </div>
       ${prefillTopic && !isStaffReply ? `
         <div style="background:#EFF6FF;border-bottom:1px solid #BFDBFE;padding:7px 10px;font-size:11.5px;color:#1E3A8A;font-weight:700">
@@ -769,6 +694,10 @@ export async function openSupportChatThread(targetUid, titleName = "الدعم �
       </form>
     </div>
   `;
+
+  box.querySelector("#inspectOpenChatUserBtn")?.addEventListener("click", () => {
+    window.AfaqStep3?.openUserProfileInspectModal?.(uid, titleName);
+  });
 
   box.querySelector("#closeActiveSupportChat")?.addEventListener("click", () => {
     cleanupChatListener();
