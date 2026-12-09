@@ -1,5 +1,5 @@
 // ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v29): Paymob + Apple/Google Pay + البدائل الـ 3 بالتفصيل + سحب حصري للمدربين والمراكز + فيسبوك وجيميل خدمة العملاء + استيراد CSV + إنذار المدرب المتأخر =====
-import { db } from "../config/firebase.js?v=31";
+import { db } from "../config/firebase.js?v=32";
 import {
   doc,
   getDoc,
@@ -13,7 +13,7 @@ import {
   where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { SPECIALTY_KEYS } from "../data/catalog.js?v=31";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=32";
 import {
   openAdminBrandAssetsUploadModal,
   openBrandAssetsDownloadModal,
@@ -21,8 +21,7 @@ import {
   releaseCoursePendingFunds,
   toggleCourseFundsFreeze,
   approveAndIssueCertificateFromBooking,
-  ensureCourseGroupAndJoin
-} from "./courses-system.js?v=31";
+} from "./courses-system.js?v=32";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -315,7 +314,7 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
           <div class="muted-xs">
             ${isCenter
               ? "حمّل بنر منصة آفاق الرسمي واطبعه وعلّقه في القاعة الأوفلاين، وصوّر القاعة وارفعها من داشبورد الكورس."
-              : "يُدمج لوجو منصة آفاق تلقائياً وإجبارياً داخل كل شرائح البريزنتيشن والـ PDF في القاعة الأونلاين."}
+              : "يُستخدم لوجو منصة آفاق على شرائح البريزنتيشن وملفات التدريب الأونلاين التي يرسلها مقدم الكورس خارج المنصة."}
             • <b>تُنشر الكورسات وتُسوّق باسم منصة آفاق بالكامل.</b>
           </div>
         </div>
@@ -331,7 +330,7 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
         <div style="font-size:28px;margin-bottom:6px">🔒</div>
         <div style="font-weight:800;font-size:15px;color:#991B1B;margin-bottom:6px">استوديو إنشاء الكورسات والبث مقفول لحين التوثيق</div>
         <p class="muted-sm" style="color:#7F1D1D;margin-bottom:12px">
-          لا يمكن لـ <b>${ROLE_LABELS_AR[role] || role}</b> إضافة كورسات أو فتح بث مباشر إلا بعد رفع أوراق الاعتماد وموافقة إدارة آفاق.
+          لا يمكن لـ <b>${ROLE_LABELS_AR[role] || role}</b> إضافة كورسات إلا بعد رفع أوراق الاعتماد وموافقة إدارة آفاق.
         </p>
         <button type="button" id="tsGoVerifyBtn" class="btn-primary">الانتقال لرفع أوراق التوثيق الآن ←</button>
       </div>
@@ -362,8 +361,8 @@ function renderTrainingStudioSection(body, ctx, needsVerifyLock) {
                 ${stBadge}
               </div>
               <div class="actions-row" style="margin-top:8px;flex-wrap:wrap">
-                <button type="button" class="btn-primary btn-sm btn-ts-open-dash" data-cid="${c.id}">📋 داشبورد الحضور والقاعة اللايف</button>
-                ${isOff ? `<button type="button" class="btn-gold btn-sm btn-ts-off-media" data-cid="${c.id}" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">📸 رفع صور وفيديو المحاضرة الأوفلاين</button>` : ""}
+                <button type="button" class="btn-primary btn-sm btn-ts-open-dash" data-cid="${c.id}">📋 إدارة الاشتراكات والشهادات</button>
+                ${isOff ? `<button type="button" class="btn-gold btn-sm btn-ts-off-media" data-cid="${c.id}" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">📸 توثيق التدريب الحضوري</button>` : ""}
               </div>
             </div>
           `;
@@ -1560,7 +1559,6 @@ async function renderAdminPanelSection(body, ctx, access) {
   const allUsersCount = (s.adminUsers || []).length;
 
   const tabs = [
-    { id: "live", label: "🔴 المحاضرات اللايف" },
     { id: "courses", label: `🎓 الكورسات (${totalCoursesAlerts})` },
     { id: "certs", label: `🏅 الشهادات (${pendingCertApprovals.length})` },
     { id: "banners", label: "🖼️ البنرات والصور" },
@@ -1583,35 +1581,12 @@ async function renderAdminPanelSection(body, ctx, access) {
       <div style="font-size:11.5px;color:#FDE68A;margin-top:2px">${escapeHtml(access.dept)} • العملة النشطة: <b>${escapeHtml(cur)}</b></div>
     </div>
 
-    <div id="adminLateTrainerMount"></div>
 
     <div class="sub-tabs" style="margin-top:0">
       ${tabs.map((tb) => `<button class="sub-tab-btn ${s.adminSubTab === tb.id ? "active" : ""}" data-admtab="${tb.id}">${tb.label}</button>`).join("")}
     </div>
     <div id="adminSubContent"></div>
   `;
-
-  // فحص فوري للمدربين المتأخرين عن محاضرات اليوم
-  if (access.can("courses") && window.AfaqLiveRoom?.checkLateTrainersForAdmin) {
-    window.AfaqLiveRoom.checkLateTrainersForAdmin(s.homePosts || []).then((lateList) => {
-      const mount = document.getElementById("adminLateTrainerMount");
-      if (!mount || !lateList.length) return;
-      mount.innerHTML = lateList.map((a) => `
-        <div class="admin-late-trainer-alert">
-          <strong>🚨 تنبيه عاجل: المدرب لم يدخل القاعة بعد!</strong><br/>
-          • الكورس: <b>${escapeHtml(a.courseTitle)}</b> (${escapeHtml(a.lectureTitle)}) — ميعاد <b>${escapeHtml(a.startTime)}</b><br/>
-          • المدرب: <b>${escapeHtml(a.trainerName)}</b> ${a.trainerPhone ? `• 📞 ${escapeHtml(a.trainerPhone)}` : ""}
-          <div class="actions-row" style="margin-top:6px;flex-wrap:wrap">
-            ${a.trainerPhone ? `<a href="tel:${escapeHtml(a.trainerPhone)}" class="btn-danger btn-sm" style="text-decoration:none">📞 اتصال بالمدرب</a>` : ""}
-            <button type="button" class="btn-primary btn-sm btn-adm-join-late-room" data-sid="${escapeHtml(a.sessionId)}">🛡️ دخول القاعة اللايف الآن</button>
-          </div>
-        </div>
-      `).join("");
-      mount.querySelectorAll(".btn-adm-join-late-room").forEach((b) =>
-        b.addEventListener("click", () => window.AfaqLiveRoom?.openLiveClassroom(b.dataset.sid))
-      );
-    }).catch(() => {});
-  }
 
   body.querySelectorAll("[data-admtab]").forEach((btn) =>
     btn.addEventListener("click", () => { s.adminSubTab = btn.dataset.admtab; renderAdminPanelSection(body, ctx, access); })
@@ -1677,13 +1652,14 @@ async function renderAdminPanelSection(body, ctx, access) {
           <div class="admin-audit-card" style="${isSusp ? "border-color:#dc2626;background:#fff8f8" : ""}">
             <div class="applicant-head">
               <div>
-                <div style="font-weight:800;color:var(--navy)">${escapeHtml(u.name || u.email)} ${isVer ? `<span class="blue-check">✓</span>` : ""}</div>
+                <div class="afaq-profile-link" role="button" tabindex="0" data-afaq-profile-id="${u.id}" style="font-weight:800;color:var(--navy)">${escapeHtml(u.name || u.email)} ${isVer ? `<span class="blue-check">✓</span>` : ""}</div>
                 <div class="muted-xs">${escapeHtml(u.email || "")} • <b>${escapeHtml(roleLabel)}</b></div>
                 <div class="muted-xs" style="margin-top:3px">💳 متاح: <b>${Number(u.balanceEGP || 0)} ${cur}</b>${Number(u.pendingBalanceEGP || 0) > 0 ? ` • ⏳ معلّق: <b style="color:#b45309">${Number(u.pendingBalanceEGP || 0)} ${cur}</b>` : ""}${warns > 0 ? ` • ⚠️ إنذارات: <b style="color:#dc2626">${warns}/3</b>` : ""}${cancels > 0 ? ` • ⛔ إلغاء كورسات: <b style="color:#dc2626">${cancels}</b>` : ""}</div>
               </div>
               ${isSusp ? `<span class="status-badge status-rejected">⛔ محظور</span>` : (isVer ? `<span class="status-badge status-approved">موثّق ✓</span>` : (u.role && u.role !== "seeker" ? `<span class="status-badge status-pending">🔒 غير موثّق</span>` : `<span class="status-badge status-new">فرد</span>`))}
             </div>
             <div class="actions-row" style="margin-top:8px;flex-wrap:wrap">
+              <button class="btn-outline btn-sm btn-adm-usr-profile" data-uid="${u.id}">👤 فتح الملف الشخصي</button>
               ${u.role !== "seeker" ? `<button class="${isVer ? "btn-outline" : "btn-success"} btn-sm btn-adm-usr-ver" data-uid="${u.id}" data-ver="${isVer ? "1" : "0"}">${isVer ? "سحب التوثيق" : "✓ توثيق وتفعيل"}</button>` : ""}
               <button class="btn-gold btn-sm btn-adm-usr-bal" data-uid="${u.id}">💰 تعديل الرصيد</button>
               <button class="${isSusp ? "btn-success" : "btn-danger-outline"} btn-sm btn-adm-usr-susp" data-uid="${u.id}" data-susp="${isSusp ? "1" : "0"}">${isSusp ? "🔓 فك الحظر" : "⛔ حظر"}</button>
@@ -1692,6 +1668,8 @@ async function renderAdminPanelSection(body, ctx, access) {
           </div>
         `;
       }).join("");
+
+      box.querySelectorAll(".btn-adm-usr-profile").forEach((btn) => btn.addEventListener("click", () => window.AfaqStep3?.openPublicProfile?.(btn.dataset.uid)));
 
       box.querySelectorAll(".btn-adm-usr-ver").forEach((btn) =>
         btn.addEventListener("click", async () => {
@@ -2176,7 +2154,7 @@ async function renderAdminPanelSection(body, ctx, access) {
                 </div>
               </div>
               <div class="actions-row" style="margin-top:8px;flex-wrap:wrap">
-                <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 الحضور والقاعة اللايف</button>
+                <button class="btn-primary btn-sm btn-adm-open-crs-dash" data-cid="${c.id}">📋 الاشتراكات والشهادات</button>
                 ${isOff ? `<button class="btn-gold btn-sm btn-adm-off-media" data-cid="${c.id}" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">📸 صور الأوفلاين ومراقب الجودة</button>` : ""}
                 ${c.trainerId && !isFrozen && !isPaidOut ? `<button class="btn-success btn-sm btn-adm-release-crs" data-cid="${c.id}">💸 فك المعلّق</button>` : ""}
                 ${c.trainerId && !isPaidOut ? `<button class="${isFrozen ? "btn-gold" : "btn-danger-outline"} btn-sm btn-adm-freeze-crs" data-cid="${c.id}" data-frozen="${isFrozen ? "1" : "0"}">${isFrozen ? "🔓 فك التجميد" : "🔒 تجميد"}</button>` : ""}
@@ -2202,12 +2180,11 @@ async function renderAdminPanelSection(body, ctx, access) {
             type: "course", category: "courses", approvalStatus: "approved",
             cancelled: false, publishedBy: "آفاق للتدريب | Afaq", approvedAtMs: Date.now()
           });
-          await ensureCourseGroupAndJoin(c, c.trainerId || core().state.user.uid, c.providerName || "مدرب آفاق", true);
           if (c.trainerId) {
             sendNotification({
               userId: c.trainerId, type: "trainer_course_approved",
               titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-              bodyAr: `تم اعتماد ونشر كورس (${getLocalizedText(c.title)}) بكامل جدوله وتجهيز الشات الجماعي.`, bodyEn: `Course (${getLocalizedText(c.title)}) is now live.`,
+              bodyAr: `تم اعتماد ونشر كورس (${getLocalizedText(c.title)}) بكامل جدوله وتجهيز بيانات التواصل الخارجي عبر WhatsApp.`, bodyEn: `Course (${getLocalizedText(c.title)}) is now live.`,
               route: { tab: "account" }
             });
           }
@@ -2382,7 +2359,8 @@ async function renderAdminPanelSection(body, ctx, access) {
               <div>
                 <div style="font-weight:800;color:var(--navy)">👤 ${escapeHtml(b.studentNameAr || b.userName)} (<span dir="ltr">${escapeHtml(b.studentNameEn || "-")}</span>)</div>
                 <div class="muted-xs">🎓 الكورس: <b>${escapeHtml(b.courseTitle)}</b> • أكّد الحضور: <b>${escapeHtml(b.attendanceConfirmedByName || b.providerName || "المركز")}</b></div>
-                <div class="muted-xs">${b.deliveryMode === "offline" ? "📍 أوفلاين" : `🎥 أونلاين (${Number(b.onlineAttendanceMins || 0)} دقيقة)`} • ${escapeHtml(b.userEmail || "")}</div>
+                <div class="muted-xs">${b.deliveryMode === "offline" ? "📍 أوفلاين" : "📲 تنفيذ خارجي"} • ${escapeHtml(b.userEmail || "")}</div>
+                ${b.whatsappNumber || b.phone ? `<div class="muted-xs">📲 WhatsApp المتدرب: <b dir="ltr">${escapeHtml(b.whatsappNumber || b.phone)}</b></div>` : ""}
               </div>
               <span class="status-badge status-interview">⏳ بانتظار موافقتك</span>
             </div>
