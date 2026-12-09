@@ -1,5 +1,5 @@
 /* ===== Afaq Core Engine (v29): Mandatory First-Login Role/Terms + Updated Policies + RBAC Notifications + Dynamic Legal/Social Links ===== */
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=30";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=31";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -23,12 +23,12 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=30";
-import en from "./i18n/en.js?v=30";
+import ar from "./i18n/ar.js?v=31";
+import en from "./i18n/en.js?v=31";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=30").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=31").catch(() => {});
   });
 }
 
@@ -1603,7 +1603,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=30");
+      step3Mod = await import("./modules/step3.js?v=31");
     }
     step3Mod.initStep3();
 
