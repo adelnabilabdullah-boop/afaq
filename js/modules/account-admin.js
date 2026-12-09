@@ -1,5 +1,5 @@
 // ===== وحدة حسابي ولوحة الإدارة الواحدة الموحّدة (v29): Paymob + Apple/Google Pay + البدائل الـ 3 بالتفصيل + سحب حصري للمدربين والمراكز + فيسبوك وجيميل خدمة العملاء + استيراد CSV + إنذار المدرب المتأخر =====
-import { db } from "../config/firebase.js?v=30";
+import { db } from "../config/firebase.js?v=31";
 import {
   doc,
   getDoc,
@@ -13,7 +13,7 @@ import {
   where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { SPECIALTY_KEYS } from "../data/catalog.js?v=30";
+import { SPECIALTY_KEYS } from "../data/catalog.js?v=31";
 import {
   openAdminBrandAssetsUploadModal,
   openBrandAssetsDownloadModal,
@@ -22,7 +22,7 @@ import {
   toggleCourseFundsFreeze,
   approveAndIssueCertificateFromBooking,
   ensureCourseGroupAndJoin
-} from "./courses-system.js?v=30";
+} from "./courses-system.js?v=31";
 
 const PASSPORT_STATUSES = [
   { value: "valid", key: "passportValid" },
@@ -2482,8 +2482,35 @@ async function renderAdminPanelSection(body, ctx, access) {
   const gSet = globalSnap?.exists() ? globalSnap.data() : {};
   const currentCurrency = ts.currencySymbol || "ج.م";
 
+  const meetDomain = String(gSet.meetingDomain || "");
   sub.innerHTML = `
     <div class="section-card" style="margin-top:0">
+      <div class="section-title">🎥 قاعة المحاضرات المباشرة (محرك الاجتماعات)</div>
+      <p class="muted-xs" style="line-height:1.7;margin:4px 0 10px">
+        <b>القاعة المدمجة:</b> بث من المحاضر للطلاب + شات + رفع يد + عرض PDF — بتشتغل من غير أي إعداد، ومناسبة للمجموعات الصغيرة.<br/>
+        <b>القاعة الاحترافية (Jitsi):</b> كل مميزات زووم — فيديو لكل المشاركين، مشاركة الشاشة والبرزنتيشن، سبورة، استطلاعات، غرف جانبية، خلفيات افتراضية، تسجيل، كتم الكل، غرفة انتظار — على الموبايل والكمبيوتر من المتصفح. محتاجة خادم Jitsi خاص بيكم (مثلاً <span dir="ltr">meet.afaqcareers.com</span>).
+      </p>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">المحرك المستخدم</label>
+          <select id="selMeetingEngine" class="input">
+            <option value="builtin" ${gSet.meetingEngine !== "jitsi" ? "selected" : ""}>القاعة المدمجة</option>
+            <option value="jitsi" ${gSet.meetingEngine === "jitsi" ? "selected" : ""}>القاعة الاحترافية (Jitsi)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">دومين خادم الاجتماعات</label>
+          <input type="text" id="inpMeetingDomain" class="input" dir="ltr" placeholder="meet.afaqcareers.com" value="${escapeHtml(meetDomain)}" />
+        </div>
+      </div>
+      <div id="meetDomainWarn" class="md-owner-warn ${/(^|\.)meet\.jit\.si$/i.test(meetDomain) ? "" : "hidden"}">⚠️ خادم meet.jit.si المجاني بيقفل الاجتماع المدمج في المواقع بعد 5 دقايق — مينفعش للمحاضرات. استخدم خادم خاص بيكم.</div>
+      <div class="actions-row" style="gap:8px">
+        <button type="button" id="btnSaveMeetingEngine" class="btn-primary btn-sm">حفظ إعداد القاعة ✓</button>
+        <button type="button" id="btnTestMeetingDomain" class="btn-gold btn-sm">🔌 اختبار الخادم</button>
+      </div>
+    </div>
+
+    <div class="section-card">
       <div class="section-title">🚨 الشريط العاجل أعلى التطبيق</div>
       <input type="text" id="inpUrgentBannerTxt" class="input" value="${escapeHtml(gSet.urgentBannerText || "")}" placeholder="نص إعلان عاجل يظهر في أعلى الشاشة الرئيسية..." />
       <label class="checkbox-row" style="margin-bottom:8px"><input type="checkbox" id="chkUrgentBannerOn" ${gSet.urgentBannerActive ? "checked" : ""} /><span>تفعيل الشريط العاجل الآن</span></label>
@@ -2627,6 +2654,28 @@ async function renderAdminPanelSection(body, ctx, access) {
 
   document.getElementById("selCurrencyPreset")?.addEventListener("change", (e) => {
     if (e.target.value !== "__custom__") document.getElementById("inpCurrencySymbol").value = e.target.value;
+  });
+
+  document.getElementById("inpMeetingDomain")?.addEventListener("input", (e) => {
+    document.getElementById("meetDomainWarn")?.classList.toggle("hidden", !/(^|\.)meet\.jit\.si$/i.test(e.target.value.trim()));
+  });
+  const cleanMeetDomain = () => document.getElementById("inpMeetingDomain").value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  document.getElementById("btnTestMeetingDomain")?.addEventListener("click", () => {
+    const dm = cleanMeetDomain();
+    if (!dm) return showToast("اكتب الدومين الأول.");
+    const sc = document.createElement("script");
+    sc.src = `https://${dm}/external_api.js?t=${Date.now()}`;
+    sc.onload = () => { showToast("✅ الخادم شغال وجاهز للمحاضرات"); sc.remove(); };
+    sc.onerror = () => { showToast("❌ الخادم مش بيرد — راجع الدومين"); sc.remove(); };
+    document.head.appendChild(sc);
+  });
+  document.getElementById("btnSaveMeetingEngine")?.addEventListener("click", async () => {
+    const engine = document.getElementById("selMeetingEngine").value;
+    const dm = cleanMeetDomain();
+    if (engine === "jitsi" && !dm) return showToast("لازم تكتب دومين الخادم لتشغيل القاعة الاحترافية.");
+    await setDoc(doc(db, "app_settings", "global"), { meetingEngine: engine, meetingDomain: dm, updatedAt: serverTimestamp() }, { merge: true });
+    window.AfaqRBAC?.logAction(`تغيير محرك المحاضرات إلى ${engine}`, "global");
+    showToast("تم حفظ إعداد قاعة المحاضرات ✓");
   });
 
   document.getElementById("btnSaveUrgentBanner")?.addEventListener("click", async () => {

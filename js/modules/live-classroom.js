@@ -1,5 +1,5 @@
 /* ===== Afaq Live Classroom (v29): Zoom Web Desktop Layout (70/30) + Mobile Full-Screen + In-Browser WebRTC Video + Camera Re-activate + Direct PDF/Image/Link with Mandatory Afaq Logo + 3h Auto-Open + Late Trainer Admin Alert + Private by Default ===== */
-import { db, auth } from "../config/firebase.js?v=30";
+import { db, auth } from "../config/firebase.js?v=31";
 import {
   doc,
   getDoc,
@@ -41,8 +41,166 @@ const room = {
   remoteStream: null,
   sideTab: "chat",
   messages: [],
-  hands: []
+  hands: [],
+  pro: false,        // v31: محرك الاجتماعات الاحترافي (Jitsi)
+  proCfg: null,
+  jitsiApi: null
 };
+
+// ===== v31: محرك الاجتماعات الاحترافي (Jitsi Meet) =====
+// كل مميزات زووم: فيديو لكل المشاركين، مشاركة الشاشة، شات، رفع اليد، تفاعلات، استطلاعات،
+// غرف جانبية، سبورة، خلفيات افتراضية، كتم الكل، غرفة انتظار، شاشة كاملة — على الموبايل والكمبيوتر.
+async function loadMeetingConfig() {
+  try {
+    const snap = await getDoc(doc(db, "app_settings", "global"));
+    const g = snap.exists() ? snap.data() : {};
+    const domain = String(g.meetingDomain || "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    if (g.meetingEngine === "jitsi" && domain) return { engine: "jitsi", domain };
+  } catch (_) {}
+  return { engine: "builtin", domain: "" };
+}
+
+function loadJitsiScript(domain) {
+  return new Promise((resolve, reject) => {
+    if (window.JitsiMeetExternalAPI) return resolve();
+    const sc = document.createElement("script");
+    sc.src = `https://${domain}/external_api.js`;
+    sc.async = true;
+    sc.onload = () => resolve();
+    sc.onerror = () => reject(new Error("تعذّر تحميل خادم الاجتماعات"));
+    document.head.appendChild(sc);
+  });
+}
+
+function toggleRoomFullscreen() {
+  const modal = document.getElementById("liveClassroomModal");
+  const el = modal || document.documentElement;
+  const isFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (isFs) { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); return; }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) req.call(el).catch(() => document.body.classList.toggle("afaq-live-pseudo-fs"));
+  else document.body.classList.toggle("afaq-live-pseudo-fs"); // آيفون: ملء الشاشة بالـ CSS
+}
+
+function proRoomName() {
+  const d = room.sessionData || {};
+  const key = String(d.meetingRoomKey || "").replace(/[^a-zA-Z0-9]/g, "");
+  return `Afaq${String(room.sessionId || "room").replace(/[^a-zA-Z0-9]/g, "")}${key}`;
+}
+
+async function ensureMeetingRoomKey() {
+  if (room.sessionData?.meetingRoomKey) return;
+  // لو القاعة ليها مفتاح محفوظ (المحاضر دخل قبل كده) نستخدمه عشان الكل يبقى في نفس الغرفة
+  const snap = await getDoc(doc(db, "live_sessions", room.sessionId)).catch(() => null);
+  const saved = snap?.exists() ? snap.data()?.meetingRoomKey : "";
+  if (saved) { room.sessionData = { ...(room.sessionData || {}), meetingRoomKey: saved }; return; }
+  if (!room.isHost) return;
+  const key = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  room.sessionData = { ...(room.sessionData || {}), meetingRoomKey: key };
+  await setDoc(doc(db, "live_sessions", room.sessionId), { meetingRoomKey: key }, { merge: true }).catch(() => {});
+}
+
+function renderProShell() {
+  const shell = getShellElement();
+  if (!shell) return;
+  const d = room.sessionData || {};
+  const titleEl = document.getElementById("afaqProTitle");
+  if (titleEl && document.getElementById("afaqProStage")?.dataset.ready === "1") {
+    titleEl.textContent = d.lectureTitle || d.courseTitle || "المحاضرة المباشرة";
+    return; // ما نعيدش بناء الاجتماع مع كل تحديث
+  }
+  shell.innerHTML = `
+    <div class="afaq-pro-room">
+      <div class="afaq-pro-bar">
+        <div class="afaq-pro-info">
+          <span class="afaq-pro-live">● LIVE</span>
+          <div style="min-width:0">
+            <div class="afaq-pro-title" id="afaqProTitle">${esc(d.lectureTitle || d.courseTitle || "المحاضرة المباشرة")}</div>
+            <div class="afaq-pro-sub">${esc(d.courseTitle || "")} ${!room.isHost ? `• ⏱️ حضورك: <b id="liveAttendMinLbl">0 دقيقة</b>` : "• 🎓 أنت المحاضر"}</div>
+          </div>
+        </div>
+        <div class="afaq-pro-actions">
+          <button type="button" class="afaq-pro-btn" data-pro="share" title="مشاركة الشاشة / البرزنتيشن">🖥️<span>مشاركة الشاشة</span></button>
+          <button type="button" class="afaq-pro-btn" data-pro="hand" title="رفع اليد">✋<span>رفع اليد</span></button>
+          <button type="button" class="afaq-pro-btn" data-pro="tile" title="عرض الشبكة">🔲<span>الشبكة</span></button>
+          <button type="button" class="afaq-pro-btn" data-pro="chat" title="الشات">💬<span>الشات</span></button>
+          ${room.isHost ? `<button type="button" class="afaq-pro-btn" data-pro="muteall" title="كتم الجميع">🔇<span>كتم الكل</span></button>` : ""}
+          <button type="button" class="afaq-pro-btn" data-pro="fs" title="ملء الشاشة">⛶<span>شاشة كاملة</span></button>
+          <button type="button" class="afaq-pro-btn afaq-pro-leave" data-pro="leave" title="خروج">✕<span>خروج</span></button>
+        </div>
+      </div>
+      <div class="afaq-pro-stage" id="afaqProStage"><div class="afaq-pro-loading">⏳ جاري تجهيز القاعة...</div></div>
+    </div>`;
+
+  shell.querySelectorAll("[data-pro]").forEach((b) => b.addEventListener("click", () => {
+    const a = b.dataset.pro, api = room.jitsiApi;
+    if (a === "fs") return toggleRoomFullscreen();
+    if (a === "leave") { try { api?.executeCommand("hangup"); } catch (_) {} return closeLiveClassroom(); }
+    if (!api) return;
+    if (a === "share") api.executeCommand("toggleShareScreen");
+    else if (a === "hand") api.executeCommand("toggleRaiseHand");
+    else if (a === "tile") api.executeCommand("toggleTileView");
+    else if (a === "chat") api.executeCommand("toggleChat");
+    else if (a === "muteall") api.executeCommand("muteEveryone", "audio");
+  }));
+
+  startJitsiMeeting().catch((err) => {
+    const st = document.getElementById("afaqProStage");
+    if (st) st.innerHTML = `<div class="afaq-pro-loading">⚠️ ${esc(err.message || "تعذّر فتح القاعة")}<br/><small>تأكد من إعداد خادم الاجتماعات من لوحة الإدارة.</small></div>`;
+  });
+}
+
+async function startJitsiMeeting() {
+  const stage = document.getElementById("afaqProStage");
+  if (!stage || !room.proCfg?.domain) return;
+  stage.dataset.ready = "1";
+  await ensureMeetingRoomKey();
+  if (!room.sessionData?.meetingRoomKey) {
+    // الطالب دخل قبل المحاضر: نستنى لحد ما المحاضر يفتح القاعة (التحديث بيوصل تلقائياً)
+    stage.dataset.ready = "0";
+    stage.innerHTML = `<div class="afaq-pro-loading">⏳ في انتظار دخول المحاضر...<br/><small>القاعة هتفتح لوحدها أول ما المحاضرة تبدأ.</small></div>`;
+    return;
+  }
+  await loadJitsiScript(room.proCfg.domain);
+  if (!document.getElementById("afaqProStage")) return; // اتقفلت أثناء التحميل
+  stage.innerHTML = "";
+  const me = window.AfaqCore?.state?.userData || {};
+  const user = auth.currentUser;
+  const d = room.sessionData || {};
+  const api = new window.JitsiMeetExternalAPI(room.proCfg.domain, {
+    roomName: proRoomName(),
+    parentNode: stage,
+    width: "100%",
+    height: "100%",
+    lang: (document.documentElement.lang || "ar").slice(0, 2),
+    userInfo: { displayName: me.name || user?.displayName || "مشارك", email: user?.email || "" },
+    configOverwrite: {
+      subject: d.lectureTitle || d.courseTitle || "Afaq Live",
+      prejoinPageEnabled: true,               // اختبار الكاميرا والمايك قبل الدخول
+      disableDeepLinking: true,               // يفتح في المتصفح على الموبايل من غير ما يطلب تطبيق
+      startWithAudioMuted: !room.isHost,
+      startWithVideoMuted: !room.isHost,
+      enableNoisyMicDetection: true,
+      enableLobbyChat: true,
+      disableInviteFunctions: true,
+      hideConferenceSubject: false,
+      defaultLanguage: "ar",
+      toolbarButtons: [
+        "microphone", "camera", "desktop", "chat", "raisehand", "reactions", "participants-pane",
+        "tileview", "select-background", "whiteboard", "polls", "breakout-rooms", "settings",
+        "fullscreen", "hangup", "noisesuppression", "closedcaptions", "recording", "stats",
+        "toggle-camera", "videoquality", "filmstrip", "shareaudio", "sharedvideo", "mute-everyone", "mute-video-everyone", "security"
+      ]
+    },
+    interfaceConfigOverwrite: { MOBILE_APP_PROMO: false, SHOW_JITSI_WATERMARK: false, SHOW_BRAND_WATERMARK: false, DEFAULT_REMOTE_DISPLAY_NAME: "مشارك" }
+  });
+  room.jitsiApi = api;
+  api.addListener("videoConferenceJoined", () => {
+    if (room.isHost) updateDoc(doc(db, "live_sessions", room.sessionId), { trainerJoined: true, status: "live", trainerJoinedAtMs: Date.now(), hostMediaActive: true }).catch(() => {});
+  });
+  api.addListener("readyToClose", () => closeLiveClassroom());
+}
+
 
 function esc(v) {
   return String(v ?? "")
@@ -66,6 +224,13 @@ function getShellElement() {
     shell = document.createElement("div");
     shell.id = "liveClassroomShell";
     modal.querySelector(".modal-box")?.appendChild(shell);
+  }
+  if (!document.getElementById("afaqLiveFsBtn")) {
+    const fs = document.createElement("button");
+    fs.type = "button"; fs.id = "afaqLiveFsBtn"; fs.className = "afaq-live-fs-btn"; fs.title = "ملء الشاشة";
+    fs.textContent = "⛶";
+    fs.addEventListener("click", toggleRoomFullscreen);
+    modal.appendChild(fs);
   }
   return shell;
 }
@@ -225,6 +390,10 @@ export function closeLiveClassroom() {
   room.unsubs = [];
   cleanupRtcConnections();
   stopLocalTracks();
+  if (room.jitsiApi) { try { room.jitsiApi.dispose(); } catch (_) {} room.jitsiApi = null; }
+  room.pro = false;
+  document.body.classList.remove("afaq-live-pseudo-fs", "afaq-live-pro");
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   room.sessionId = null;
   room.sessionData = null;
   room.messages = [];
@@ -507,6 +676,7 @@ function formatCountdown(msLeft) {
 }
 
 function renderLiveShell() {
+  if (room.pro) return renderProShell();
   const shell = getShellElement();
   const s = room.sessionData;
   if (!shell || !s) return;
@@ -859,7 +1029,7 @@ async function attachSessionListeners(sessionId) {
     if (!snap.exists()) return;
     const d = { id: snap.id, ...snap.data() };
     room.sessionData = d;
-    if (!room.isHost && d.hostMediaActive && Number(d.hostStreamEpoch || 0) > lastEpoch) {
+    if (!room.pro && !room.isHost && d.hostMediaActive && Number(d.hostStreamEpoch || 0) > lastEpoch) {
       lastEpoch = Number(d.hostStreamEpoch);
       connectViewerRtc(sessionId, userUid);
     }
@@ -880,7 +1050,7 @@ async function attachSessionListeners(sessionId) {
   room.unsubs.push(u3);
 
   if (room.isHost) {
-    startHostRtcSignaling(sessionId);
+    if (!room.pro) startHostRtcSignaling(sessionId);
   } else {
     // عدّاد الحضور التلقائي + مراقب تأخر المدرب
     room.attendTimer = setInterval(() => {
@@ -944,12 +1114,15 @@ export async function launchCourseLiveSession(opts = {}) {
 
   await setDoc(doc(db, "live_sessions", sid), payload, { merge: true });
   room.sessionData = payload;
+  room.proCfg = await loadMeetingConfig();
+  room.pro = room.proCfg.engine === "jitsi";
+  document.body.classList.toggle("afaq-live-pro", room.pro);
 
   document.body.classList.add("afaq-live-open");
   document.getElementById("liveClassroomModal")?.classList.remove("hidden");
   renderLiveShell();
   await attachSessionListeners(sid);
-  await activateHostCameraAndMic(false);
+  if (!room.pro) await activateHostCameraAndMic(false);
 }
 
 export async function openLiveClassroom(sessionId, fallbackMeta = {}) {
@@ -1000,13 +1173,18 @@ export async function openLiveClassroom(sessionId, fallbackMeta = {}) {
   room.bookingId = fallbackMeta.bookingId || (data.courseId ? `booking_${data.courseId}_${user.uid}` : "");
   room.attendedSec = 0;
   room.sideTab = "chat";
+  room.proCfg = await loadMeetingConfig();
+  room.pro = room.proCfg.engine === "jitsi";
+  document.body.classList.toggle("afaq-live-pro", room.pro);
 
   document.body.classList.add("afaq-live-open");
   document.getElementById("liveClassroomModal")?.classList.remove("hidden");
   renderLiveShell();
   await attachSessionListeners(sessionId);
 
-  if (isHostUser) {
+  if (room.pro) {
+    // الاجتماع الاحترافي بيدير الصوت والصورة بنفسه
+  } else if (isHostUser) {
     await activateHostCameraAndMic(false);
   } else if (data.hostMediaActive) {
     connectViewerRtc(sessionId, user.uid);

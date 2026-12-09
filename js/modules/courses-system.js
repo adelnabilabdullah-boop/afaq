@@ -1,5 +1,5 @@
 // ===== نظام الكورسات الموحّد (v29): قفل الـ 3 ساعات بتوقيت القاهرة، التحويل المباشر للمحفظة، التحويل الفوري لجروب الكورس، استرداد 85% للمتدرب، ومصادرة 100% جدية + تقييم 1★ لإلغاء المدرب =====
-import { db } from "../config/firebase.js?v=30";
+import { db } from "../config/firebase.js?v=31";
 import {
   doc,
   getDoc,
@@ -11,6 +11,7 @@ import {
   query,
   where,
   arrayUnion,
+  writeBatch,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -704,10 +705,10 @@ export function openCourseBookingModalV2(course, ctx) {
       }
 
       const newBal = liveBal - price;
-      await updateDoc(uRef, { balanceEGP: newBal });
-      state.userData.balanceEGP = newBal;
-
-      await setDoc(doc(db, "wallet_requests", bookingId), {
+      // v31: الخصم والحجز في عملية واحدة (Batch) — مطلوب لقواعد الحماية
+      const bookBatch = writeBatch(db);
+      bookBatch.update(uRef, { balanceEGP: newBal });
+      bookBatch.set(doc(db, "wallet_requests", bookingId), {
         requestType: "course_booking",
         userId: state.user.uid, userEmail: state.user.email, userName: quadAr,
         studentNameAr: quadAr, studentNameEn: quadEn, phone: state.userData?.portfolio?.phone || "",
@@ -725,6 +726,8 @@ export function openCourseBookingModalV2(course, ctx) {
         certificateCode: "", status: "approved",
         createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
+      await bookBatch.commit();
+      state.userData.balanceEGP = newBal;
 
       const chatId = await ensureCourseGroupAndJoin(course, state.user.uid, quadAr, false);
       if (course.trainerId) await creditTrainerPendingBalance(course.trainerId, split.trainerNetEGP, titleAr, split.pct, core);
@@ -801,8 +804,20 @@ export async function handleTraineeCancelBooking(booking, ctx) {
       const uSnap = await getDoc(uRef);
       const liveBal = Number(uSnap.exists() ? (uSnap.data()?.balanceEGP || 0) : (state.userData?.balanceEGP || 0));
       const newBal = liveBal + refund;
-      await updateDoc(uRef, { balanceEGP: newBal });
+      // v31: الاسترداد وإلغاء الحجز في عملية واحدة (Batch) — مطلوب لقواعد الحماية
+      const refundBatch = writeBatch(db);
+      refundBatch.update(uRef, { balanceEGP: newBal, lastRefundBookingId: booking.id });
+      refundBatch.update(doc(db, "wallet_requests", booking.id), {
+      status: "cancelled",
+      payoutStatus: "refunded",
+      cancelledByUser: true,
+      cancelFeeEGP: fee,
+      refundedEGP: refund,
+      cancelledAtMs: Date.now()
+    });
+      await refundBatch.commit();
       state.userData.balanceEGP = newBal;
+      booking.__cancelCommitted = true;
 
       if (booking.trainerId && booking.payoutStatus === "pending") {
         const commPct = getCommissionPct(ctx);
@@ -811,7 +826,7 @@ export async function handleTraineeCancelBooking(booking, ctx) {
       }
     }
 
-    await updateDoc(doc(db, "wallet_requests", booking.id), {
+    if (!booking.__cancelCommitted) await updateDoc(doc(db, "wallet_requests", booking.id), {
       status: "cancelled",
       payoutStatus: "refunded",
       cancelledByUser: true,
@@ -894,13 +909,14 @@ export async function confirmPendingCourseBooking(booking, ctx) {
     }
 
     const newBal = liveBal - price;
-    await updateDoc(uRef, { balanceEGP: newBal });
-    state.userData.balanceEGP = newBal;
-
-    await updateDoc(doc(db, "wallet_requests", booking.id), {
+    const confirmBatch = writeBatch(db); // v31
+    confirmBatch.update(uRef, { balanceEGP: newBal });
+    confirmBatch.update(doc(db, "wallet_requests", booking.id), {
       paidFromWallet: true, commissionPct: split.pct, afaqCommissionEGP: split.afaqCommissionEGP,
       trainerNetEGP: split.trainerNetEGP, payoutStatus: "pending", status: "approved", confirmedAtMs: Date.now()
     });
+    await confirmBatch.commit();
+    state.userData.balanceEGP = newBal;
 
     const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, booking.studentNameAr || booking.userName, false);
     if (crs.trainerId) await creditTrainerPendingBalance(crs.trainerId, split.trainerNetEGP, booking.courseTitle, split.pct, core);
@@ -1101,7 +1117,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
       const lec = sched[idx] || {};
       const sid = lec.sessionId || `course_${liveCourse.id}_lec_${idx + 1}`;
       const lecStartMs = Number(lec.startAtMs || parseCairoDateTimeMs(lec.date || liveCourse.startDate, lec.timeFrom || liveCourse.timeFrom || "20:00"));
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
       document.getElementById("attendanceModal").classList.add("hidden");
 
       await mod.launchCourseLiveSession({
@@ -1141,7 +1157,7 @@ export async function openTrainerAttendanceDashboard(course, ctx) {
     document.getElementById("btnDashOpenOffMedia")?.addEventListener("click", () => window.AfaqOfflineMedia?.open(liveCourse.id, titleAr, { isAdmin: adminFlag }));
 
     document.getElementById("btnDashTestBroadcast")?.addEventListener("click", async () => {
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
       document.getElementById("attendanceModal").classList.add("hidden");
       await mod.launchCourseLiveSession({
         sessionId: `test_rehearsal_${state.user.uid}`, courseId: "test_mode",
@@ -1613,16 +1629,18 @@ export function openHardcopyCertModal(cert, ctx) {
       }
 
       const newBal = liveBal - price;
-      await updateDoc(uRef, { balanceEGP: newBal });
-      state.userData.balanceEGP = newBal;
 
-      await addDoc(collection(db, "wallet_requests"), {
+      const hcBatch = writeBatch(db); // v31: الخصم والطلب في عملية واحدة
+      hcBatch.update(uRef, { balanceEGP: newBal });
+      hcBatch.set(doc(collection(db, "wallet_requests")), {
         requestType: "cert_hardcopy", userId: state.user.uid, userEmail: state.user.email, userName: receiverName,
         certCode: cert.code, courseTitle: cert.courseTitleEn || cert.courseTitle || "", studentNameEn: cert.studentNameEn || "",
         phone, city, address, notes, amountEGP: price, paidFromWallet: true,
         shippingStatus: "paid_preparing", status: "approved",
         createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
+      await hcBatch.commit();
+      state.userData.balanceEGP = newBal;
       if (cert.code) { try { await updateDoc(doc(db, "certificates", cert.code), { isPrintedPaper: true }); } catch (_) {} }
       sendNotification({
         userId: "ADMIN", type: "wallet_topup",
@@ -1660,9 +1678,11 @@ export async function payPendingHardcopyRequest(req, ctx) {
       return;
     }
     const newBal = liveBal - price;
-    await updateDoc(uRef, { balanceEGP: newBal });
+    const hcPayBatch = writeBatch(db); // v31
+    hcPayBatch.update(uRef, { balanceEGP: newBal });
+    hcPayBatch.update(doc(db, "wallet_requests", req.id), { paidFromWallet: true, shippingStatus: "paid_preparing", status: "approved", paidAtMs: Date.now() });
+    await hcPayBatch.commit();
     state.userData.balanceEGP = newBal;
-    await updateDoc(doc(db, "wallet_requests", req.id), { paidFromWallet: true, shippingStatus: "paid_preparing", status: "approved", paidAtMs: Date.now() });
     if (req.certCode) { try { await updateDoc(doc(db, "certificates", req.certCode), { isPrintedPaper: true }); } catch (_) {} }
     sendNotification({
       userId: "ADMIN", type: "wallet_topup",

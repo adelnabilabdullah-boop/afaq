@@ -1,5 +1,5 @@
 /* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v29: Synced Firebase/Live v29 + RBAC Compat + Cairo Time + Bell Notifications + Offline Media) ===== */
-import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=30";
+import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=31";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -493,7 +493,7 @@ export async function renderUnifiedLiveTab(sub) {
     const isPublic = Boolean(sub.querySelector("#admLiveIsPublic")?.checked);
     const startAtMs = parseCairoMs(scheduledDate, startTime);
 
-    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
     if (status === "live") {
       const id = `afaq_live_${Date.now()}`;
       await logAdminAction("إطلاق محاضرة لايف", courseTitle, isPublic ? "ندوة عامة" : "بث خاص");
@@ -539,7 +539,7 @@ export async function renderUnifiedLiveTab(sub) {
       const sid = btn.dataset.enterLive;
       const mode = btn.dataset.mode || "admin_host";
       await logAdminAction("دخول محاضرة لايف", sid, mode === "admin_monitor" ? "مراقبة صامتة" : "تدخل إدارة");
-      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=30"));
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
       mod.openLiveClassroom(sid, { mode });
     });
   });
