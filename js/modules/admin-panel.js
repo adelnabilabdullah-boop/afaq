@@ -1,4 +1,4 @@
-/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v32: بدون بث مباشر + بروفايل المستخدم للإدارة + توثيق الأوفلاين ومراقب الجودة) ===== */
+/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v32: Synced Firebase v32 + RBAC Compat + Bell Notifications + Offline Media) ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=32";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -125,8 +125,7 @@ export async function refreshAdminAccess(user = auth.currentUser) {
     const snap = await getDoc(doc(db, "staff_roles", email));
     if (snap.exists() && snap.data().active !== false) {
       const d = snap.data();
-      const rawPerms = Array.isArray(d.permissions) ? d.permissions : (Array.isArray(d.perms) ? d.perms : []);
-      const perms = rawPerms.filter((p) => p !== "live");
+      const perms = Array.isArray(d.permissions) ? d.permissions : (Array.isArray(d.perms) ? d.perms : []);
       cachedAccess = {
         isSuper: false,
         isStaff: perms.length > 0,
@@ -142,7 +141,7 @@ export async function refreshAdminAccess(user = auth.currentUser) {
 
 export function canPerm(perm) {
   if (cachedAccess.isSuper) return true;
-  if (perm === "staff" || perm === "audit" || perm === "live") return false;
+  if (perm === "staff" || perm === "audit") return false;
   return cachedAccess.perms.includes(perm);
 }
 
@@ -517,10 +516,7 @@ export async function renderUnifiedSupportTab(sub) {
               <div style="font-weight:800;font-size:13px;color:#0B1F3A">${c.unreadByAdmin ? "🔴 رسالة جديدة — " : "👤 "}${esc(c.userName || c.userEmail || "عميل آفاق")}</div>
               <div class="muted-xs">${esc(c.lastMessage || "محادثة مفتوحة")} • ${fmtDate(c.updatedAt)}</div>
             </div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap">
-              ${c.id ? `<button type="button" class="btn-outline btn-sm" data-adm-inspect-uid="${esc(c.id)}" data-adm-inspect-name="${esc(c.userName || c.userEmail || "عميل")}">👤 بروفايل</button>` : ""}
-              <button type="button" class="btn-primary btn-sm" data-adm-reply-chat="${esc(c.id)}" data-adm-reply-name="${esc(c.userName || c.userEmail || "عميل")}">💬 رد في الشات الآن</button>
-            </div>
+            <button type="button" class="btn-primary btn-sm" data-adm-reply-chat="${esc(c.id)}" data-adm-reply-name="${esc(c.userName || c.userEmail || "عميل")}">💬 رد في الشات الآن</button>
           </div>
         </div>
       `).join("") : `<p class="muted-sm">لا توجد محادثات شات دعم مباشر حتى الآن.</p>`}
@@ -537,8 +533,7 @@ export async function renderUnifiedSupportTab(sub) {
           <div class="muted-xs" style="margin:4px 0">📞 التواصل: <b>${esc(t.contact || t.userEmail || "—")}</b> • ${fmtDate(t.createdAt)}</div>
           <div class="note-box" style="margin:5px 0">${esc(t.details || "")}</div>
           ${t.adminReply ? `<div class="admin-audit-ok">رد الإدارة: ${esc(t.adminReply)}</div>` : ""}
-          <div class="actions-row" style="margin-top:6px;flex-wrap:wrap">
-            ${t.uid ? `<button type="button" class="btn-outline btn-sm" data-adm-inspect-uid="${esc(t.uid)}" data-adm-inspect-name="${esc(t.userName || t.contact || "عميل")}">👤 بروفايل</button>` : ""}
+          <div class="actions-row" style="margin-top:6px">
             ${t.uid ? `<button type="button" class="btn-outline btn-sm" data-adm-reply-chat="${esc(t.uid)}" data-adm-reply-name="${esc(t.userName || t.contact || "عميل")}">💬 تواصل بالشات</button>` : ""}
             ${t.status !== "closed" ? `<button type="button" class="btn-success btn-sm" data-close-ticket="${esc(t.id)}">✓ تسجيل رد وإغلاق</button>` : ""}
           </div>
@@ -546,10 +541,6 @@ export async function renderUnifiedSupportTab(sub) {
       `).join("") : `<p class="muted-sm">لا توجد تذاكر دعم مفتوحة حالياً.</p>`}
     </div>
   `;
-
-  sub.querySelectorAll("[data-adm-inspect-uid]").forEach((btn) => {
-    btn.addEventListener("click", () => window.AfaqStep3?.openUserProfileInspectModal?.(btn.dataset.admInspectUid, btn.dataset.admInspectName));
-  });
 
   sub.querySelectorAll("[data-adm-reply-chat]").forEach((btn) => {
     btn.addEventListener("click", () => window.AfaqStudios?.openSupportChatThread(btn.dataset.admReplyChat, btn.dataset.admReplyName));
