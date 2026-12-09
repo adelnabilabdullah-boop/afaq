@@ -1,5 +1,5 @@
 /* ===== Afaq Unified Studios (v29): Course Builder (100 EGP Deposit + Instant Wallet Redirect + Cairo Timezone) + 3h Auto-Open Live + Support Chat with Bell Notifications ===== */
-import { db, auth } from "../config/firebase.js?v=32";
+import { db, auth } from "../config/firebase.js?v=31";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -250,15 +250,15 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
     <div class="section-card" style="margin-top:0;border:1.5px solid #5B21B6">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div>
-          <div class="section-title" style="margin:0">➕ إضافة كورس جديد (يرسل لاعتماد آفاق)</div>
+          <div class="section-title" style="margin:0">➕ إضافة كورس جديد بجدول محاضرات (يرسل لاعتماد آفاق)</div>
           <div class="muted-xs">
             ${isTrainerOnly
-              ? "📲 نظام المدرب الفردي: يقدم التدريب أونلاين خارج منصة آفاق، ويتم التواصل مع المتدربين عبر WhatsApp."
-              : "🏫 نظام المراكز والأكاديميات: يمكنك إنشاء كورسات <b>أونلاين خارجي أو أوفلاين أو هجين</b>."}
-            • تفاصيل التنفيذ وروابط التدريب ترسل للمتدربين خارج المنصة.
+              ? "🎥 نظام المدرب الفردي: <b>محاضرات أونلاين فقط</b> داخل قاعة آفاق اللايف (بلوجو آفاق الإجباري)."
+              : "🏫 نظام المراكز والأكاديميات: يمكنك إنشاء كورسات <b>أونلاين أو أوفلاين أو هجين</b>."}
+            • ⏰ يُغلق الاشتراك وتُفتح القاعة تلقائياً قبل البدء بـ <b>3 ساعات</b> (بتوقيت القاهرة).
           </div>
         </div>
-
+        <button type="button" id="ucbTestBroadcastBtn" class="btn-gold btn-sm">🧪 تجربة البث والبرزنتيشن (تجريبي)</button>
       </div>
 
       ${deposit > 0 ? `
@@ -277,11 +277,11 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         <input type="number" id="ucbPrice" class="input" min="0" placeholder="سعر الكورس (${esc(cur)}) — 0 للمجاني" />
         ${isTrainerOnly ? `
           <select id="ucbMode" class="select-input" disabled style="background:#F1F5F9;font-weight:800;color:#1E3A8A">
-            <option value="online" selected>📲 أونلاين خارجي عبر WhatsApp</option>
+            <option value="online" selected>🎥 أونلاين فقط (قاعة آفاق اللايف)</option>
           </select>
         ` : `
           <select id="ucbMode" class="select-input">
-            <option value="online">📲 أونلاين خارجي عبر WhatsApp</option>
+            <option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option>
             <option value="offline">📍 أوفلاين (حضوري في مقر المركز)</option>
             <option value="hybrid">🔄 هجين (أونلاين + حضوري)</option>
           </select>
@@ -296,7 +296,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         <label class="checkbox-row" style="align-items:flex-start;margin-top:4px;font-size:12px;color:#78350F;line-height:1.6">
           <input type="checkbox" id="ucbObserverConsent" style="margin-top:3px" />
           <span>
-            <b>إقرار إلزامي:</b> أوافق على حق إدارة منصة آفاق أو <b>أي مراقب جودة مفوّض من طرفها</b> في حضور التدريب الحضوري (بشكل معلن أو مفاجئ) بدون اعتراض، كما ألتزم بطباعة وتعليق <b>بنر آفاق الرسمي</b> في مقر التدريب ورفع <b>صور توثيقية</b> لإدارة آفاق، وتأكيد إتمام المتدربين قبل اعتماد شهاداتهم.
+            <b>إقرار إلزامي:</b> أوافق على حق إدارة منصة آفاق أو <b>أي مراقب جودة مفوّض من طرفها</b> في حضور المحاضرات الأوفلاين (بشكل معلن أو مفاجئ) بدون اعتراض، كما ألتزم بطباعة وتعليق <b>بنر آفاق الرسمي</b> في القاعة ورفع <b>صور وفيديوهات</b> من داخل المحاضرة لإدارة آفاق، وتأكيد حضور المتدربين قبل اعتماد شهاداتهم.
           </span>
         </label>
       </div>
@@ -319,7 +319,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         </div>
       </div>
 
-      <div class="form-label">اختر أيام جلسات التدريب في الأسبوع:</div>
+      <div class="form-label">اختر أيام المحاضرات في الأسبوع:</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
         ${DAY_LIST.map((d) => `
           <label style="display:inline-flex;align-items:center;gap:4px;background:#F1F5F9;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer">
@@ -367,11 +367,11 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
     const { schedule, endDate } = generateCourseSchedule(start, weeks, days, tf, tt);
     const prev = containerEl.querySelector("#ucbSchedPreview");
     if (!schedule.length) {
-      prev.innerHTML = "⚠️ اختر يوماً واحداً على الأقل لتوليد جدول جلسات التدريب الخارجية.";
+      prev.innerHTML = "⚠️ اختر يوماً واحداً على الأقل لتوليد جدول المحاضرات تلقائياً.";
       return;
     }
     prev.innerHTML = `
-      <strong>📅 جدول جلسات التدريب الخارجية (${schedule.length} محاضرة — حتى ${esc(endDate)}):</strong><br/>
+      <strong>📅 جدول المحاضرات التلقائي (${schedule.length} محاضرة — حتى ${esc(endDate)}):</strong><br/>
       ${schedule.slice(0, 6).map((l) => `• ${esc(l.title)}: ${esc(l.date)} (${esc(l.timeFrom)} - ${esc(l.timeTo)})`).join("<br/>")}
       ${schedule.length > 6 ? `<br/>... وعدد ${schedule.length - 6} محاضرات أخرى.` : ""}
     `;
@@ -379,6 +379,19 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
   ["#ucbStartDate", "#ucbWeeks", "#ucbTimeFrom", "#ucbTimeTo"].forEach((sel) => containerEl.querySelector(sel)?.addEventListener("change", drawPreview));
   containerEl.querySelectorAll(".ucb-day-cb").forEach((cb) => cb.addEventListener("change", drawPreview));
   drawPreview();
+
+  containerEl.querySelector("#ucbTestBroadcastBtn")?.addEventListener("click", async () => {
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
+    toast("جاري فتح قاعة البث التجريبية الخاصة بك... 🧪");
+    await mod.launchCourseLiveSession({
+      sessionId: `test_rehearsal_${user.uid}`,
+      courseId: "test_mode",
+      courseTitle: "🧪 وضع تجريبي للبث (خاص بالمدرب)",
+      lectureTitle: "اختبار الكاميرا والمايك والبرزنتيشن بلوجو آفاق — لا يظهر للطلاب",
+      lectureNumber: 0,
+      status: "test"
+    });
+  });
 
   containerEl.querySelector("#ucbSubmitBtn")?.addEventListener("click", async () => {
     const title = containerEl.querySelector("#ucbTitle").value.trim();
@@ -455,7 +468,7 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         cancelled: false,
         title: { ar: title, en: title },
         body: { ar: desc || title, en: desc || title },
-        duration: { ar: `${durationText} (${schedule.length} جلسة تدريب)`, en: `${weeks} weeks (${schedule.length} training sessions)` },
+        duration: { ar: `${durationText} (${schedule.length} محاضرة)`, en: `${weeks} weeks (${schedule.length} lectures)` },
         priceEGP,
         deliveryMode: finalMode,
         city: city || (finalMode === "online" ? "أونلاين" : "مصر"),
@@ -483,8 +496,8 @@ export function renderUnifiedCourseBuilder(containerEl, user, userData, onSubmit
         fundsFrozen: false,
         payoutCompleted: false,
         brandingTermText: isOfflineOrHybrid
-          ? "ملتزم بتعليق بنر آفاق + رفع صور توثيق التدريب الحضوري + السماح بحضور مراقب جودة من منصة آفاق."
-          : "ملتزم بوضع لوجو منصة آفاق على شرائح البريزنتيشن ومواد التدريب الأونلاين الخارجية.",
+          ? "ملتزم بتعليق بنر آفاق + رفع صور وفيديوهات المحاضرة + السماح بحضور مراقب جودة من منصة آفاق."
+          : "ملتزم بوضع لوجو منصة آفاق الإجباري في شرائح البريزنتيشن والقاعة الأونلاين.",
         createdAt: serverTimestamp(),
         createdAtMs: Date.now()
       });
@@ -563,10 +576,14 @@ async function renderInAppChatHub(user) {
     const access = window.AfaqRBAC ? await window.AfaqRBAC.refresh(user) : { isSuper: false, isStaff: false, perms: [] };
     const isSupportStaff = access.isSuper || access.perms.includes("support_chat");
 
+    const chatsSnap = await getDocs(query(collection(db, "chats"), where("participants", "array-contains", user.uid))).catch(() => null);
+    const courseGroups = chatsSnap
+      ? chatsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.isCourseGroup)
+      : [];
 
     hub.innerHTML = `
       <div class="card" style="border:1.5px solid #0B1F3A;margin-bottom:12px">
-        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني والاستفسار</div>
+        <div style="font-weight:800;font-size:14.5px;color:#0B1F3A;margin-bottom:8px">💬 شات الدعم الفني والاستفسار وقاعات الكورسات</div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
           <button type="button" id="chatOpenLiveSupportBtn" class="btn-primary btn-sm">
@@ -574,6 +591,17 @@ async function renderInAppChatHub(user) {
           </button>
           <button type="button" id="chatOpenAiSupportBtn" class="btn-outline btn-sm">🤖 مساعد آفاق AI</button>
         </div>
+
+        ${courseGroups.length ? `
+          <div style="font-size:12px;font-weight:800;color:#1E3A8A;margin-bottom:5px">🎓 قاعات كورساتك اللايف (تُفتح تلقائياً قبل المحاضرة بـ 3 ساعات):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            ${courseGroups.map((g) => `
+              <button type="button" class="btn-outline btn-sm" data-enter-course-live="${esc(g.courseId || "")}" data-course-title="${esc(g.courseTitle || "كورس آفاق")}">
+                🎥 قاعة لايف: ${esc(g.courseTitle || "كورس")}
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
 
         ${isSupportStaff ? `
           <div style="border-top:1px dashed #CBD5E1;padding-top:8px;margin-top:6px">
@@ -593,6 +621,57 @@ async function renderInAppChatHub(user) {
     });
     hub.querySelector("#chatOpenAiSupportBtn")?.addEventListener("click", () => {
       window.AfaqUX?.openAiSupport();
+    });
+
+    hub.querySelectorAll("[data-enter-course-live]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const cid = b.dataset.enterCourseLive;
+        if (!cid) return;
+        const cSnap = await getDoc(doc(db, "home_posts", cid)).catch(() => null);
+        const c = cSnap?.exists() ? { id: cSnap.id, ...cSnap.data() } : { id: cid, title: { ar: b.dataset.courseTitle } };
+        const lec = pickNearestLectureForCourse(c);
+        const sSnap = await getDoc(doc(db, "live_sessions", lec.sessionId)).catch(() => null);
+        const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
+        const isHostOrAdmin = Boolean(c.trainerId === user.uid || access.isSuper || access.perms.includes("courses"));
+
+        if (isHostOrAdmin) {
+          await mod.launchCourseLiveSession({
+            sessionId: lec.sessionId,
+            courseId: cid,
+            courseTitle: b.dataset.courseTitle,
+            lectureTitle: lec.lectureTitle,
+            lectureNumber: lec.lectureNumber,
+            scheduledDate: lec.scheduledDate,
+            startTime: lec.startTime,
+            endTime: lec.endTime,
+            startAtMs: lec.startAtMs,
+            trainerId: c.trainerId || user.uid,
+            trainerName: c.providerName || currentUserDoc?.name || "المحاضر",
+            trainerPhone: c.trainerPhone || "",
+            status: "live"
+          });
+          return;
+        }
+
+        // للطلاب: القاعة تُفتح تلقائياً قبل ميعاد المحاضرة بـ 3 ساعات (أو لو الجلسة مفتوحة فعلاً)
+        const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
+        if (canAutoOpen) {
+          await mod.openLiveClassroom(lec.sessionId, {
+            courseId: cid,
+            courseTitle: b.dataset.courseTitle,
+            lectureTitle: lec.lectureTitle,
+            scheduledDate: lec.scheduledDate,
+            startTime: lec.startTime,
+            startAtMs: lec.startAtMs,
+            trainerId: c.trainerId || "",
+            trainerName: c.providerName || "المدرب",
+            trainerPhone: c.trainerPhone || ""
+          });
+        } else {
+          const hrsLeft = Math.ceil((lec.startAtMs - Date.now()) / 3600000);
+          toast(`⏳ تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات (متبقي حوالي ${hrsLeft} ساعة على الموعد).`);
+        }
+      });
     });
 
     mySupportDocUnsub = onSnapshot(doc(db, "support_chats", user.uid), (s) => {

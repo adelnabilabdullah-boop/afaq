@@ -36,10 +36,10 @@ const DEFAULT_BANNERS = [
   },
   {
     id: "def-2",
-    badge: "📲 تدريب أونلاين خارجي أو حضوري",
-    title: "كورسات وتدريبات معتمدة وشهادات QR",
-    subtitle: "تواصل مع مقدم الكورس عبر WhatsApp واستلم تفاصيل التدريب وروابطه خارج منصة آفاق.",
-    ctaText: "استكشف الكورسات ←",
+    badge: "🎥 قاعة محاضرات لايف (بنظام Zoom)",
+    title: "كورسات وتدريبات معتمدة بجدول محاضرات كامل",
+    subtitle: "احضر المحاضرات مباشرة بالصوت والفيديو والبرزنتيشن المتزامن واحصل على شهادة آفاق بـ QR.",
+    ctaText: "استكشف الكورسات واللايف ←",
     targetTab: "courses",
     gradient: "linear-gradient(135deg, #1E1B4B 0%, #5B21B6 58%, #0EA5E9 145%)"
   },
@@ -164,7 +164,7 @@ function handleBannerTarget(target) {
   if (nav) nav.click();
 }
 
-// ===== 1. تحميل وعرض شريط الطوارئ + سلايدر البنرات + الصفحات الرسمية =====
+// ===== 1. تحميل وعرض شريط الطوارئ + سلايدر البنرات + المحاضرات اللايف + الصفحات الرسمية =====
 export async function refreshHomeWidgets() {
   const homeTab = document.getElementById("tab-home");
   if (!homeTab) return;
@@ -186,9 +186,10 @@ export async function refreshHomeWidgets() {
   }
 
   // جلب البيانات بالتوازي بدون أخطاء Index
-  const [settingsSnap, bannersSnap, usersSnap] = await Promise.all([
+  const [settingsSnap, bannersSnap, liveSnap, usersSnap] = await Promise.all([
     getDoc(doc(db, "app_settings", "global")).catch(() => null),
     getDocs(collection(db, "banners")).catch(() => null),
+    getDocs(collection(db, "live_sessions")).catch(() => null),
     getDocs(collection(db, "users")).catch(() => null)
   ]);
 
@@ -218,7 +219,13 @@ export async function refreshHomeWidgets() {
   }
   const finalBanners = banners.length ? banners : DEFAULT_BANNERS;
 
-  // تم إلغاء عرض المحاضرات والندوات المباشرة من الصفحة الرئيسية.
+  // ج) المحاضرات اللايف والمجدولة الآن
+  const liveList = liveSnap
+    ? liveSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((s) => s.status === "live" || s.status === "scheduled")
+        .sort((a, b) => (a.status === "live" ? -1 : 1) - (b.status === "live" ? -1 : 1))
+    : [];
 
   topWrap.innerHTML = `
     ${urgentHtml}
@@ -245,6 +252,28 @@ export async function refreshHomeWidgets() {
       </div>
     </div>
 
+    ${liveList.length ? `
+      <div class="pro-section-head">
+        <div class="pro-section-title">🔴 محاضرات لايف ومجدولة (${liveList.length})</div>
+      </div>
+      <div class="pro-hscroll" style="margin-bottom:12px">
+        ${liveList.slice(0, 10).map((s) => `
+          <div class="pro-mini-entity" style="flex:0 0 245px;border-color:${s.status === "live" ? "#FCA5A5" : "#FDE68A"};background:${s.status === "live" ? "#FFF5F5" : "#FFFBEB"}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+              <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:${s.status === "live" ? "#DC2626;color:#fff" : "#D97706;color:#fff"}">
+                ${s.status === "live" ? "🔴 لايف الآن" : "🕒 قادمة"}
+              </span>
+              <span style="font-size:11px;color:#64748B">${esc(s.scheduledDate || "اليوم")} ${esc(s.startTime || "")}</span>
+            </div>
+            <div style="font-weight:800;font-size:13px;color:#0B1F3A;margin-bottom:2px">${esc(s.courseTitle || "محاضرة آفاق")}</div>
+            <div style="font-size:11.5px;color:#475569;margin-bottom:8px">${esc(s.lectureTitle || "")} • ${esc(s.trainerName || "مدرب")}</div>
+            <button type="button" class="btn-primary btn-sm full-width" data-join-live="${esc(s.id)}">
+              ${s.status === "live" ? "🎥 دخول القاعة الآن" : "🚪 معاينة القاعة والملفات"}
+            </button>
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
   `;
 
   // تشغيل التمرير التلقائي والنقاط للبنرات
@@ -254,6 +283,13 @@ export async function refreshHomeWidgets() {
   topWrap.querySelectorAll(".afaq-banner-slide").forEach((sl) => {
     sl.addEventListener("click", () => handleBannerTarget(sl.dataset.bnTarget));
   });
+  topWrap.querySelectorAll("[data-join-live]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js"));
+      mod.openLiveClassroom(btn.dataset.joinLive);
+    });
+  });
+
   // د) شريط الصفحات الرسمية للمكاتب والشركات والمدربين (نظام فيسبوك)
   cachedEntities = usersSnap
     ? usersSnap.docs
@@ -672,12 +708,12 @@ export async function openEntityPage(entityUid) {
       return;
     }
 
-    // 3) تبويب الكورسات ومواعيد التدريب الخارجي (للمدربين والمراكز)
+    // 3) تبويب الكورسات وجدول المحاضرات (للمدربين والمراكز)
     if (activeSubTab === "courses") {
       box.innerHTML = courses.length
         ? courses.map((c) => {
             const sched = Array.isArray(c.schedule) ? c.schedule : [];
-            const modeTxt = c.mode === "offline" ? `📍 أوفلاين — ${esc(c.location || "")}` : c.mode === "hybrid" ? `🔄 هجين (أونلاين خارجي + ${esc(c.location || "")})` : "📲 أونلاين خارجي عبر WhatsApp";
+            const modeTxt = c.mode === "offline" ? `📍 أوفلاين — ${esc(c.location || "")}` : c.mode === "hybrid" ? `🔄 هجين (لايف + ${esc(c.location || "")})` : "🎥 أونلاين داخل قاعة آفاق اللايف";
             return `
               <div class="card" style="margin-bottom:10px">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
@@ -695,7 +731,7 @@ export async function openEntityPage(entityUid) {
                     ${sched.map((lec, idx) => `
                       <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #E2E8F0;font-size:12px">
                         <span>${idx + 1}. ${esc(lec.title || `المحاضرة ${idx + 1}`)} — ${esc(lec.date || "")} (${esc(lec.timeFrom || c.timeFrom || "")})</span>
-
+                        ${c.mode !== "offline" ? `<button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:11px" data-open-course-lec="${esc(c.id)}" data-idx="${idx}">${canManage ? "🔴 ابدأ لايف" : "🎥 دخول"}</button>` : ""}
                       </div>
                     `).join("")}
                   </div>
@@ -705,6 +741,30 @@ export async function openEntityPage(entityUid) {
           }).join("")
         : `<div class="card" style="text-align:center;color:#64748B;padding:22px">لا توجد كورسات معتمدة منشورة على هذه الصفحة بعد.</div>`;
 
+      box.querySelectorAll("[data-open-course-lec]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const c = courses.find((x) => x.id === btn.dataset.openCourseLec);
+          const idx = Number(btn.dataset.idx || 0);
+          const lec = c?.schedule?.[idx] || {};
+          const sid = lec.sessionId || `course_${c.id}_lec_${idx + 1}`;
+          const mod = window.AfaqLiveRoom || (await import("./live-classroom.js"));
+          if (canManage) {
+            await mod.launchCourseLiveSession({
+              sessionId: sid,
+              courseId: c.id,
+              courseTitle: c.title,
+              lectureTitle: lec.title || `المحاضرة ${idx + 1}`,
+              lectureNumber: idx + 1,
+              scheduledDate: lec.date || "",
+              startTime: lec.timeFrom || c.timeFrom || "",
+              endTime: lec.timeTo || c.timeTo || "",
+              status: "live"
+            });
+          } else {
+            await mod.openLiveClassroom(sid);
+          }
+        });
+      });
       return;
     }
 
