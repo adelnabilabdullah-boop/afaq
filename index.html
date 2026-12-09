@@ -8,7 +8,6 @@
 </head>
 <body>
 
-  <!-- الشريط العلوي -->
   <header class="navbar">
     <div class="nav-container">
       <a href="#" class="brand-logo" onclick="switchView('home')">
@@ -16,11 +15,11 @@
       </a>
 
       <ul class="nav-links">
-        <li><a href="#jobs" class="active" onclick="filterCatalog('all')">الرئيسية</a></li>
-        <li><a href="#jobs" onclick="filterCatalog('jobs')">الوظائف والعمالة</a></li>
-        <li><a href="#courses" onclick="filterCatalog('courses')">الكورسات والشهادات</a></li>
-        <li><a href="#agencies" onclick="filterCatalog('agencies')">مكاتب التوظيف</a></li>
-        <li><a href="#services" onclick="filterCatalog('services')">الخدمات والسياحة</a></li>
+        <li><a href="#jobs" class="active" onclick="setCategoryTab(null, 'all')">الرئيسية</a></li>
+        <li><a href="#jobs" onclick="setCategoryTab(null, 'construction')">الوظائف والعمالة</a></li>
+        <li><a href="#courses">الكورسات والشهادات</a></li>
+        <li><a href="#jobs" onclick="setCategoryTab(null, 'agencies')">مكاتب التوظيف</a></li>
+        <li><a href="#jobs" onclick="setCategoryTab(null, 'tourism')">الخدمات والسياحة</a></li>
       </ul>
 
       <div class="nav-actions">
@@ -33,9 +32,7 @@
     </div>
   </header>
 
-  <!-- واجهة المنصة الرئيسية -->
   <main id="publicView">
-    <!-- القسم البطولي -->
     <section class="hero">
       <h1>بوابتك الموثوقة للتوظيف، العمالة، والتأهيل المهني</h1>
       <p>تواصل مباشرة مع الشركات ومكاتب التوظيف المعتمدة، واحجز مكانك في الدورات التدريبية المعتمدة بشهادات موثقة.</p>
@@ -51,7 +48,6 @@
       </div>
     </section>
 
-    <!-- كتالوج الوظائف والعمالة -->
     <section class="container" id="jobs">
       <div class="section-header">
         <h2 class="section-title">كتالوج الفرص والوظائف</h2>
@@ -65,25 +61,19 @@
         <button class="tab-pill" onclick="setCategoryTab(this, 'tourism')">سياحة وسفر وتأشيرات</button>
       </div>
 
-      <div id="postsCatalogGrid" class="cards-grid">
-        <!-- يتم تعبئة المنشورات ديناميكياً من Firebase -->
-      </div>
+      <div id="postsCatalogGrid" class="cards-grid"></div>
     </section>
 
-    <!-- كتالوج الكورسات التدريبية (بدون بث مباشر - انضمام عبر واتساب) -->
     <section class="container" id="courses">
       <div class="section-header">
         <h2 class="section-title">الكورسات التدريبية المعتمدة</h2>
         <span class="badge badge-category">متابعة مباشرة عبر جروب واتساب + شهادة معتمدة</span>
       </div>
 
-      <div id="coursesCatalogGrid" class="cards-grid">
-        <!-- يتم تعبئة الكورسات ديناميكياً -->
-      </div>
+      <div id="coursesCatalogGrid" class="cards-grid"></div>
     </section>
   </main>
 
-  <!-- واجهة لوحة الإدارة الشاملة -->
   <section id="adminView" style="display:none;">
     <div class="admin-shell">
       <aside class="admin-sidebar">
@@ -95,13 +85,10 @@
         <button class="admin-nav-btn" style="margin-top:auto; color:#f87171;" onclick="switchView('home')">🔙 العودة للموقع</button>
       </aside>
 
-      <div class="admin-content" id="adminWorkspace">
-        <!-- محتوى الإدارة الديناميكي -->
-      </div>
+      <div class="admin-content" id="adminWorkspace"></div>
     </div>
   </section>
 
-  <!-- نافذة معاينة البروفايل الكامل لأي مستخدم أو ناشر -->
   <div id="userProfileModal" class="modal-backdrop">
     <div class="modal-box" style="max-width: 680px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
@@ -112,7 +99,6 @@
     </div>
   </div>
 
-  <!-- نافذة التقديم والدفع في الكورس (واتساب إجباري) -->
   <div id="courseEnrollModal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
@@ -122,7 +108,7 @@
       <form id="courseEnrollForm" onsubmit="submitCourseEnrollment(event)">
         <input type="hidden" id="enrollCourseId" />
         <div class="form-group">
-          <label>الاسم الكامل (سيُطبع في الشهادة)</label>
+          <label>الاسم الكامل (سيُطبع في الشهادة) *</label>
           <input type="text" id="enrollFullName" class="form-control" required placeholder="اكتب اسمك الثلاثي أو الرباعي" />
         </div>
         <div class="form-group">
@@ -139,7 +125,6 @@
     </div>
   </div>
 
-  <!-- نافذة نشر إعلان جديد -->
   <div id="newPostModal" class="modal-backdrop">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
@@ -177,7 +162,6 @@
     </div>
   </div>
 
-  <!-- شريط التنقل السفلي للموبايل -->
   <nav class="mobile-bottom-nav">
     <button class="mobile-tab active" onclick="switchView('home'); window.scrollTo(0,0)">🏠<span>الرئيسية</span></button>
     <button class="mobile-tab" onclick="switchView('home'); document.getElementById('jobs').scrollIntoView()">💼<span>الوظائف</span></button>
@@ -185,7 +169,6 @@
     <button class="mobile-tab" id="mobileAdminTab" style="display:none;" onclick="switchView('admin')">⚙️<span>الإدارة</span></button>
   </nav>
 
-  <!-- استدعاء ملفات المنطق البرمجي بالترتيب -->
   <script type="module" src="afaq-ux.js"></script>
   <script type="module" src="admin-panel.js"></script>
   <script type="module" src="courses-system.js"></script>
