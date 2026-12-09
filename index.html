@@ -29,7 +29,7 @@
   }
   </script>
 
-  <link rel="manifest" href="./manifest.json?v=31" />
+  <link rel="manifest" href="./manifest.json?v=32" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,8 +38,9 @@
   <link rel="stylesheet" href="./css/styles.css?v=28" />
   <link rel="stylesheet" href="./css/step3.css?v=28" />
   <link rel="stylesheet" href="./css/courses-cert.css?v=28" />
-  <link rel="stylesheet" href="./css/afaq-pro.css?v=31" />
-  <link rel="stylesheet" href="./css/afaq-v31.css?v=31" />
+  <link rel="stylesheet" href="./css/afaq-pro.css?v=32" />
+  <link rel="stylesheet" href="./css/afaq-v31.css?v=32" />
+  <link rel="stylesheet" href="./css/afaq-refresh.css?v=32" />
 </head>
 <body>
   <header class="top-bar">
@@ -215,9 +216,6 @@
     </div>
   </div>
 
-  <div id="liveClassroomModal" class="modal hidden">
-    <div id="liveClassroomShell" class="modal-box live-room-box"></div>
-  </div>
 
   <div id="afaqLightboxModal" class="modal hidden">
     <div class="modal-box" style="max-width:680px;background:#0B1F3A;color:#fff;padding:12px">
@@ -233,13 +231,12 @@
 
   <script>
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=31").catch(function () {});
+      navigator.serviceWorker.register("./sw.js?v=32").catch(function () {});
     }
   </script>
-  <script src="./js/modules/afaq-ux.js?v=31"></script>
-  <script type="module" src="./js/app.js?v=31"></script>
-  <script type="module" src="./js/modules/live-classroom.js?v=31"></script>
-  <script type="module" src="./js/modules/admin-panel.js?v=31"></script>
-  <script type="module" src="./js/modules/pro-studios.js?v=31"></script>
+  <script src="./js/modules/afaq-ux.js?v=32"></script>
+  <script type="module" src="./js/app.js?v=32"></script>
+  <script type="module" src="./js/modules/admin-panel.js?v=32"></script>
+  <script type="module" src="./js/modules/pro-studios.js?v=32"></script>
 </body>
 </html>
