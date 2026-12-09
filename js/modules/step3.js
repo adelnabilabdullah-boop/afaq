@@ -1,5 +1,5 @@
-// ===== النواة الرئيسية الموحّدة لـ step3 (v33): إلغاء الفيديو واللايف نهائياً + جروبات واتساب الكورسات + شارة حالة الوظائف (مفتوحة/مكتملة) =====
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=33";
+// ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + الـ 25 وظيفة المنتهية + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=31";
 import {
   doc,
   getDoc,
@@ -28,11 +28,14 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=33";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=33";
-import { renderAccountExtrasView } from "./account-admin.js?v=33";
+} from "../data/catalog.js?v=31";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=31";
+import { renderAccountExtrasView } from "./account-admin.js?v=31";
 import {
   injectCourseModals,
+  ensureCourseGroupAndJoin,
+  getCourseGroupWriteState,
+  toggleCourseGroupLock,
   openCourseBookingModalV2,
   confirmPendingCourseBooking,
   handleTraineeCancelBooking,
@@ -46,7 +49,7 @@ import {
   deductTrainerPendingBalance,
   toggleCourseFundsFreeze,
   parseCairoDateTimeMs
-} from "./courses-system.js?v=33";
+} from "./courses-system.js?v=31";
 import {
   openSingleCVPreview as openSingleCVPreviewExtra,
   openPublicCVByUid as openPublicCVByUidExtra,
@@ -60,7 +63,7 @@ import {
   openAtsModal as openAtsModalExtra,
   handleBulkPrintCVs,
   handleExportExcel
-} from "./step3-extra.js?v=33";
+} from "./step3-extra.js?v=31";
 
 const TRAINER_TITLE_OPTIONS = ["المدرب", "المدرب الدكتور", "الدكتور", "المهندس", "الأستاذ", "الخبير"];
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
@@ -76,16 +79,16 @@ const REPORT_REASONS_BY_CATEGORY = {
       "طلب دفع أموال خارج منصة آفاق / تحايل على الدفع",
       "إلغاء أو تأجيل محاضرة بدون إخطار مسبق",
       "المحتوى العلمي مخالف لوصف الكورس المعلن",
-      "عدم الالتزام بوضع لوجو آفاق أو بنر القاعة",
-      "سوء معاملة أو إساءة في جروب الكورس",
+      "عدم الالتزام بوضع لوجو آفاق في الأونلاين أو البنر في الأوفلاين",
+      "سوء معاملة أو إساءة داخل القاعة أو الشات الجماعي",
       "سبب آخر (يرجى التوضيح بالتفاصيل)"
     ],
     en: [
       "Requesting off-platform payment outside Afaq",
       "Canceling or delaying class without prior notice",
       "Course content does not match description",
-      "Missing Afaq logo or hall banner",
-      "Misconduct in course group",
+      "Missing Afaq logo (online) or banner (offline)",
+      "Misconduct in live session or group chat",
       "Other (explain in details)"
     ]
   },
@@ -114,14 +117,14 @@ const REPORT_REASONS_BY_CATEGORY = {
     titleEn: "🚩 Report User (Applicant / Trainee)",
     ar: [
       "بيانات مزورة أو انتحال صفة في الـ CV",
-      "إزعاج أو إساءة لفظية في الشات",
+      "إزعاج أو إساءة لفظية في الشات أو المحاضرة",
       "تخلف متكرر عن مواعيد المقابلات بعد تأكيد الحضور",
       "نشر محتوى غير لائق أو إعلانات مخالفة",
       "سبب آخر (يرجى التوضيح بالتفاصيل)"
     ],
     en: [
       "Falsified CV data or impersonation",
-      "Harassment or verbal abuse in chat",
+      "Harassment or verbal abuse in chat or class",
       "Repeated interview no-shows after confirmation",
       "Inappropriate content or violating posts",
       "Other (explain in details)"
@@ -146,7 +149,7 @@ const s = {
   selectedJobSpec: null,
   jobsPageLimit: JOBS_BATCH_SIZE,
   accountSubTab: "portfolio",
-  adminSubTab: "verify",
+  adminSubTab: "live",
   walletPrefillAmount: 0,
   walletPrefillReason: "",
   cvTheme: localStorage.getItem("afaq_cv_theme") || "navy",
@@ -182,6 +185,7 @@ const s = {
   jobs: [],
   reviews: [],
   banners: [],
+  liveSessions: [],
   urgentBanner: { active: false, text: "" },
   myApplications: [],
   appliedJobIds: new Set(),
@@ -205,6 +209,17 @@ const s = {
   currentAtsJob: null,
   currentAtsApplicants: [],
   selectedAtsIds: new Set(),
+  liveRoom: {
+    course: null,
+    bookingId: null,
+    isHost: false,
+    practiceMode: false,
+    stream: null,
+    unsub: null,
+    attendTimer: null,
+    attendedSec: 0,
+    micMuted: false
+  },
   tempPhotoBase64: "",
   tempWalletProofBase64: "",
   tempEntityLogoBase64: "",
@@ -269,6 +284,7 @@ function requireVerifiedAccount() {
   return false;
 }
 
+// ===== العملة + مجانية المكاتب + الأسعار + قفل الـ 3 ساعات بتوقيت القاهرة =====
 const getCurrency = () => (s.transferSettings?.currencySymbol || "").trim() || core()?.t("egp") || "ج.م";
 const isSubscriptionsFreeNow = () => s.transferSettings?.subscriptionsFreeNow !== false && s.transferSettings?.officesFreeMode !== false;
 const getTrialDays = () => (s.transferSettings.freeTrialEnabled === false ? 0 : Math.max(0, Number(s.transferSettings.freeTrialDays ?? 15)));
@@ -300,7 +316,6 @@ function getCourseStartAtMs(course) {
 export function getCourseRegistrationStatus(course) {
   if (!course) return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
   if (course.cancelled) return { closed: true, started: true, hoursLeft: 0, labelAr: "⛔ ملغي", labelEn: "Cancelled" };
-  if (course.isFull || course.registrationClosed) return { closed: true, started: false, hoursLeft: 0, labelAr: "✅ تم — اكتمل العدد", labelEn: "✅ Closed — Full" };
   if (course.completedDemo) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم التنفيذ — انتهى الكورس", labelEn: "✅ Completed" };
 
   const startMs = getCourseStartAtMs(course);
@@ -335,7 +350,7 @@ function formatCourseModeLine(c) {
   const loc = core().getLocalizedText(c.trainingLocation) || c.location || "";
   if (c.deliveryMode === "offline") return isAr ? `📍 أوفلاين (حضوري)${loc ? ` — ${loc}` : ""}` : `📍 Offline${loc ? ` — ${loc}` : ""}`;
   if (c.deliveryMode === "hybrid") return isAr ? `🔄 هجين (أونلاين + حضوري)${loc ? ` — ${loc}` : ""}` : `🔄 Hybrid${loc ? ` — ${loc}` : ""}`;
-  return isAr ? "💬 أونلاين (متابعة عبر جروب واتساب الكورس)" : "💬 Online (Course WhatsApp Group)";
+  return isAr ? "🎥 أونلاين (قاعة آفاق اللايف)" : "🎥 Online (Afaq Live)";
 }
 
 function canPostOfficeAd(targetType = "") {
@@ -383,7 +398,7 @@ function sortOfficesByRating(list) {
     const avgB = sb.count > 0 ? sb.avg : Number(b.ratingAvg || 0);
     if (avgB !== avgA) return avgB - avgA;
     const cntA = sa.count > 0 ? sa.count : Number(a.ratingCount || 0);
-    const cntB = sa.count > 0 ? sa.count : Number(b.ratingCount || 0);
+    const cntB = sb.count > 0 ? sb.count : Number(b.ratingCount || 0);
     if (cntB !== cntA) return cntB - cntA;
     const diffVer = (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
     if (diffVer !== 0) return diffVer;
@@ -546,10 +561,111 @@ function getReqStatusBadge(status) {
   return `<span class="status-badge ${cls}">${core().t(key)}</span>`;
 }
 
+// ===== التحويل الفوري للمحفظة مع تعبئة المبلغ الناقص تلقائياً =====
 function openWalletWithPrefill(amount = 0, reason = "") {
   s.walletPrefillAmount = Math.max(0, Math.ceil(Number(amount || 0)));
   s.walletPrefillReason = String(reason || "").trim();
   openAccountWithTab("wallet");
+}
+
+// ===== القاعة اللايف الموحّدة (v29: فتح تلقائي قبل المحاضرة بـ 3 ساعات + مراقب تأخر المدرب) =====
+function pickNearestLecture(course) {
+  const sched = Array.isArray(course?.schedule) ? course.schedule : [];
+  const now = Date.now();
+  if (sched.length) {
+    const active = sched.find((l) => {
+      const sMs = Number(l.startAtMs || parseCairoDateTimeMs(l.date, l.timeFrom || course.timeFrom));
+      const eMs = Number(l.endAtMs || (sMs ? sMs + 3 * 3600000 : 0));
+      return eMs > now - 30 * 60000;
+    });
+    const chosen = active || sched[0];
+    const startAtMs = Number(chosen.startAtMs || parseCairoDateTimeMs(chosen.date, chosen.timeFrom || course.timeFrom));
+    return {
+      sessionId: chosen.sessionId || `course_${course.id}_lec_${chosen.number || 1}`,
+      lectureTitle: chosen.title || "المحاضرة المباشرة",
+      lectureNumber: chosen.number || 1,
+      scheduledDate: chosen.date || course.startDate || "",
+      startTime: chosen.timeFrom || course.timeFrom || "20:00",
+      endTime: chosen.timeTo || course.timeTo || "22:00",
+      startAtMs
+    };
+  }
+  return {
+    sessionId: `course_${course.id}_lec_1`,
+    lectureTitle: "المحاضرة المباشرة",
+    lectureNumber: 1,
+    scheduledDate: course?.startDate || "",
+    startTime: course?.timeFrom || "20:00",
+    endTime: course?.timeTo || "22:00",
+    startAtMs: getCourseStartAtMs(course)
+  };
+}
+
+async function openLiveClassroomModal(course, options = {}) {
+  const user = core()?.state?.user;
+  if (!user) {
+    core().showToast(core().t("loginRequired"));
+    document.getElementById("authModal")?.classList.remove("hidden");
+    return;
+  }
+  const titleAr = core().getLocalizedText(course?.title, "ar") || core().getLocalizedText(course?.title) || "محاضرة آفاق المباشرة";
+  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
+
+  if (options.practiceMode) {
+    await mod.launchCourseLiveSession({
+      sessionId: `test_rehearsal_${user.uid}`,
+      courseId: "test_mode",
+      courseTitle: `🧪 وضع تجريبي للبث — ${titleAr}`,
+      lectureTitle: "اختبار الكاميرا والمايك والبرزنتيشن بلوجو آفاق (خاص بالمدرب)",
+      lectureNumber: 0,
+      status: "test"
+    });
+    return;
+  }
+
+  const lec = pickNearestLecture(course);
+  const sid = options.sessionId || lec.sessionId;
+  const isHost = Boolean(options.isHost || isAdminOrStaff() || course?.trainerId === user.uid);
+
+  if (isHost) {
+    await mod.launchCourseLiveSession({
+      sessionId: sid,
+      courseId: course.id,
+      courseTitle: titleAr,
+      lectureTitle: lec.lectureTitle,
+      lectureNumber: lec.lectureNumber,
+      scheduledDate: lec.scheduledDate,
+      startTime: lec.startTime,
+      endTime: lec.endTime,
+      startAtMs: lec.startAtMs,
+      trainerId: course.trainerId || user.uid,
+      trainerName: course.providerName || core().state.userData?.name || "المحاضر",
+      trainerPhone: course.trainerPhone || core().state.userData?.portfolio?.phone || "",
+      presentationUrl: course.presentationUrl || "",
+      status: "live"
+    });
+    return;
+  }
+
+  const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
+  const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
+  if (canAutoOpen) {
+    await mod.openLiveClassroom(sid, {
+      courseId: course.id,
+      courseTitle: titleAr,
+      lectureTitle: lec.lectureTitle,
+      scheduledDate: lec.scheduledDate,
+      startTime: lec.startTime,
+      startAtMs: lec.startAtMs,
+      trainerId: course.trainerId || "",
+      trainerName: course.providerName || "المدرب",
+      trainerPhone: course.trainerPhone || "",
+      bookingId: options.bookingId || ""
+    });
+  } else {
+    const hrsLeft = Math.ceil((lec.startAtMs - Date.now()) / 3600000);
+    core().showToast(`⏳ تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات (متبقي حوالي ${hrsLeft} ساعة على الموعد).`);
+  }
 }
 
 function openInquiryChat(topicText = "") {
@@ -571,7 +687,8 @@ function openInquiryChat(topicText = "") {
 function getExtraCtx() {
   return {
     core, s, isSuperAdmin, requireVerifiedAccount, formatCourseProviderLine,
-    mergeUserCertificates, formatDateShort, getCoursesCtx, getReqStatusBadge
+    mergeUserCertificates, formatDateShort, getCourseGroupWriteState,
+    toggleCourseGroupLock, getCoursesCtx, getReqStatusBadge
   };
 }
 const openSingleCVPreview = (portfolio, email = "", afaqCerts = [], ownerUid = "") => openSingleCVPreviewExtra(portfolio, email, afaqCerts, ownerUid, getExtraCtx());
@@ -620,7 +737,7 @@ function updateTrainerCreditPreview() {
   if (prevBox) {
     prevBox.textContent = isCenter
       ? `سيظهر على الكورس والشهادة: آفاق للتدريب بالشراكة مع ${nameVal} (${mode === "offline" ? "أوفلاين" : mode === "hybrid" ? "هجين" : "أونلاين"})`
-      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} — أونلاين (متابعة عبر جروب واتساب الكورس الرسمي)`;
+      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} — أونلاين فقط داخل قاعة آفاق اللايف (بلوجو آفاق الإجباري)`;
   }
 
   const depNote = document.getElementById("trainerCourseNoteBox");
@@ -628,21 +745,21 @@ function updateTrainerCreditPreview() {
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
       • يُخصم مبلغ جدية <b>${getTrainerDepositEGP()} ${cur}</b> من المحفظة عند الإرسال + عمولة آفاق <b>${getCourseCommissionPct()}%</b>.<br/>
       • <b>قاعدة الإلغاء:</b> إذا ألغى المدرب/الأكاديمية الكورس في أي وقت ← <b>يُخصم مبلغ الجدية 100% وينزل تقييم إداري (1★)</b>. ولو رفضت الإدارة يُرد 100%.<br/>
-      • يُغلق الاشتراك تلقائياً قبل البدء بـ <b>3 ساعات</b> (توقيت القاهرة) ويُنسّق التدريب عبر <b>جروب واتساب الكورس</b>.`;
+      • يُغلق الاشتراك وتُفتح القاعة اللايف تلقائياً قبل البدء بـ <b>3 ساعات</b> (توقيت القاهرة).`;
   }
 
   const brandBox = document.getElementById("trBrandingConditionBox");
   if (brandBox) {
     brandBox.innerHTML = isOffline
       ? `<strong>📢 التزام إجباري للكورس الأوفلاين:</strong> يلتزم <b>${entityWord}</b> بطباعة وتعليق <b>بنر منصة آفاق الرسمي</b> في القاعة، ورفع <b>صور وفيديوهات</b> من المحاضرة لإدارة آفاق، وتأكيد حضور المتدربين قبل اعتماد الشهادات.`
-      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> على المادة العلمية والـ PDF، وتُدار المتابعة عبر <b>جروب واتساب الكورس</b> بإشراف آفاق.`;
+      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> تلقائياً على شرائح البريزنتيشن والـ PDF داخل القاعة.`;
   }
 
   const lblAgree = document.getElementById("lblTrBrandingAgree");
   if (lblAgree) {
     lblAgree.textContent = isOffline
       ? "أتعهد بتعليق بنر منصة آفاق في القاعة ورفع صور وفيديوهات المحاضرة *"
-      : "أوافق على وضع لوجو منصة آفاق ومتابعة المتدربين عبر جروب واتساب الكورس *";
+      : "أوافق على وضع لوجو منصة آفاق الإجباري على البرزنتيشن والقاعة الأونلاين *";
   }
 }
 
@@ -946,12 +1063,11 @@ function injectElements() {
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">نظام الحضور / Mode</label>
-                  <select id="inpHomeDeliveryMode" class="select-input"><option value="online">💬 أونلاين (متابعة عبر جروب واتساب)</option><option value="offline">📍 أوفلاين / حضوري</option><option value="hybrid">🔄 هجين (أونلاين + حضوري)</option></select>
+                  <select id="inpHomeDeliveryMode" class="select-input"><option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option><option value="offline">📍 أوفلاين / حضوري</option><option value="hybrid">🔄 هجين (أونلاين + حضوري)</option></select>
                 </div>
                 <div class="form-group"><label class="form-label">المدة / Duration</label><input type="text" id="inpHomeDuration" class="input" placeholder="أسبوعين / 4 محاضرات" /></div>
               </div>
               <div id="homeLocationWrap" class="form-group"><label class="form-label">📍 مكان التدريب (للكورس الأوفلاين)</label><input type="text" id="inpHomeLocation" class="input" placeholder="العنوان أو اسم قاعة/مركز التدريب..." /></div>
-              <div class="form-group"><label class="form-label">🟢 رابط جروب واتساب الكورس الرسمي (يظهر للمتدربين المؤكدين)</label><input type="url" id="inpHomeWhatsappGroup" class="input" dir="ltr" placeholder="https://chat.whatsapp.com/..." /></div>
               <div class="form-row">
                 <div class="form-group"><label class="form-label">تاريخ البدء</label><input type="date" id="inpHomeStart" class="input" value="2027-01-15" /></div>
                 <div class="form-group"><label class="form-label">ساعة البدء (بتوقيت القاهرة)</label><input type="time" id="inpHomeStartTime" class="input" value="20:00" /></div>
@@ -978,7 +1094,7 @@ function injectElements() {
             <div class="form-group">
               <label class="form-label">نوع المُقدّم</label>
               <select id="inpTrType" class="select-input">
-                <option value="trainer">مدرب حر (أونلاين فقط — متابعة عبر جروب واتساب الكورس)</option>
+                <option value="trainer">مدرب حر (أونلاين فقط — الشهادة باسم منصة آفاق)</option>
                 <option value="center">مركز تدريب / أكاديمية (أونلاين وأوفلاين بالشراكة)</option>
               </select>
             </div>
@@ -988,7 +1104,7 @@ function injectElements() {
               <div class="form-group">
                 <label class="form-label">نظام الكورس</label>
                 <select id="inpTrDeliveryMode" class="select-input">
-                  <option value="online">💬 أونلاين (متابعة عبر جروب واتساب)</option>
+                  <option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option>
                   <option value="offline">📍 أوفلاين / حضوري (للمراكز فقط)</option>
                   <option value="hybrid">🔄 هجين (للمراكز فقط)</option>
                 </select>
@@ -996,7 +1112,6 @@ function injectElements() {
               <div class="form-group"><label class="form-label" id="lblTrDur"></label><input type="text" id="inpTrDur" class="input" placeholder="مثال: أسبوعين (سبت واثنين)" required /></div>
             </div>
             <div id="trLocationWrap" class="form-group hidden"><label class="form-label">📍 مكان التدريب / العنوان التفصيلي (إلزامي للأوفلاين) *</label><input type="text" id="inpTrLocation" class="input" placeholder="مثال: القاهرة - مدينة نصر - قاعة ..." /></div>
-            <div class="form-group"><label class="form-label">🟢 رابط جروب واتساب الكورس (اختياري — أو تنشئه الإدارة)</label><input type="url" id="inpTrWhatsappGroup" class="input" dir="ltr" placeholder="https://chat.whatsapp.com/..." /></div>
             <div id="trCreditPreview" class="note-box" style="margin-top:-2px;margin-bottom:10px;font-weight:800"></div>
             <div class="form-group"><label class="form-label" id="lblTrTitle"></label><input type="text" id="inpTrTitle" class="input" required /></div>
             <div class="form-row">
@@ -1134,6 +1249,10 @@ function openJobsWithTab(subTab, viewMode = "all") {
 
 function navigateFromNotification(route) {
   if (!route || !route.tab) { core().openTab("home"); return; }
+  if (route.liveSessionId && window.AfaqLiveRoom?.openLiveClassroom) {
+    window.AfaqLiveRoom.openLiveClassroom(route.liveSessionId);
+    return;
+  }
   if (route.supportUid !== undefined && window.AfaqStudios?.openSupportChatThread) {
     window.AfaqStudios.openSupportChatThread(route.supportUid || core().state.user?.uid || "", route.supportName || "الدعم الفني");
     return;
@@ -1190,7 +1309,7 @@ function getCoursesCtx() {
     core, s, isSuperAdmin, isAdminOrStaff, getCurrency, getCourseCommissionPct,
     getCourseRegistrationStatus, isCourseRegistrationClosed,
     formatCourseProviderLine, formatCourseModeLine, getEffectiveCourses,
-    openChatThread, openAccountWithTab, openWalletWithPrefill, openInquiryChat, loadAllData
+    openChatThread, openAccountWithTab, openWalletWithPrefill, openLiveClassroomModal, openInquiryChat, loadAllData
   };
 }
 
@@ -1201,14 +1320,14 @@ function getHomeCtx() {
     getCourseRegistrationStatus, isCourseRegistrationClosed, getFeaturedPlanPrice,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType, getOfficeRatingStats, getOfficeReviews,
     sortOfficesByRating, getTopRatedEntities, isEntitySubscribed, canUserRateTrainer, submitOfficeReview,
-    deleteOfficeReview, formatCourseModeLine, openReportModal, openImageLightbox,
+    deleteOfficeReview, formatCourseModeLine, openReportModal, openImageLightbox, openLiveClassroomModal,
     openInquiryChat, openSingleCVPreview, compressImageFile, openWalletWithPrefill,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab, openManpowerModal, openHomePostModal,
     openTrainerCourseModal,
     openCourseBookingModal: (course) => {
       if (!requireVerifiedAccount()) return;
       if (isCourseRegistrationClosed(course)) {
-        core().showToast("✅ تم — أُغلق باب الاشتراك في هذا الكورس.");
+        core().showToast("✅ تم — أُغلق باب الاشتراك في هذا الكورس (آخر موعد قبل البدء بـ 3 ساعات).");
         return;
       }
       openCourseBookingModalV2(course, getCoursesCtx());
@@ -1226,7 +1345,7 @@ function getAccountAdminCtx() {
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine, formatCourseModeLine,
     openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, openOrCreateManpowerChat,
     getEffectiveCourses, mergeUserCertificates, getCoursesCtx, openCertificateA4Modal, openHardcopyCertModal,
-    openTrainerAttendanceDashboard, openFeaturePlanModal, openPostJobModal,
+    openTrainerAttendanceDashboard, openLiveClassroomModal, openFeaturePlanModal, openPostJobModal,
     openInquiryChat, openWalletWithPrefill,
     handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone, loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   };
@@ -1253,6 +1372,7 @@ function openManpowerModal() {
   document.getElementById("manpowerModal").classList.remove("hidden");
 }
 
+// إرسال طلب عمالة + فتح شات متابعة مباشر مربوط برقم الطلب فوراً
 async function handleManpowerSubmit(e) {
   e.preventDefault();
   if (!requireVerifiedAccount()) return;
@@ -1307,9 +1427,6 @@ function openAdminEditCourseModal(course, approveOnSave = false) {
   document.getElementById("inpHomeProvider").value = pType === "afaq" ? "" : (course.providerName || "");
   document.getElementById("inpHomeDeliveryMode").value = course.deliveryMode || "online";
   document.getElementById("inpHomeLocation").value = getLocalizedText(course.trainingLocation) || course.location || "";
-  if (document.getElementById("inpHomeWhatsappGroup")) {
-    document.getElementById("inpHomeWhatsappGroup").value = course.whatsappGroupUrl || "";
-  }
   updateAdminCourseProviderFields();
 
   document.getElementById("inpHomeTitle").value = getLocalizedText(course.title);
@@ -1401,7 +1518,6 @@ async function handleHomePostSubmit(e) {
       const rawProv = document.getElementById("inpHomeProvider").value.trim();
       const startD = document.getElementById("inpHomeStart").value || "2027-01-15";
       const startT = document.getElementById("inpHomeStartTime")?.value || "20:00";
-      const waGroup = (document.getElementById("inpHomeWhatsappGroup")?.value || "").trim();
       payload.providerType = pType;
       payload.trainerTitle = pType === "trainer" ? (document.getElementById("inpHomeTrainerTitle").value || "المدرب") : "";
       payload.providerName = pType === "afaq" ? "آفاق للتدريب | Afaq" : (rawProv || "آفاق للتدريب | Afaq");
@@ -1409,7 +1525,6 @@ async function handleHomePostSubmit(e) {
       payload.deliveryMode = deliveryMode;
       payload.trainingLocation = locBi;
       payload.location = locRaw;
-      payload.whatsappGroupUrl = waGroup;
       payload.startDate = startD;
       payload.timeFrom = startT;
       payload.startAtMs = parseCairoDateTimeMs(startD, startT);
@@ -1419,20 +1534,24 @@ async function handleHomePostSubmit(e) {
       payload.duration = durBi;
     }
 
+    let savedId = s.editingCourseId;
     if (s.editingCourseId) {
       await setDoc(doc(db, "home_posts", s.editingCourseId), payload, { merge: true });
       if (s.editingCourseMeta?.approveOnSave && s.editingCourseMeta?.trainerId) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
           titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وتفعيل جروب الواتساب الخاص به.`, bodyEn: `Course (${titleBi.en}) is now live.`,
-          route: { tab: "requests" }
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به.`, bodyEn: `Course (${titleBi.en}) is now live.`,
+          route: { tab: "account" }
         });
       }
+      if (type === "course") await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: s.editingCourseMeta?.trainerId || state.user.uid }, s.editingCourseMeta?.trainerId || state.user.uid, payload.providerName, true);
       s.editingCourseId = null;
       s.editingCourseMeta = null;
     } else {
-      await addDoc(collection(db, "home_posts"), payload);
+      const docRef = await addDoc(collection(db, "home_posts"), payload);
+      savedId = docRef.id;
+      if (type === "course") await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: state.user.uid }, state.user.uid, payload.providerName, true);
     }
     document.getElementById("inpHomeType").disabled = false;
     document.getElementById("homePostModal").classList.add("hidden");
@@ -1476,7 +1595,6 @@ async function handleTrainerCourseSubmit(e) {
   const deliveryMode = isLockedTrainer ? "online" : (document.getElementById("inpTrDeliveryMode").value || "online");
   const isOffline = deliveryMode === "offline" || deliveryMode === "hybrid";
   const trainingLocRaw = isOffline ? (document.getElementById("inpTrLocation").value || "").trim() : "";
-  const waGroupUrl = (document.getElementById("inpTrWhatsappGroup")?.value || "").trim();
 
   if (isOffline && !trainingLocRaw) return showToast("يرجى كتابة مكان وعنوان التدريب للكورس الأوفلاين.");
   if (!document.getElementById("chkTrBrandingAgree")?.checked) return showToast("يرجى الموافقة على شرط الهوية البصرية لمنصة آفاق.");
@@ -1530,7 +1648,7 @@ async function handleTrainerCourseSubmit(e) {
 
     const brandingTermText = isOffline
       ? "تعهّد بتعليق بنر منصة آفاق الرسمي في القاعة ورفع صور وفيديوهات المحاضرة والموافقة على حضور مراقب جودة من آفاق"
-      : "تعهّد بوضع لوجو منصة آفاق ومتابعة المتدربين عبر جروب واتساب الكورس";
+      : "تعهّد بوضع لوجو منصة آفاق الإجباري على البرزنتيشن والقاعة الأونلاين";
 
     await addDoc(collection(db, "home_posts"), {
       type: "course", category: "courses", approvalStatus: "pending", cancelled: false,
@@ -1538,7 +1656,6 @@ async function handleTrainerCourseSubmit(e) {
       trainerPhone: state.userData?.portfolio?.phone || state.userData?.phone || "",
       providerType, trainerTitle, providerName, providerDisplay: "", deliveryMode,
       trainingLocation: locBi, location: trainingLocRaw,
-      whatsappGroupUrl: waGroupUrl,
       offlineObserverAgreed: isOffline,
       brandingTermsAccepted: true, brandingTermText,
       depositPaidEGP: depositNeeded, depositRefunded: false, depositForfeited: false,
@@ -1744,9 +1861,7 @@ function renderJobsListContent(searchQ = "") {
       ...filtered.filter((j) => Boolean(j.isClosed || j.closedDemo))
     ];
     const visibleAfaq = orderedAfaq.slice(0, s.jobsPageLimit);
-    const openCount = orderedAfaq.filter((j) => !(j.isClosed || j.closedDemo)).length;
-    const closedCount = orderedAfaq.length - openCount;
-    const afaqCountHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي الوظائف: <b>${orderedAfaq.length}</b> (<span style="color:#15803D;font-weight:800">🟢 مفتوحة: ${openCount}</span> • <span style="color:#64748B;font-weight:800">✅ مكتملة: ${closedCount}</span>)</div>`;
+    const afaqCountHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي الوظائف: <b>${orderedAfaq.length}</b> (معروض ${visibleAfaq.length})</div>`;
     const afaqLoadMoreHtml = orderedAfaq.length > visibleAfaq.length
       ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, orderedAfaq.length - visibleAfaq.length)}) — متبقي ${orderedAfaq.length - visibleAfaq.length}</button></div>`
       : "";
@@ -1758,18 +1873,12 @@ function renderJobsListContent(searchQ = "") {
       const timeStr = job.createdAtMs ? relTime(job.createdAtMs, state.lang) : "";
       const titleStr = getLocalizedText(job.title);
       const salaryStr = getLocalizedText(job.salary).trim();
-      const statusBadgeHtml = isClosed
-        ? `<span class="job-state-pill closed">✅ ${isAr ? "اكتمل العدد — أُغلق التقديم" : "Filled — Closed"}</span>`
-        : `<span class="job-state-pill open">🟢 ${isAr ? "التقديم متاح ومفتوح" : "Open for Applications"}</span>`;
-
       return `
         <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : isClosed ? "opacity:0.94;background:#F8FAFC" : ""}">
           <div class="job-card-head">
             <div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">
-                ${statusBadgeHtml}
-                ${featured ? `<span class="featured-ribbon">⭐ إعلان مميز</span>` : ""}
-              </div>
+              ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+              ${isClosed ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم التوظيف — أُغلق التقديم" : "Filled — Closed"}</span>` : ""}
               <div class="job-title">${escapeHtml(titleStr)}</div>
               <div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div>
             </div>
@@ -1787,7 +1896,6 @@ function renderJobsListContent(searchQ = "") {
               ? `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم استيفاء العدد وإغلاق هذه الوظيفة بنجاح" : "Position successfully filled"}</span>`
               : `${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-afaq" data-id="${job.id}">${t("applyNow")}</button>`}
                  <button class="btn-report-sm btn-rep-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}" data-owner="${job.posterId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>`}
-            ${isSuperAdmin() && !job.isSeed ? `<button class="btn-outline btn-sm btn-toggle-job-closed" data-id="${job.id}" data-closed="${isClosed ? "1" : "0"}">${isClosed ? "🟢 إعادة فتح التقديم" : "✅ إغلاق (اكتمل العدد)"}</button>` : ""}
             ${isSuperAdmin() && !job.isSeed && !featured && !isClosed ? `<button class="btn-gold btn-sm btn-feat-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
             ${isSuperAdmin() && !job.isSeed ? `<button class="btn-danger-outline btn-del-job" data-id="${job.id}">${t("deleteBtn")}</button>` : ""}
           </div>
@@ -1798,12 +1906,6 @@ function renderJobsListContent(searchQ = "") {
     document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
     document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
     listEl.querySelectorAll(".btn-apply-afaq").forEach((btn) => btn.addEventListener("click", () => handleApply(btn.dataset.id, "afaq", btn)));
-    listEl.querySelectorAll(".btn-toggle-job-closed").forEach((btn) => btn.addEventListener("click", async () => {
-      const nextClosed = btn.dataset.closed !== "1";
-      await updateDoc(doc(db, "jobs", btn.dataset.id), { isClosed: nextClosed });
-      core().showToast(nextClosed ? "تم إغلاق الوظيفة (اكتمل العدد) ✅" : "تم إعادة فتح الوظيفة للتقديم 🟢");
-      await loadAllData();
-    }));
     listEl.querySelectorAll(".btn-feat-job").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
     listEl.querySelectorAll(".btn-rep-job").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "afaq_job", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "jobs" })));
     listEl.querySelectorAll(".btn-del-job").forEach((btn) => btn.addEventListener("click", async () => {
@@ -1822,6 +1924,7 @@ function renderJobsListContent(searchQ = "") {
     ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, filtered.length - visibleList.length)}) — متبقي ${filtered.length - visibleList.length}</button></div>`
     : "";
 
+  // تبويب الباحثون عن عمل (مفتوح للجميع + تحميل تدريجي 25)
   listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((sk, idx) => {
     const pf = sk.portfolio || {};
     const name = escapeHtml(getLocalizedText(pf.fullName) || getLocalizedText(sk.posterName));
@@ -1983,7 +2086,7 @@ async function handlePostJobSubmit(e) {
       });
     } else if (s.postModalMode === "afaq") {
       await addDoc(collection(db, "jobs"), {
-        category: "afaq", isClosed: false, posterId: state.user.uid, posterName: { ar: "منصة آفاق | Afaq", en: "Afaq Platform" }, posterVerified: true,
+        category: "afaq", posterId: state.user.uid, posterName: { ar: "منصة آفاق | Afaq", en: "Afaq Platform" }, posterVerified: true,
         specialty: spec, title: titleBi, country: countryBi, salary: salaryBi, requirements: reqsBi,
         ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
@@ -2017,10 +2120,6 @@ async function handleApply(itemId, source, btnEl) {
   const allTargets = source === "agency" ? [...s.agencyPosts, ...SEED_AGENCY_POSTS] : [...s.jobs, ...SEED_AFAQ_JOBS];
   const item = allTargets.find((x) => x.id === itemId);
   if (!item) return;
-  if (item.isClosed || item.closedDemo) {
-    showToast("✅ تم — اكتمل العدد وأُغلق التقديم على هذه الوظيفة.");
-    return;
-  }
 
   btnEl.disabled = true;
   try {
@@ -2081,9 +2180,10 @@ function renderRequestsTab() {
           ${c.cancelled ? `<span class="status-badge status-cancelled">ملغي</span>` : getReqStatusBadge(c.approvalStatus || "pending")}
         </div>
         ${c.approvalStatus === "approved" && !c.cancelled ? `<div class="actions-row" style="flex-wrap:wrap">
-          <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 المتدربون والحضور والشهادات</button>
-          ${c.whatsappGroupUrl ? `<a class="btn-wa-group btn-sm" href="${escapeHtml(c.whatsappGroupUrl)}" target="_blank" rel="noopener">🟢 جروب واتساب الكورس</a>` : ""}
+          <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 الحضور والشهادات والبنر</button>
+          ${c.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-host-live" data-cid="${c.id}">🎥 القاعة اللايف</button><button class="btn-outline btn-sm btn-open-host-test" data-cid="${c.id}">🧪 بث تجريبي</button>` : ""}
           ${isOff ? `<button class="btn-gold btn-sm btn-open-host-offmedia" data-cid="${c.id}" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">📸 صور وفيديو الأوفلاين</button>` : ""}
+          <button class="btn-outline btn-sm btn-open-host-group" data-cid="${c.id}">💬 الشات الجماعي</button>
         </div>` : ""}
       </div>`;
     }).join("")}</div>` : ""}
@@ -2093,7 +2193,6 @@ function renderRequestsTab() {
       const isApproved = w.status === "approved";
       const linkedCrs = getEffectiveCourses().find((c) => c.id === w.courseId) || { startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "20:00", startAtMs: w.courseStartAtMs || 0 };
       const regClosed = isCourseRegistrationClosed(linkedCrs);
-      const waGroupUrl = w.whatsappGroupUrl || linkedCrs.whatsappGroupUrl || "";
       const allowedCancel = w.status !== "cancelled" && w.status !== "rejected" && canCancelAtLeast24hBefore(linkedCrs) && w.attendanceStatus !== "attended";
       return `
         <div class="applicant-card" style="margin-top:8px">
@@ -2102,13 +2201,14 @@ function renderRequestsTab() {
               <div style="font-weight:800;color:var(--navy)">${escapeHtml(w.courseTitle)}</div>
               <div class="muted-xs">${w.amountEGP} ${cur} • ${t("courseStarts")} ${escapeHtml(w.courseStartDate || "-")}</div>
               ${w.studentNameEn ? `<div class="muted-xs" dir="ltr" style="text-align:start">Cert Name: ${escapeHtml(w.studentNameEn)}</div>` : ""}
-              ${w.whatsappPhone ? `<div class="muted-xs" style="color:#15803D">🟢 واتساب المسجّل: ${escapeHtml(w.whatsappPhone)}</div>` : ""}
+              ${w.onlineAttendanceMins ? `<div class="muted-xs" style="color:#15803D">⏱️ حضور أونلاين مسجّل: ${w.onlineAttendanceMins} دقيقة</div>` : ""}
             </div>
             ${isPending ? `<span class="status-badge status-pending">${regClosed ? "تم — أُغلق الاشتراك" : "حجز مبدئي لحين الشحن"}</span>` : getReqStatusBadge(w.status)}
           </div>
           <div class="actions-row" style="flex-wrap:wrap">
             ${isPending && !regClosed ? `<button class="btn-gold btn-sm btn-pay-pending-booking" data-wid="${w.id}">💳 دفع وتأكيد الحجز الآن (${w.amountEGP} ${cur})</button>` : ""}
-            ${isApproved && waGroupUrl ? `<a class="btn-wa-group btn-sm" href="${escapeHtml(waGroupUrl)}" target="_blank" rel="noopener">🟢 دخول جروب واتساب الكورس</a>` : isApproved ? `<span class="muted-xs" style="color:#15803D;font-weight:700">✓ تم تسجيل رقم الواتساب الخاص بك وستتم إضافتك لجروب الكورس</span>` : ""}
+            ${isApproved && w.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-student-live" data-wid="${w.id}">🎥 دخول القاعة اللايف (تفتح قبل 3 ساعات)</button>` : ""}
+            ${isApproved ? `<button class="btn-primary btn-sm btn-open-student-group" data-wid="${w.id}">💬 الشات الجماعي للكورس</button>` : ""}
             ${w.certificateCode ? `<button class="btn-gold btn-sm btn-open-booking-cert" data-code="${escapeHtml(w.certificateCode)}">🏅 عرض وطباعة الشهادة (A4)</button>` : ""}
             ${isApproved ? `<button class="btn-report-sm btn-rep-booked-crs" data-cid="${w.courseId || ""}" data-title="${escapeHtml(w.courseTitle || "")}" data-owner="${w.trainerId || ""}">🚩 إبلاغ</button>` : ""}
             ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `إلغاء الحجز (استرداد 85% — خصم 15%)` : t("cancelBookingFreeBtn")}</button>` : ""}
@@ -2150,12 +2250,33 @@ function renderRequestsTab() {
   `;
 
   tab.querySelectorAll(".btn-open-crs-dash").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openTrainerAttendanceDashboard(c, getCoursesCtx()); }));
+  tab.querySelectorAll(".btn-open-host-live").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openLiveClassroomModal(c, { isHost: true }); }));
+  tab.querySelectorAll(".btn-open-host-test").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openLiveClassroomModal(c, { isHost: true, practiceMode: true }); }));
   tab.querySelectorAll(".btn-open-host-offmedia").forEach((btn) => btn.addEventListener("click", () => window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: false })));
+  tab.querySelectorAll(".btn-open-host-group").forEach((btn) => btn.addEventListener("click", async () => {
+    const c = myCourses.find((x) => x.id === btn.dataset.cid);
+    if (!c) return;
+    const chatId = await ensureCourseGroupAndJoin(c, state.user.uid, state.userData?.name || "المدرب", true);
+    if (chatId) { openChatThread(chatId, `🎓 جروب: ${getLocalizedText(c.title)}`); core().openTab("chat"); }
+  }));
   tab.querySelectorAll(".btn-open-my-mp-chat").forEach((btn) => btn.addEventListener("click", () => {
     const m = manpowerReqs.find((x) => x.id === btn.dataset.mpid);
     if (m) openOrCreateManpowerChat(m, true);
   }));
   tab.querySelectorAll(".btn-pay-pending-booking").forEach((btn) => btn.addEventListener("click", () => { const w = bookings.find((x) => x.id === btn.dataset.wid); if (w) confirmPendingCourseBooking(w, getCoursesCtx()); }));
+  tab.querySelectorAll(".btn-open-student-live").forEach((btn) => btn.addEventListener("click", () => {
+    const w = bookings.find((x) => x.id === btn.dataset.wid);
+    if (!w) return;
+    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "20:00", startAtMs: w.courseStartAtMs || 0, trainerId: w.trainerId, providerName: w.providerName };
+    openLiveClassroomModal(crs, { isHost: false, bookingId: w.id });
+  }));
+  tab.querySelectorAll(".btn-open-student-group").forEach((btn) => btn.addEventListener("click", async () => {
+    const w = bookings.find((x) => x.id === btn.dataset.wid);
+    if (!w) return;
+    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, trainerId: w.trainerId, providerName: w.providerName };
+    const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, w.studentNameAr || w.userName, false);
+    if (chatId) { openChatThread(chatId, `🎓 جروب: ${w.courseTitle}`); core().openTab("chat"); }
+  }));
   tab.querySelectorAll(".btn-open-booking-cert").forEach((btn) => btn.addEventListener("click", async () => {
     const code = btn.dataset.code;
     let cert = s.myCertificates.find((x) => x.code === code);
@@ -2187,7 +2308,7 @@ async function loadAllData() {
   renderAccountExtras();
 
   try {
-    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, reviewsSnap, setSnap, bannersSnap, globalSetSnap] = await Promise.all([
+    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, reviewsSnap, setSnap, bannersSnap, liveSnap, globalSetSnap] = await Promise.all([
       getDocs(collection(db, "home_posts")),
       getDocs(collection(db, "agency_pages")),
       getDocs(collection(db, "agency_posts")),
@@ -2195,6 +2316,7 @@ async function loadAllData() {
       getDocs(collection(db, "reviews")),
       getDoc(doc(db, "settings", "transfer_accounts")),
       getDocs(collection(db, "banners")).catch(() => null),
+      getDocs(collection(db, "live_sessions")).catch(() => null),
       getDoc(doc(db, "app_settings", "global")).catch(() => null)
     ]);
     s.homePosts = homeSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
@@ -2204,6 +2326,9 @@ async function loadAllData() {
     s.reviews = reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     if (setSnap.exists()) s.transferSettings = { ...s.transferSettings, ...setSnap.data() };
     s.banners = bannersSnap ? bannersSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
+    s.liveSessions = liveSnap
+      ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => (x.status === "live" || x.status === "scheduled") && (x.isPublic === true || x.isPublicWebinar === true))
+      : [];
     const gSet = globalSetSnap?.exists() ? globalSetSnap.data() : {};
     s.urgentBanner = { active: Boolean(gSet.urgentBannerActive), text: String(gSet.urgentBannerText || "") };
   } catch (err) {
@@ -2300,6 +2425,7 @@ window.AfaqStep3 = {
   reload: loadAllData,
   navigateFromNotification,
   openPublicCVByUid,
+  openLiveClassroomModal,
   openAccountWithTab,
   openWalletWithPrefill,
   openInquiryChat,

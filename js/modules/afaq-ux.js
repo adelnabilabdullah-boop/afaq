@@ -1,520 +1,597 @@
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
+/* ===== Afaq PRO UX Module (v29: Splash + Smart History Back Stack + Offline Guard + AI Support) ===== */
+(function () {
+  if (window.__AFAQ_UX_LOADED__) return;
+  window.__AFAQ_UX_LOADED__ = true;
 
-:root {
-  --primary: #0f172a;
-  --primary-light: #1e293b;
-  --accent: #d97706;
-  --accent-hover: #b45309;
-  --success: #059669;
-  --danger: #dc2626;
-  --bg-main: #f8fafc;
-  --bg-card: #ffffff;
-  --text-main: #0f172a;
-  --text-muted: #64748b;
-  --border: #e2e8f0;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 20px 35px -10px rgba(15, 23, 42, 0.14);
-  --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
+  const isEn = () => (document.documentElement.lang || "ar").toLowerCase().startsWith("en");
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  font-family: 'Cairo', sans-serif;
-}
+  // 1. حقن ستايل شاشة البداية ومساعد الدعم الذكي
+  const style = document.createElement("style");
+  style.id = "afaq-ux-styles";
+  style.textContent = `
+    #afaqSplash {
+      position: fixed; inset: 0; z-index: 99999;
+      background: radial-gradient(circle at 50% 34%, #163A6B 0%, #0B1F3A 60%, #061224 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 28px 22px; transition: opacity 0.45s ease, visibility 0.45s ease; overflow: hidden;
+    }
+    #afaqSplash.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+    #afaqSplash::before {
+      content: ""; position: absolute; width: 280px; height: 280px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.24) 0%, rgba(212, 175, 55, 0) 70%);
+      top: 22%; pointer-events: none; animation: afaqPulse 2.4s ease-in-out infinite;
+    }
+    .afaq-splash-ring {
+      position: relative; width: 118px; height: 118px; border-radius: 50%; padding: 4px;
+      background: linear-gradient(135deg, #F5D76E 0%, #D4AF37 50%, #9E7B1C 100%);
+      box-shadow: 0 14px 40px rgba(0,0,0,0.42), 0 0 28px rgba(212,175,55,0.28);
+      display: flex; align-items: center; justify-content: center; margin-bottom: 20px;
+      animation: afaqPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .afaq-splash-inner {
+      width: 100%; height: 100%; border-radius: 50%;
+      background: radial-gradient(circle, #FFFFFF 64%, #EEF3FA 100%);
+      overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 10px;
+    }
+    .afaq-splash-inner img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+    .afaq-splash-brand {
+      font-size: 27px; font-weight: 800; letter-spacing: 0.3px;
+      background: linear-gradient(90deg, #FFFFFF 0%, #F7DF8B 55%, #FFFFFF 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0 0 8px;
+    }
+    .afaq-splash-slogan { font-size: 14px; font-weight: 700; color: #E2E8F0; margin: 0 0 5px; line-height: 1.6; }
+    .afaq-splash-sub { font-size: 11.5px; color: #F3D574; letter-spacing: 0.4px; margin: 0 0 24px; opacity: 0.92; }
+    .afaq-splash-bar { width: 150px; height: 3.5px; background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden; }
+    .afaq-splash-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #D4AF37, #FFF0B3); animation: afaqLoad 1.25s ease forwards; }
+    .afaq-splash-foot { position: absolute; bottom: 22px; font-size: 11px; color: rgba(226,232,240,0.65); }
+    @keyframes afaqPop { 0% { transform: scale(0.76); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes afaqPulse { 0%, 100% { transform: scale(1); opacity: 0.7; } 50% { transform: scale(1.14); opacity: 1; } }
+    @keyframes afaqLoad { 0% { width: 0%; } 65% { width: 78%; } 100% { width: 100%; } }
 
-body {
-  background-color: var(--bg-main);
-  color: var(--text-main);
-  direction: rtl;
-  line-height: 1.6;
-  padding-bottom: 75px;
-}
+    #afaqAiFab {
+      position: fixed; bottom: 76px; inset-inline-end: 14px; z-index: 8400;
+      display: flex; align-items: center; gap: 7px;
+      background: linear-gradient(135deg, #0B1F3A 0%, #1B437A 100%);
+      color: #FFFFFF; border: 1.5px solid rgba(212, 175, 55, 0.85); border-radius: 999px;
+      padding: 9px 14px; font-family: inherit; font-size: 12.5px; font-weight: 800;
+      box-shadow: 0 8px 24px rgba(11, 31, 58, 0.34); cursor: pointer; transition: transform 0.18s ease;
+    }
+    #afaqAiFab:active { transform: scale(0.95); }
+    .afaq-ai-dot { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28); }
 
-@media (min-width: 769px) {
-  body { padding-bottom: 0; }
-}
+    #afaqAiDrawer {
+      position: fixed; inset: 0; z-index: 9500; background: rgba(6, 18, 36, 0.56);
+      backdrop-filter: blur(4px); display: none; align-items: flex-end; justify-content: center;
+    }
+    #afaqAiDrawer.open { display: flex; }
+    .afaq-ai-sheet {
+      width: 100%; max-width: 520px; height: 84vh; max-height: 680px; background: #F8FAFC;
+      border-radius: 22px 22px 0 0; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 -10px 34px rgba(11, 31, 58, 0.28); animation: afaqSlideUp 0.24s ease;
+    }
+    @keyframes afaqSlideUp { from { transform: translateY(36px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+    .afaq-ai-header {
+      background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%); color: #FFFFFF;
+      padding: 13px 15px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 2px solid rgba(212, 175, 55, 0.45);
+    }
+    .afaq-ai-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .afaq-ai-avatar {
+      width: 38px; height: 38px; border-radius: 12px; background: rgba(212, 175, 55, 0.18);
+      border: 1.5px solid #D4AF37; display: flex; align-items: center; justify-content: center; font-size: 19px;
+    }
+    .afaq-ai-close {
+      background: rgba(255, 255, 255, 0.14); border: none; color: #FFFFFF;
+      width: 32px; height: 32px; border-radius: 10px; font-size: 16px; cursor: pointer;
+    }
+    .afaq-ai-chips {
+      display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; background: #FFFFFF;
+      border-bottom: 1px solid #E2E8F0; scrollbar-width: none;
+    }
+    .afaq-ai-chips::-webkit-scrollbar { display: none; }
+    .afaq-ai-chip {
+      flex: 0 0 auto; border: 1px solid #CBD5E1; background: #F8FAFC; color: #0B1F3A;
+      font-family: inherit; font-size: 11.5px; font-weight: 700; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+    }
+    .afaq-ai-messages { flex: 1; overflow-y: auto; padding: 13px; display: flex; flex-direction: column; gap: 10px; }
+    .afaq-msg {
+      max-width: 86%; padding: 10px 13px; border-radius: 15px; font-size: 13px; line-height: 1.65;
+      white-space: pre-line; word-break: break-word;
+    }
+    .afaq-msg.bot {
+      align-self: flex-start; background: #FFFFFF; color: #0F172A; border: 1px solid #E2E8F0;
+      border-start-start-radius: 4px; box-shadow: 0 2px 8px rgba(11, 31, 58, 0.04);
+    }
+    .afaq-msg.user { align-self: flex-end; background: #0B1F3A; color: #FFFFFF; border-start-end-radius: 4px; }
+    .afaq-msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .afaq-msg-btn {
+      background: #EFF6FF; color: #1E3A8A; border: 1px solid #BFDBFE; border-radius: 9px;
+      padding: 5px 10px; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .afaq-ai-inputbar { display: flex; gap: 7px; padding: 10px 12px; background: #FFFFFF; border-top: 1px solid #E2E8F0; }
+    .afaq-ai-inputbar input {
+      flex: 1; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 10px 12px;
+      font-family: inherit; font-size: 13px; outline: none;
+    }
+    .afaq-ai-inputbar input:focus { border-color: #0B1F3A; }
+    .afaq-ai-send {
+      background: #0B1F3A; color: #FFFFFF; border: none; border-radius: 12px;
+      padding: 0 16px; font-family: inherit; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .afaq-ticket-box {
+      background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 12px; padding: 10px; margin-top: 8px;
+    }
+    .afaq-ticket-box textarea, .afaq-ticket-box input {
+      width: 100%; box-sizing: border-box; border: 1px solid #CBD5E1; border-radius: 8px;
+      padding: 7px 9px; font-family: inherit; font-size: 12.5px; margin-bottom: 6px; background: #FFFFFF;
+    }
+    @media print { #afaqSplash, #afaqAiFab, #afaqAiDrawer { display: none !important; } }
+  `;
+  document.head.appendChild(style);
 
-.navbar {
-  background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(12px);
-  color: #fff;
-  position: sticky;
-  top: 0;
-  z-index: 1000;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.nav-container {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0.85rem 1.25rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.brand-logo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: #fff;
-  font-weight: 900;
-  font-size: 1.45rem;
-}
-
-.brand-logo span { color: var(--accent); }
-
-.nav-links {
-  display: flex;
-  gap: 1.5rem;
-  list-style: none;
-}
-
-.nav-links a {
-  color: #cbd5e1;
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.95rem;
-  transition: var(--transition);
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-}
-
-.nav-links a:hover, .nav-links a.active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.nav-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0.6rem 1.25rem;
-  border-radius: var(--radius-sm);
-  font-weight: 700;
-  font-size: 0.9rem;
-  cursor: pointer;
-  border: none;
-  transition: var(--transition);
-  text-decoration: none;
-}
-
-.btn-primary { background: var(--primary); color: #fff; }
-.btn-primary:hover { background: var(--primary-light); transform: translateY(-1px); }
-
-.btn-accent {
-  background: linear-gradient(135deg, var(--accent), #f59e0b);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.3);
-}
-.btn-accent:hover { filter: brightness(1.05); transform: translateY(-1px); }
-
-.btn-outline {
-  background: transparent;
-  border: 1.5px solid var(--border);
-  color: var(--text-main);
-}
-.btn-outline:hover { border-color: var(--primary); background: #f1f5f9; }
-
-.btn-whatsapp { background: #25d366; color: #fff; }
-.btn-whatsapp:hover { background: #1ebe5d; }
-
-.btn-disabled, .btn:disabled {
-  background: #cbd5e1 !important;
-  color: #64748b !important;
-  cursor: not-allowed !important;
-  box-shadow: none !important;
-  transform: none !important;
-}
-
-.hero {
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #0f172a 100%);
-  color: #fff;
-  padding: 3.5rem 1.25rem 4.5rem;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at top right, rgba(217, 119, 6, 0.15), transparent 50%);
-  pointer-events: none;
-}
-
-.hero h1 {
-  font-size: clamp(1.75rem, 4vw, 2.75rem);
-  font-weight: 900;
-  margin-bottom: 0.75rem;
-  line-height: 1.3;
-}
-
-.hero p {
-  color: #cbd5e1;
-  max-width: 650px;
-  margin: 0 auto 2rem;
-  font-size: 1.05rem;
-}
-
-.search-bar-box {
-  max-width: 820px;
-  margin: 0 auto;
-  background: #fff;
-  padding: 10px;
-  border-radius: var(--radius-md);
-  display: grid;
-  grid-template-columns: 1fr 180px 140px;
-  gap: 10px;
-  box-shadow: var(--shadow-lg);
-}
-
-.search-bar-box input, .search-bar-box select {
-  border: 1px solid var(--border);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
-  outline: none;
-  color: var(--text-main);
-}
-
-.container {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem 1.25rem;
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.section-title {
-  font-size: 1.45rem;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.section-title::before {
-  content: '';
-  width: 5px;
-  height: 26px;
-  background: var(--accent);
-  border-radius: 4px;
-}
-
-.catalog-tabs {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  margin-bottom: 1.75rem;
-  scrollbar-width: none;
-}
-.catalog-tabs::-webkit-scrollbar { display: none; }
-
-.tab-pill {
-  white-space: nowrap;
-  padding: 0.55rem 1.2rem;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-weight: 700;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.tab-pill.active, .tab-pill:hover {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-}
-
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1.5rem;
-}
-
-.card {
-  background: var(--bg-card);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  padding: 1.35rem;
-  box-shadow: var(--shadow-sm);
-  transition: var(--transition);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
-  overflow: hidden;
-}
-
-.card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-md);
-  border-color: #cbd5e1;
-}
-
-.card.is-completed {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  opacity: 0.92;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.badge-available { background: #dcfce7; color: #166534; }
-.badge-completed { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
-.badge-category { background: #f1f5f9; color: #334155; }
-
-.card-publisher {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 1rem;
-  cursor: pointer;
-}
-
-.publisher-avatar {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  font-size: 1rem;
-  flex-shrink: 0;
-}
-
-.card-title {
-  font-size: 1.15rem;
-  font-weight: 800;
-  margin-bottom: 0.5rem;
-  color: var(--primary);
-}
-
-.card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin: 0.75rem 0 1.25rem;
-}
-
-.card-footer {
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.admin-shell {
-  display: grid;
-  grid-template-columns: 260px 1fr;
-  min-height: calc(100vh - 65px);
-  background: #0b1120;
-  color: #f8fafc;
-}
-
-.admin-sidebar {
-  background: #0f172a;
-  border-left: 1px solid rgba(255,255,255,0.08);
-  padding: 1.5rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.admin-nav-btn {
-  width: 100%;
-  text-align: right;
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  padding: 0.85rem 1rem;
-  border-radius: var(--radius-sm);
-  font-weight: 700;
-  font-size: 0.95rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: var(--transition);
-}
-
-.admin-nav-btn:hover, .admin-nav-btn.active {
-  background: rgba(217, 119, 6, 0.15);
-  color: #fbbf24;
-}
-
-.admin-content {
-  padding: 2rem;
-  overflow-x: auto;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.stat-card {
-  background: #1e293b;
-  border: 1px solid rgba(255,255,255,0.08);
-  padding: 1.25rem;
-  border-radius: var(--radius-md);
-}
-
-.stat-card h4 { color: #94a3b8; font-size: 0.85rem; margin-bottom: 0.4rem; }
-.stat-card .num { font-size: 1.85rem; font-weight: 900; color: #fff; }
-
-.admin-table-wrap {
-  background: #1e293b;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(255,255,255,0.08);
-  overflow-x: auto;
-}
-
-.admin-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: right;
-}
-
-.admin-table th, .admin-table td {
-  padding: 1rem;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  font-size: 0.9rem;
-}
-
-.admin-table th {
-  background: rgba(15, 23, 42, 0.6);
-  color: #cbd5e1;
-  font-weight: 700;
-}
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(4px);
-  z-index: 2000;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-
-.modal-backdrop.open { display: flex; }
-
-.modal-box {
-  background: #fff;
-  color: var(--text-main);
-  width: 100%;
-  max-width: 560px;
-  max-height: 90vh;
-  overflow-y: auto;
-  border-radius: var(--radius-lg);
-  padding: 1.75rem;
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.25s ease;
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.form-group { margin-bottom: 1.1rem; }
-.form-group label { display: block; font-weight: 700; margin-bottom: 0.4rem; font-size: 0.9rem; }
-.form-control {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
-  outline: none;
-}
-.form-control:focus { border-color: var(--primary); }
-
-.mobile-bottom-nav { display: none; }
-
-@media (max-width: 768px) {
-  .nav-links { display: none; }
-  .search-bar-box { grid-template-columns: 1fr; }
-  .admin-shell { grid-template-columns: 1fr; }
-  .admin-sidebar {
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 0.75rem;
-    border-left: none;
-    border-bottom: 1px solid rgba(255,255,255,0.1);
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(window.__afaqToastTimer);
+    window.__afaqToastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
   }
-  .admin-nav-btn { white-space: nowrap; width: auto; }
-  .admin-content { padding: 1rem; }
 
-  .mobile-bottom-nav {
-    display: flex;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: #fff;
-    border-top: 1px solid var(--border);
-    z-index: 1500;
-    justify-content: space-around;
-    padding: 8px 0;
-    box-shadow: 0 -4px 15px rgba(0,0,0,0.06);
+  // ===== 2. الشاشة الافتتاحية =====
+  function mountSplash() {
+    if (document.getElementById("afaqSplash")) return;
+    const splash = document.createElement("div");
+    splash.id = "afaqSplash";
+    splash.innerHTML = `
+      <div class="afaq-splash-ring">
+        <div class="afaq-splash-inner"><img src="./logo.jpg" alt="آفاق | Afaq" /></div>
+      </div>
+      <h1 class="afaq-splash-brand">آفاق | Afaq</h1>
+      <p class="afaq-splash-slogan">بوابتك الموثّقة للتوظيف والسفر والتدريب الاحترافي</p>
+      <p class="afaq-splash-sub">Verified Careers • Trusted Agencies • Live Courses</p>
+      <div class="afaq-splash-bar"><div class="afaq-splash-fill"></div></div>
+      <div class="afaq-splash-foot">ثقة • شفافية • اعتماد رسمي</div>
+    `;
+    document.body.prepend(splash);
+    setTimeout(() => {
+      splash.classList.add("hide");
+      setTimeout(() => splash.remove(), 480);
+    }, 1350);
   }
-  .mobile-tab {
-    background: none;
-    border: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    cursor: pointer;
-    gap: 3px;
+
+  // ===== 3. شريط ثبات التطبيق عند انقطاع الإنترنت (بدون خروج من الحساب) =====
+  function setupOfflineGuard() {
+    if (document.getElementById("afaqOfflineBanner")) return;
+    const bar = document.createElement("div");
+    bar.id = "afaqOfflineBanner";
+    document.body.prepend(bar);
+
+    let onlineHideTimer = null;
+    const syncNetworkUI = (justReconnected = false) => {
+      clearTimeout(onlineHideTimer);
+      if (!navigator.onLine) {
+        bar.className = "is-offline";
+        bar.textContent = isEn()
+          ? "📡 Offline mode — your session stays active and cached data remains available."
+          : "📡 انقطع الاتصال بالإنترنت — التطبيق مستقر على بياناتك المحفوظة ولن يتم تسجيل خروجك.";
+      } else if (justReconnected) {
+        bar.className = "is-online";
+        bar.textContent = isEn()
+          ? "✅ Back online — syncing live updates."
+          : "✅ عاد الاتصال بالإنترنت — جاري مزامنة البيانات تلقائياً.";
+        onlineHideTimer = setTimeout(() => { bar.className = ""; }, 2600);
+      } else {
+        bar.className = "";
+      }
+    };
+
+    window.addEventListener("offline", () => syncNetworkUI(false));
+    window.addEventListener("online", () => syncNetworkUI(true));
+    syncNetworkUI(false);
   }
-  .mobile-tab.active { color: var(--accent); }
-}
+
+  // ===== 4. زر الرجوع الذكي بسجل خطوات حقيقي (Back Stack) =====
+  const tabHistoryStack = ["home"];
+  let suppressTabPush = false;
+
+  function recordTabVisit(tabName) {
+    if (suppressTabPush || !tabName) return;
+    const clean = String(tabName).replace(/^tab-/, "");
+    if (tabHistoryStack[tabHistoryStack.length - 1] !== clean) {
+      tabHistoryStack.push(clean);
+      if (tabHistoryStack.length > 25) tabHistoryStack.shift();
+    }
+  }
+
+  function setupSmartBackNavigation() {
+    let lastBackTime = 0;
+    let allowRealExit = false;
+
+    try {
+      history.replaceState({ afaqRoot: true }, "", location.href);
+      history.pushState({ afaqGuard: true }, "", location.href);
+    } catch (_) {}
+
+    // مراقبة التنقل بين التبويبات لتسجيل مسار المستخدم
+    document.addEventListener("click", (e) => {
+      const navBtn = e.target.closest?.(".bottom-nav .nav-item[data-tab]");
+      if (navBtn?.dataset?.tab) recordTabVisit(navBtn.dataset.tab);
+    }, true);
+
+    function isMandatoryOnboardingOpen() {
+      const m = document.getElementById("onboardingRoleModal");
+      return Boolean(m && !m.classList.contains("hidden"));
+    }
+
+    function closeTopModal() {
+      const lb = document.getElementById("afaqLightboxModal");
+      if (lb && !lb.classList.contains("hidden")) {
+        lb.classList.add("hidden");
+        return true;
+      }
+      const openModals = Array.from(document.querySelectorAll(".modal:not(.hidden)"))
+        .filter((m) => m.id !== "onboardingRoleModal");
+      if (!openModals.length) return false;
+      const topModal = openModals[openModals.length - 1];
+      if (topModal.id === "liveClassroomModal" && window.AfaqLiveRoom?.closeLiveClassroom) {
+        window.AfaqLiveRoom.closeLiveClassroom();
+        return true;
+      }
+      const closeBtn = topModal.querySelector(".close-modal");
+      if (closeBtn) closeBtn.click();
+      else topModal.classList.add("hidden");
+      return true;
+    }
+
+    function stepBackInChat() {
+      const chatTab = document.getElementById("tab-chat");
+      if (!chatTab || !chatTab.classList.contains("active")) return false;
+      const closeSupport = document.getElementById("closeActiveSupportChat");
+      if (closeSupport) { closeSupport.click(); return true; }
+      const closeDirect = document.getElementById("btnCloseChatThread");
+      if (closeDirect) { closeDirect.click(); return true; }
+      return false;
+    }
+
+    function stepBackInAgencies() {
+      const sec = document.getElementById("tab-agencies");
+      if (!sec || !sec.classList.contains("active")) return false;
+      const internalBack = sec.querySelector(".fb-cover-back, [data-back], .back-btn");
+      if (internalBack) { internalBack.click(); return true; }
+      return false;
+    }
+
+    function stepBackInTabs() {
+      const activeTab = document.querySelector(".tab-view.active");
+      const currentId = activeTab ? activeTab.id.replace(/^tab-/, "") : "home";
+      while (tabHistoryStack.length > 1 && tabHistoryStack[tabHistoryStack.length - 1] === currentId) {
+        tabHistoryStack.pop();
+      }
+      if (tabHistoryStack.length > 0) {
+        const prev = tabHistoryStack[tabHistoryStack.length - 1];
+        if (prev && prev !== currentId) {
+          suppressTabPush = true;
+          try {
+            if (window.AfaqCore?.openTab) window.AfaqCore.openTab(prev);
+            else document.querySelector(`.bottom-nav .nav-item[data-tab="${prev}"]`)?.click();
+          } finally {
+            setTimeout(() => { suppressTabPush = false; }, 50);
+          }
+          return true;
+        }
+      }
+      if (currentId !== "home") {
+        suppressTabPush = true;
+        try {
+          if (window.AfaqCore?.openTab) window.AfaqCore.openTab("home");
+          else document.querySelector('.bottom-nav .nav-item[data-tab="home"]')?.click();
+        } finally {
+          setTimeout(() => { suppressTabPush = false; }, 50);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    window.addEventListener("popstate", () => {
+      if (allowRealExit) return;
+
+      if (isMandatoryOnboardingOpen()) {
+        showToast(isEn() ? "Please select your account type and accept terms first." : "يرجى اختيار نوع الحساب والموافقة على الشروط للمتابعة.");
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      const aiDrawer = document.getElementById("afaqAiDrawer");
+      if (aiDrawer && aiDrawer.classList.contains("open")) {
+        aiDrawer.classList.remove("open");
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      if (closeTopModal()) {
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      if (stepBackInChat()) {
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      if (stepBackInAgencies()) {
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      if (stepBackInTabs()) {
+        history.pushState({ afaqGuard: true }, "", location.href);
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackTime < 2200) {
+        allowRealExit = true;
+        history.back();
+        return;
+      }
+
+      lastBackTime = now;
+      showToast(isEn() ? "Press Back again to exit Afaq" : "اضغط رجوع مرة أخرى للخروج من آفاق");
+      history.pushState({ afaqGuard: true }, "", location.href);
+    });
+  }
+
+  // ===== 5. مساعد الدعم الفني الذكي المحدث بقواعد v29 =====
+  function normalizeAr(txt) {
+    return String(txt || "")
+      .toLowerCase()
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ة/g, "ه")
+      .replace(/ى/g, "ي")
+      .replace(/[\u064B-\u065F]/g, "")
+      .trim();
+  }
+
+  const KB = [
+    {
+      keys: ["توثيق", "اوثق", "موثق", "مستند", "ترخيص", "سجل تجاري", "بطاقه ضريبيه", "verify", "verification"],
+      replyAr: "التوثيق إلزامي للمكاتب والشركات والمدربين ومراكز التدريب (الباحث عن عمل لا يحتاج توثيق):\n1) افتح تبويب «حسابي ← التوثيق».\n2) ارفع صور المستندات المطلوبة (سرية للإدارة فقط).\n3) عند الاعتماد تظهر شارة التوثيق الرسمية وتُفتح صلاحياتك فوراً.",
+      replyEn: "Verification is mandatory for agencies, companies, trainers & centers (job seekers need no verification). Upload documents in Account > Verify.",
+      actions: [{ labelAr: "فتح حسابي للتوثيق", labelEn: "Open Verify", fn: () => window.AfaqStep3?.openAccountWithTab?.("verify") || document.querySelector('.nav-item[data-tab="account"]')?.click() }]
+    },
+    {
+      keys: ["شهاده", "شهادات", "qr", "كود", "فحص", "تحقق", "ورقيه", "certificate"],
+      replyAr: "شهادات آفاق تصدر باللغة الإنجليزية بـ QR فريد بعد تأكيد الحضور وموافقة الإدارة.\nيمكنك فحص أي شهادة بالكاميرا أو من صورة أو بالكود، كما يمكنك طلب نسخة ورقية مختومة من داخل البورتفوليو.",
+      replyEn: "Afaq certificates are issued in English with a unique QR code upon attendance & admin approval. Verify via camera, image, or serial code.",
+      actions: [{ labelAr: "📷 فتح ماسح QR الآن", labelEn: "📷 Open QR Scanner", fn: () => document.getElementById("btnVerifyCert")?.click() }]
+    },
+    {
+      keys: ["كورس", "كورسات", "محاضر", "محاضره", "لايف", "اونلاين", "مدرب", "اكاديميه", "ميعاد", "جدول", "course", "lecture", "live"],
+      replyAr: "• يُغلق الاشتراك وتُفتح قاعة المحاضرة اللايف تلقائياً قبل الميعاد بـ 3 ساعات.\n• فور الدفع تنضم تلقائياً لجروب الكورس المباشر (ويتحكم المدرب في فتحه وقفله).\n• القاعة تعمل داخل المتصفح على الموبايل واللابتوب (مع PDF وصور ولينك بلوجو آفاق).",
+      replyEn: "Enrollment closes and the live classroom opens automatically 3 hours before each session. Confirmed trainees join the course group chat immediately.",
+      actions: [{ labelAr: "استعراض الكورسات", labelEn: "Browse Courses", fn: () => document.querySelector('.nav-item[data-tab="home"]')?.click() }]
+    },
+    {
+      keys: ["استرداد", "الغاء", "رجوع فلوس", "جديه", "100", "refund", "cancel"],
+      replyAr: "سياسة الاسترداد والجدية:\n• المتدرب: لو لغى قبل بدء الكورس بـ 24 ساعة أو أكثر ← يُخصم 15% ويُرد 85% لمحفظته (و100% لو المدرب أو الإدارة ألغوا الكورس).\n• المدرب/الأكاديمية: إلغاء الكورس بعد طرحه يؤدي لمصادرة 100% من مبلغ الجدية ونزول تقييم إداري (1★).",
+      replyEn: "Refund policy: Trainees canceling 24h+ before start receive 85% back (15% fee), or 100% if canceled by provider/Admin. Trainer cancellation forfeits 100% deposit + 1★ penalty.",
+      actions: [{ labelAr: "📜 قراءة الشروط الكاملة", labelEn: "📜 Full Terms", fn: () => window.AfaqCore?.openTermsModal?.("refund") }]
+    },
+    {
+      keys: ["محفظه", "شحن", "ايداع", "سحب", "paymob", "انستا باي", "بنك", "فودافون", "wallet", "withdraw", "deposit"],
+      replyAr: "• شحن المحفظة: بالتحويل على محفظة إلكترونية أو إنستا باي أو حساب بنكي (البيانات بتتنسخ بلمسة)، ولازم التحويل يكون من حساب باسمك أنت، وترفع الإيصال خلال 10 دقائق.\n• السحب: حصري للمدربين ومراكز التدريب خلال يوم عمل واحد (حساب بنكي أو محفظة إلكترونية).",
+      replyEn: "Deposits: transfer via E-Wallet, InstaPay, or Bank (tap any detail to copy) from an account in your own name, and upload the receipt within 10 minutes. Withdrawals: Exclusively for Trainers & Centers within 1 business day.",
+      actions: [{ labelAr: "💳 فتح المحفظة", labelEn: "💳 Open Wallet", fn: () => window.AfaqStep3?.openAccountWithTab?.("wallet") || document.querySelector('.nav-item[data-tab="account"]')?.click() }]
+    },
+    {
+      keys: ["وظيف", "وظايف", "شغل", "تقديم", "سيره", "cv", "سي في", "بورتفوليو", "عماله", "شركه", "job", "career", "manpower"],
+      replyAr: "• الباحثون عن عمل: جهّز الـ CV من «حسابي» وانشر إعلانك أو قدّم على الوظائف مجاناً.\n• الشركات والمكاتب: يمكنها تصفح الباحثين عن عمل مباشرة أو إرسال «طلب عمالة من آفاق» ليُفتح شات متابعة مباشر مع إدارة آفاق.",
+      replyEn: "Job seekers can build a bilingual CV and apply for free. Companies & agencies can browse seekers or submit a Manpower Request with direct admin chat.",
+      actions: [
+        { labelAr: "💼 فتح الوظائف", labelEn: "💼 Open Jobs", fn: () => document.querySelector('.nav-item[data-tab="jobs"]')?.click() },
+        { labelAr: "📋 طلباتي", labelEn: "📋 My Requests", fn: () => document.querySelector('.nav-item[data-tab="requests"]')?.click() }
+      ]
+    },
+    {
+      keys: ["حذف", "امسح", "الغاء الحساب", "خصوصيه", "بياناتي", "delete", "privacy"],
+      replyAr: "يمكنك طلب حذف حسابك أو مراجعة سياسة الخصوصية في أي وقت من أسفل الصفحة الرئيسية أو من تبويب «حسابي ← الإعدادات».",
+      replyEn: "You can request account deletion or read our Privacy Policy anytime from the Home footer or Account > Settings.",
+      actions: [
+        { labelAr: "سياسة الخصوصية", labelEn: "Privacy Policy", fn: () => window.open("./privacy.html", "_blank") },
+        { labelAr: "حذف الحساب", labelEn: "Delete Account", fn: () => window.open("./delete-account.html", "_blank") }
+      ]
+    },
+    {
+      keys: ["شكوي", "شكوى", "بلاغ", "مشكله", "عطل", "موظف", "تواصل", "بشري", "خدمه العملاء", "دعم", "complaint", "support", "human", "agent"],
+      replyAr: "يمكنك فتح شات الدعم الفني المباشر داخل التطبيق للتحدث فوراً مع فريق خدمة عملاء آفاق، أو تسجيل تذكرة متابعة بالأسفل.",
+      replyEn: "You can open live in-app support chat or submit a support ticket below.",
+      actions: [{ labelAr: "🎧 فتح شات الدعم المباشر", labelEn: "🎧 Live Support Chat", fn: () => window.AfaqStudios?.openSupportChatThread?.() }],
+      openTicket: true
+    }
+  ];
+
+  function getAiReply(text) {
+    const clean = normalizeAr(text);
+    if (!clean) return null;
+    if (/^(سلام|اهلا|مرحبا|ازيك|صباح|مساء|hi|hello|hey)/.test(clean)) {
+      return {
+        text: isEn()
+          ? "Welcome to Afaq Smart Support! Ask me about verification, jobs, live courses, QR certificates, wallet deposits/withdrawals, or refunds."
+          : "أهلاً بيك في مساعد آفاق الذكي! 👋\nاسألني عن: التوثيق، الوظائف وطلب العمالة، الكورسات والقاعة اللايف، شهادات QR، المحفظة والسحب، أو سياسة الاسترداد.",
+        actions: []
+      };
+    }
+    let best = null, bestScore = 0;
+    for (const item of KB) {
+      let score = 0;
+      for (const k of item.keys) if (clean.includes(normalizeAr(k))) score += 2;
+      if (score > bestScore) { bestScore = score; best = item; }
+    }
+    if (best) return { text: isEn() ? best.replyEn : best.replyAr, actions: best.actions || [], openTicket: !!best.openTicket };
+    return {
+      text: isEn()
+        ? "Choose a quick topic above or open Live Support Chat to speak directly with Afaq Customer Service."
+        : "اختر موضوعاً من الاختصارات بالأعلى، أو افتح شات الدعم المباشر أو أرسل تذكرة ليرد عليك فريق خدمة العملاء فوراً.",
+      actions: [{ labelAr: "🎧 شات الدعم المباشر", labelEn: "🎧 Live Support Chat", fn: () => window.AfaqStudios?.openSupportChatThread?.() }],
+      openTicket: true
+    };
+  }
+
+  function mountAiAssistant() {
+    if (document.getElementById("afaqAiFab")) return;
+
+    const fab = document.createElement("button");
+    fab.id = "afaqAiFab";
+    fab.type = "button";
+    fab.innerHTML = `<span class="afaq-ai-dot"></span><span>🤖 دعم آفاق AI</span>`;
+    document.body.appendChild(fab);
+
+    const drawer = document.createElement("div");
+    drawer.id = "afaqAiDrawer";
+    drawer.innerHTML = `
+      <div class="afaq-ai-sheet">
+        <div class="afaq-ai-header">
+          <div class="afaq-ai-title-wrap">
+            <div class="afaq-ai-avatar">🤖</div>
+            <div>
+              <div style="font-weight:800;font-size:14.5px">مساعد آفاق الذكي (AI)</div>
+              <div style="font-size:11px;color:#CBD5E1">رد فوري 24/7 + شات مباشر مع خدمة العملاء</div>
+            </div>
+          </div>
+          <button type="button" class="afaq-ai-close" id="afaqAiClose">✕</button>
+        </div>
+        <div class="afaq-ai-chips" id="afaqAiChips">
+          <button type="button" class="afaq-ai-chip" data-q="إزاي أوثّق حسابي؟">✅ التوثيق</button>
+          <button type="button" class="afaq-ai-chip" data-q="إزاي أتحقق من شهادة QR؟">🎓 شهادات QR</button>
+          <button type="button" class="afaq-ai-chip" data-q="تفاصيل الكورسات والمحاضرات اللايف">🎥 المحاضرات اللايف</button>
+          <button type="button" class="afaq-ai-chip" data-q="المحفظة والشحن والسحب">💳 المحفظة والسحب</button>
+          <button type="button" class="afaq-ai-chip" data-q="سياسة الاسترداد والإلغاء">📜 الاسترداد</button>
+          <button type="button" class="afaq-ai-chip" data-q="عايز أتواصل مع موظف دعم فني">🎧 خدمة العملاء</button>
+        </div>
+        <div class="afaq-ai-messages" id="afaqAiMessages"></div>
+        <form class="afaq-ai-inputbar" id="afaqAiForm">
+          <input type="text" id="afaqAiInput" placeholder="اكتب استفسارك هنا..." autocomplete="off" />
+          <button type="submit" class="afaq-ai-send">إرسال</button>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(drawer);
+
+    const msgsBox = drawer.querySelector("#afaqAiMessages");
+    const form = drawer.querySelector("#afaqAiForm");
+    const input = drawer.querySelector("#afaqAiInput");
+
+    function appendMsg(role, text, actions = [], withTicketForm = false) {
+      const div = document.createElement("div");
+      div.className = "afaq-msg " + role;
+      div.textContent = text;
+
+      if (actions && actions.length) {
+        const actRow = document.createElement("div");
+        actRow.className = "afaq-msg-actions";
+        actions.forEach((a) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "afaq-msg-btn";
+          b.textContent = isEn() ? a.labelEn : a.labelAr;
+          b.addEventListener("click", () => {
+            drawer.classList.remove("open");
+            if (typeof a.fn === "function") a.fn();
+          });
+          actRow.appendChild(b);
+        });
+        div.appendChild(actRow);
+      }
+
+      if (withTicketForm) {
+        const emailCfg = window.AfaqStep3?.getTransferSettings?.()?.supportEmail || "";
+        const tBox = document.createElement("div");
+        tBox.className = "afaq-ticket-box";
+        tBox.innerHTML = `
+          <div style="font-weight:800;font-size:12px;color:#92400E;margin-bottom:6px">📩 فتح تذكرة مباشرة لخدمة العملاء:</div>
+          ${emailCfg ? `<div style="font-size:11.5px;margin-bottom:6px">✉️ البريد الرسمي: <a href="mailto:${emailCfg}" style="font-weight:800;color:#1E3A8A">${emailCfg}</a></div>` : ""}
+          <input type="text" class="t-contact" placeholder="رقم هاتفك أو بريدك الإلكتروني" />
+          <textarea rows="2" class="t-body" placeholder="اشرح مشكلتك أو استفسارك باختصار..."></textarea>
+          <button type="button" class="afaq-msg-btn t-send" style="background:#0B1F3A;color:#fff;border-color:#0B1F3A;width:100%">إرسال لفريق الدعم الفني</button>
+        `;
+        tBox.querySelector(".t-send").addEventListener("click", async () => {
+          const contact = tBox.querySelector(".t-contact").value.trim();
+          const details = tBox.querySelector(".t-body").value.trim();
+          if (!details) return showToast("اكتب تفاصيل استفسارك أولاً");
+          const ticketId = "AFQ-" + Math.floor(100000 + Math.random() * 900000);
+          const ticket = { ticketId, contact, details, status: "open", source: "ai_assistant", createdAt: new Date().toISOString() };
+          try {
+            if (typeof window.afaqSaveSupportTicket === "function") await window.afaqSaveSupportTicket(ticket);
+            else {
+              const q = JSON.parse(localStorage.getItem("afaq_support_tickets_queue") || "[]");
+              q.push(ticket);
+              localStorage.setItem("afaq_support_tickets_queue", JSON.stringify(q));
+            }
+            tBox.innerHTML = `<div style="color:#15803D;font-weight:800;font-size:12.5px">✅ تم تسجيل تذكرتك بنجاح! رقم المتابعة: #${ticketId}<br/>سيتواصل معك فريق خدمة عملاء آفاق قريباً.</div>`;
+          } catch (_) {
+            showToast("حدث خطأ أثناء إرسال التذكرة، حاول مرة أخرى");
+          }
+        });
+        div.appendChild(tBox);
+      }
+
+      msgsBox.appendChild(div);
+      msgsBox.scrollTop = msgsBox.scrollHeight;
+    }
+
+    function sendUserQuestion(q) {
+      const text = q.trim();
+      if (!text) return;
+      appendMsg("user", text);
+      const typing = document.createElement("div");
+      typing.className = "afaq-msg bot";
+      typing.textContent = "جاري الكتابة...";
+      msgsBox.appendChild(typing);
+      msgsBox.scrollTop = msgsBox.scrollHeight;
+      setTimeout(() => {
+        typing.remove();
+        const res = getAiReply(text);
+        if (res) appendMsg("bot", res.text, res.actions, res.openTicket);
+      }, 280);
+    }
+
+    appendMsg(
+      "bot",
+      "أهلاً بيك في الدعم الفني الذكي لمنصة آفاق! 👋\nاسألني أي سؤال عن التوثيق، الوظائف، المحفظة، الكورسات اللايف، أو شهادات الـ QR وهرد عليك فوراً."
+    );
+
+    fab.addEventListener("click", () => {
+      drawer.classList.add("open");
+      setTimeout(() => input.focus(), 180);
+    });
+    drawer.querySelector("#afaqAiClose").addEventListener("click", () => drawer.classList.remove("open"));
+    drawer.addEventListener("click", (e) => { if (e.target === drawer) drawer.classList.remove("open"); });
+    drawer.querySelectorAll(".afaq-ai-chip").forEach((chip) => {
+      chip.addEventListener("click", () => sendUserQuestion(chip.dataset.q || chip.textContent));
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = input.value;
+      input.value = "";
+      sendUserQuestion(val);
+    });
+
+    window.AfaqUX = {
+      showToast,
+      openAiSupport: () => drawer.classList.add("open"),
+      recordTabVisit
+    };
+  }
+
+  function init() {
+    mountSplash();
+    setupOfflineGuard();
+    setupSmartBackNavigation();
+    mountAiAssistant();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

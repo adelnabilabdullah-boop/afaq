@@ -1,5 +1,5 @@
-/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v32: Synced Firebase v32 + RBAC Compat + Bell Notifications + Offline Media) ===== */
-import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=32";
+/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v29: Synced Firebase/Live v29 + RBAC Compat + Cairo Time + Bell Notifications + Offline Media) ===== */
+import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=31";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   doc,
@@ -14,6 +14,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export const UNIFIED_ADMIN_PERMS = [
+  { id: "live", label: "🔴 المحاضرات اللايف" },
   { id: "courses", label: "🎓 الكورسات والحضور والأوفلاين" },
   { id: "certs", label: "🏅 اعتماد الشهادات QR" },
   { id: "banners", label: "🖼️ البنرات والصور" },
@@ -29,7 +30,7 @@ export const UNIFIED_ADMIN_PERMS = [
 const DEPT_PRESETS = {
   finance: { label: "محاسب (Finance)", perms: ["wallet", "notifs"] },
   hr: { label: "موارد بشرية (HR)", perms: ["manpower", "users", "verify"] },
-  academic: { label: "مشرف أكاديمي ومراقبة جودة", perms: ["courses", "certs"] },
+  academic: { label: "مشرف أكاديمي ومراقبة جودة", perms: ["live", "courses", "certs"] },
   support: { label: "خدمة عملاء ودعم فني", perms: ["support_chat", "reports", "users", "verify"] },
   marketing: { label: "تسويق وبنرات ومحتوى", perms: ["banners", "notifs"] },
   custom: { label: "مخصص (تحديد خانة واحدة أو أكثر)", perms: [] }
@@ -62,6 +63,14 @@ function toMs(ts) {
   if (ts.seconds) return ts.seconds * 1000;
   const d = Date.parse(ts);
   return Number.isNaN(d) ? 0 : d;
+}
+
+function parseCairoMs(dateStr, timeStr = "20:00") {
+  const d = String(dateStr || "").trim();
+  if (!d) return 0;
+  const t = /^\d{2}:\d{2}$/.test(String(timeStr || "").trim()) ? String(timeStr).trim() : "20:00";
+  const ms = Date.parse(`${d}T${t}:00+02:00`);
+  return Number.isNaN(ms) ? 0 : ms;
 }
 
 function fmtDate(ts) {
@@ -404,6 +413,158 @@ export async function openOfflineMediaAndObserverModal(courseId, courseTitle = "
   });
 }
 
+// ===== تبويب المحاضرات اللايف (v29: خاص افتراضياً + Zoom Web للابتوب + توقيت القاهرة) =====
+export async function renderUnifiedLiveTab(sub) {
+  const sessions = await safeGetAll("live_sessions");
+  const liveNow = sessions.filter((s) => s.status === "live" || s.status === "waiting");
+  const scheduled = sessions.filter((s) => s.status === "scheduled");
+  const ended = sessions.filter((s) => s.status === "ended");
+
+  sub.innerHTML = `
+    <div class="section-card" style="margin-top:0;border:1.5px solid #BFDBFE">
+      <div class="section-title">🎥 إطلاق أو جدولة بث مباشر من الإدارة</div>
+      <input type="text" id="admLiveCourse" class="input" placeholder="اسم الكورس أو الندوة" />
+      <input type="text" id="admLiveTitle" class="input" placeholder="عنوان المحاضرة" />
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+        <input type="date" id="admLiveDate" class="input" />
+        <input type="time" id="admLiveFrom" class="input" />
+        <input type="time" id="admLiveTo" class="input" />
+      </div>
+      <input type="url" id="admLiveExtUrl" class="input" placeholder="رابط عرض خارجي اختياري (القاعة تعمل داخل المتصفح على الموبايل واللابتوب تلقائياً)" />
+
+      <label class="checkbox-row" style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:8px 10px;margin-bottom:9px;font-size:12px;font-weight:800;color:#0B1F3A">
+        <input type="checkbox" id="admLiveIsPublic" />
+        <span>📢 إظهار هذا البث للجميع في الصفحة الرئيسية (ندوة عامة مفتوحة) — <span style="font-weight:600;color:#475569">اتركها غير محددة ليبقى خاصاً ولا يظهر للزوار بره</span></span>
+      </label>
+
+      <div style="display:flex;gap:7px">
+        <button type="button" id="admLaunchLiveNow" class="btn-primary" style="flex:1">🔴 ابدأ البث الآن وادخل القاعة</button>
+        <button type="button" id="admScheduleLive" class="btn-outline" style="flex:1">🕒 حفظ كمحاضرة مجدولة</button>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title" style="color:#DC2626">🔴 شغالة أو مفتوحة للانتظار الآن — دخول فوري للإدارة (${liveNow.length})</div>
+      ${liveNow.length ? liveNow.map(rowHtml).join("") : `<p class="muted-sm">لا توجد محاضرات لايف مفتوحة حالياً.</p>`}
+    </div>
+
+    <div class="section-card">
+      <div class="section-title" style="color:#B45309">🕒 محاضرات قادمة ومجدولة (${scheduled.length})</div>
+      ${scheduled.length ? scheduled.map(rowHtml).join("") : `<p class="muted-sm">لا توجد محاضرات مجدولة بعد.</p>`}
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">✅ محاضرات منتهية (${ended.length})</div>
+      ${ended.slice(0, 10).map(rowHtml).join("") || `<p class="muted-sm">لا توجد محاضرات منتهية.</p>`}
+    </div>
+  `;
+
+  function rowHtml(s) {
+    const isPub = Boolean(s.isPublic || s.isPublicWebinar);
+    return `
+      <div class="admin-audit-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+          <div>
+            <div style="font-weight:800;font-size:13.5px;color:#0B1F3A">${esc(s.courseTitle || "محاضرة")} — ${esc(s.lectureTitle || "")}</div>
+            <div class="muted-xs">
+              👤 ${esc(s.trainerName || "مدرب")} • 📅 ${esc(s.scheduledDate || "اليوم")} ${s.startTime ? `⏰ ${esc(s.startTime)} - ${esc(s.endTime || "")}` : ""}
+              • <b style="color:${isPub ? "#15803D" : "#475569"}">${isPub ? "📢 ظاهر بالرئيسية (عام)" : "🔒 خاص (مخفي عن العامة)"}</b>
+              ${s.status === "waiting" && !s.trainerJoined ? ` • <b style="color:#DC2626">⏳ المدرب لم يدخل بعد</b>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="btn-outline btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_monitor">👁️ مراقبة</button>
+            <button type="button" class="btn-primary btn-sm" data-enter-live="${esc(s.id)}" data-mode="admin_host">🛡️ دخول إدارة</button>
+            ${s.status !== "ended" ? `<button type="button" class="btn-outline btn-sm" data-toggle-pub="${esc(s.id)}" data-pub="${isPub ? "1" : "0"}">${isPub ? "🔒 إخفاء عن الرئيسية" : "📢 إظهار بالرئيسية"}</button>` : ""}
+            ${s.status !== "ended" ? `<button type="button" class="btn-danger-outline btn-sm" data-end-live="${esc(s.id)}">إنهاء</button>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function createOfficialLive(status) {
+    const courseTitle = sub.querySelector("#admLiveCourse").value.trim() || "محاضرة رسمية — منصة آفاق";
+    const lectureTitle = sub.querySelector("#admLiveTitle").value.trim() || "بث مباشر";
+    const scheduledDate = sub.querySelector("#admLiveDate").value || new Date().toISOString().slice(0, 10);
+    const startTime = sub.querySelector("#admLiveFrom").value || "20:00";
+    const endTime = sub.querySelector("#admLiveTo").value || "22:00";
+    const presentationUrl = sub.querySelector("#admLiveExtUrl").value.trim();
+    const isPublic = Boolean(sub.querySelector("#admLiveIsPublic")?.checked);
+    const startAtMs = parseCairoMs(scheduledDate, startTime);
+
+    const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
+    if (status === "live") {
+      const id = `afaq_live_${Date.now()}`;
+      await logAdminAction("إطلاق محاضرة لايف", courseTitle, isPublic ? "ندوة عامة" : "بث خاص");
+      await mod.launchCourseLiveSession({
+        sessionId: id,
+        courseId: "admin_live",
+        courseTitle,
+        lectureTitle,
+        scheduledDate,
+        startTime,
+        endTime,
+        startAtMs,
+        presentationUrl,
+        isPublic,
+        isPublicWebinar: isPublic,
+        trainerName: "إدارة منصة آفاق",
+        status: "live"
+      });
+      await updateDoc(doc(db, "live_sessions", id), { isPublic, isPublicWebinar: isPublic }).catch(() => {});
+      window.AfaqProHome?.refreshHomeWidgets();
+    } else {
+      const id = `afaq_sched_${Date.now()}`;
+      await setDoc(doc(db, "live_sessions", id), {
+        sessionId: id, courseTitle, lectureTitle, scheduledDate, startTime, endTime, startAtMs,
+        deckUrl: presentationUrl, deckType: presentationUrl ? "link" : "none",
+        isPublic, isPublicWebinar: isPublic,
+        trainerId: auth.currentUser.uid, trainerName: "إدارة منصة آفاق",
+        status: "scheduled", trainerJoined: false, hardMuteLocked: true,
+        createdAt: serverTimestamp(), createdAtMs: Date.now()
+      });
+      await logAdminAction("جدولة محاضرة", courseTitle, `${scheduledDate} ${startTime} (${isPublic ? "عام" : "خاص"})`);
+      toast("تمت جدولة المحاضرة بنجاح ✅");
+      window.AfaqProHome?.refreshHomeWidgets();
+      renderUnifiedLiveTab(sub);
+    }
+  }
+
+  sub.querySelector("#admLaunchLiveNow")?.addEventListener("click", () => createOfficialLive("live"));
+  sub.querySelector("#admScheduleLive")?.addEventListener("click", () => createOfficialLive("scheduled"));
+
+  sub.querySelectorAll("[data-enter-live]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const sid = btn.dataset.enterLive;
+      const mode = btn.dataset.mode || "admin_host";
+      await logAdminAction("دخول محاضرة لايف", sid, mode === "admin_monitor" ? "مراقبة صامتة" : "تدخل إدارة");
+      const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
+      mod.openLiveClassroom(sid, { mode });
+    });
+  });
+
+  sub.querySelectorAll("[data-toggle-pub]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const nextPub = b.dataset.pub !== "1";
+      await updateDoc(doc(db, "live_sessions", b.dataset.togglePub), { isPublic: nextPub, isPublicWebinar: nextPub });
+      toast(nextPub ? "تم إظهار البث في الرئيسية للجميع 📢" : "تم إخفاء البث عن الصفحة الرئيسية 🔒");
+      window.AfaqProHome?.refreshHomeWidgets();
+      renderUnifiedLiveTab(sub);
+    });
+  });
+
+  sub.querySelectorAll("[data-end-live]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      await updateDoc(doc(db, "live_sessions", b.dataset.endLive), { status: "ended", endedAt: serverTimestamp(), endedAtMs: Date.now() });
+      await logAdminAction("إنهاء محاضرة لايف", b.dataset.endLive);
+      toast("تم إنهاء البث ✅");
+      window.AfaqProHome?.refreshHomeWidgets();
+      renderUnifiedLiveTab(sub);
+    });
+  });
+}
+
 // تبويب البنرات المصوّرة في الرئيسية
 export async function renderUnifiedBannersTab(sub) {
   const banners = await safeGetAll("banners");
@@ -573,7 +734,7 @@ export async function renderUnifiedSupportTab(sub) {
   });
 }
 
-// تبويب الموظفين والصلاحيات بالإيميل
+// تبويب الموظفين والصلاحيات بالإيميل (حصري للمدير العام — يحفظ permissions و perms معاً لتوحيد الإشعارات)
 export async function renderUnifiedStaffTab(sub) {
   if (!cachedAccess.isSuper) {
     sub.innerHTML = `<div class="section-card" style="color:#DC2626;font-weight:800">⛔ إدارة الموظفين والصلاحيات حصرية للمدير العام فقط.</div>`;
@@ -744,6 +905,7 @@ window.AfaqRBAC = {
 };
 
 window.AfaqAdminTabs = {
+  renderLive: renderUnifiedLiveTab,
   renderBanners: renderUnifiedBannersTab,
   renderSupport: renderUnifiedSupportTab,
   renderStaff: renderUnifiedStaffTab,
