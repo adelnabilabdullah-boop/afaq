@@ -1,4 +1,4 @@
-/* ===== Afaq Core Engine (v32): No Live Room + WhatsApp Course Groups + Mandatory Role/Terms ===== */
+/* ===== Afaq Core Engine (v32): Mandatory First-Login Role/Terms + WhatsApp Course Groups + RBAC Notifications + Dynamic Legal/Social Links ===== */
 import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=32";
 import {
   onAuthStateChanged,
@@ -234,7 +234,7 @@ function getSubscriptionInfo(userData = state.userData) {
 }
 
 /* =========================================================
-   مراقبة إعدادات المنصة
+   مراقبة إعدادات المنصة (العملة + إيميل خدمة العملاء + رابط فيسبوك + مجانية المكاتب)
    ========================================================= */
 function startPlatformSettingsListener() {
   if (settingsUnsub) return;
@@ -255,7 +255,7 @@ function startPlatformSettingsListener() {
 }
 
 /* =========================================================
-   الشروط والأحكام وجدول الرسوم وسياسة الاسترداد والخصوصية (بدون بث مباشر)
+   الشروط والأحكام وجدول الرسوم وسياسة الاسترداد والخصوصية (v32)
    ========================================================= */
 function getTermsContent() {
   const cur = escapeHtml(getCurrency());
@@ -264,12 +264,12 @@ function getTermsContent() {
       trainers: `
         <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
         <ul>
-          <li><strong>التوثيق الإلزامي:</strong> يُشترط رفع المستندات الرسمية وموافقة إدارة آفاق قبل طرح أي كورس تدريبي.</li>
-          <li><strong>نظام التدريب والمتابعة:</strong> يتم إدارة التواصل والمتابعة مع المتدربين عبر <strong>جروب واتساب مخصص لكل كورس</strong> تشرف عليه إدارة آفاق، مع التزام مراكز التدريب بتعليق <strong>بنر آفاق الرسمي</strong> داخل القاعة في الكورسات الحضورية والموافقة على <strong>مراقب جودة من آفاق</strong>.</li>
-          <li><strong>مبلغ الجدية وإلغاء الكورس:</strong> عند رفع كورس يُخصم مبلغ جدية (100 ${cur} قابلة للتعديل من الإدارة). <strong>في حال ألغى المدرب أو الأكاديمية الكورس بنفسه في أي وقت بعد طرحه: يُخصم مبلغ الجدية بالكامل 100% (لا يُرد) وينزل تقييم إداري تلقائي (نجمة واحدة 1★)</strong>. أما إذا رفضت الإدارة الكورس فيُرد مبلغ الجدية 100%.</li>
-          <li><strong>إغلاق الاشتراك وجروب الواتساب:</strong> يُغلق الاشتراك قبل بدء الكورس بـ <strong>3 ساعات</strong> (بتوقيت القاهرة)، وتُضاف أرقام الواتساب المسجلة للمتدربين المؤكدين إلى جروب الكورس.</li>
-          <li><strong>التسويق والشهادات:</strong> تُنشر الكورسات وتُسوّق باسم <strong>منصة آفاق</strong>. الشهادات تصدر بالإنجليزية مع كود QR بعد تأكيد الإتمام وموافقة الإدارة فقط.</li>
-          <li><strong>العمولة والسحب الحصري:</strong> عمولة آفاق <strong>15%</strong>، والمستحقات تنزل بالرصيد المعلّق وتُفك بعد انتهاء الكورس. <strong>السحب حصري للمدربين ومراكز التدريب فقط</strong> خلال <strong>يوم عمل واحد</strong>.</li>
+          <li><strong>التوثيق الإلزامي:</strong> يُشترط رفع المستندات الرسمية وموافقة إدارة آفاق قبل طرح أي كورس.</li>
+          <li><strong>نظام التدريب والمتابعة:</strong> <strong>المدرب الفردي</strong> يقدّم كورسات <strong>أونلاين فقط</strong> وتُدار وتُتابع مع المتدربين عبر <strong>جروب واتساب الكورس الخاص</strong> بإشراف منصة آفاق. بينما <strong>مراكز التدريب والأكاديميات</strong> تقدّم كورسات أونلاين وأوفلاين وهجين مع تعليق <strong>بنر آفاق الرسمي</strong> داخل القاعة، ورفع صور وفيديوهات المحاضرة، والموافقة الإلزامية على حضور <strong>مراقب جودة من آفاق</strong>.</li>
+          <li><strong>مبلغ الجدية وإلغاء الكورس:</strong> عند رفع كورس يُخصم مبلغ جدية (100 ${cur} قابلة للتعديل من الإدارة). <strong>في حال ألغى المدرب أو الأكاديمية الكورس بنفسه في أي وقت بعد طرحه: يُخصم مبلغ الجدية بالكامل 100% (لا يُرد) وينزل تقييم إداري تلقائي (نجمة واحدة 1★)</strong> يقلل من تقييمه على المنصة. أما إذا رفضت الإدارة الكورس أو ألغته فيُرد مبلغ الجدية 100% دون أي تأثير على التقييم.</li>
+          <li><strong>غلق الاشتراك وجروب الكورس:</strong> يُغلق الاشتراك تلقائياً قبل البدء بـ <strong>3 ساعات</strong> (بتوقيت القاهرة) أو عند اكتمال العدد، ويظهر رابط <strong>جروب واتساب الكورس</strong> للمتدربين المؤكدين لمتابعة المحاضرات والتنسيق مع المدرب.</li>
+          <li><strong>التسويق والشهادات:</strong> تُنشر الكورسات وتُسوّق باسم <strong>منصة آفاق</strong>. الشهادات تصدر بالإنجليزية مع كود QR بعد تأكيد الحضور من المدرب وموافقة الإدارة فقط (باسم الشراكة للمراكز فقط، ولا يُكتب اسم المدرب الفردي).</li>
+          <li><strong>العمولة والسحب الحصري:</strong> عمولة آفاق <strong>15%</strong>، والمستحقات تنزل بالرصيد المعلّق وتُفك بعد انتهاء الكورس. <strong>السحب حصري للمدربين ومراكز التدريب فقط</strong> خلال <strong>يوم عمل واحد</strong> عبر حساب بنكي أو محفظة إلكترونية.</li>
         </ul>`,
       companies: `
         <h4>شروط الشركات ومكاتب إلحاق العمالة والسياحة والخدمات</h4>
@@ -283,8 +283,8 @@ function getTermsContent() {
         <h4>شروط الباحثين عن عمل والمتدربين</h4>
         <ul>
           <li><strong>بدون توثيق أوراق:</strong> حساب الباحث عن عمل نشط فوراً لبناء الـ CV الملون (A4 + QR)، نشر إعلان باحث (مع خيار التمييز)، التقديم على الوظائف، وحجز الكورسات.</li>
-          <li><strong>رقم الواتساب والاسم الرباعي:</strong> عند التقديم في أي كورس يجب إدخال <strong>رقم واتساب صحيح (إجباري)</strong> لإضافتك إلى جروب الكورس، وكتابة الاسم الرباعي بالإنجليزية بدقة لطباعته على شهادة آفاق الرسمية.</li>
-          <li><strong>إغلاق الاشتراك والشهادة:</strong> يُغلق الاشتراك قبل بدء الكورس بـ <strong>3 ساعات</strong>؛ وتصدر الشهادة المعتمدة بكود QR بعد إتمام الكورس وموافقة الإدارة.</li>
+          <li><strong>الاسم الرباعي بالإنجليزية:</strong> يُرجى كتابته بدقة عند حجز أي كورس لأنه يُطبع على شهادة آفاق الرسمية.</li>
+          <li><strong>غلق الاشتراك وجروب الواتساب:</strong> يُغلق الاشتراك قبل بدء الكورس بـ <strong>3 ساعات</strong> أو عند اكتمال العدد؛ ويظهر لك رابط <strong>جروب واتساب الكورس</strong> في «طلباتي» وفي شاشة الدردشة لمتابعة المواعيد والمحاضرات.</li>
           <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب شهادة ورقية مختومة بختم آفاق الحقيقي وتُحدّث حالتها في فحص الـ QR.</li>
         </ul>`,
       refund: `
@@ -293,12 +293,13 @@ function getTermsContent() {
           <li><strong>وسائل الإيداع:</strong> شحن المحفظة بالتحويل عبر <strong>محفظة إلكترونية</strong> أو <strong>إنستا باي</strong> أو <strong>حساب بنكي</strong>، بالإضافة لأي وسيلة دفع إلكتروني تفعّلها الإدارة.</li>
           <li><strong>شروط التحويل اليدوي:</strong> يجب أن يتم التحويل من محفظة أو حساب <strong>باسم صاحب الحساب المسجّل على آفاق نفسه</strong>، ورفع الإيصال خلال مهلة <strong>10 دقائق</strong> من فتح صفحة الإيداع؛ وأي تحويل من اسم مختلف يُرفض.</li>
           <li><strong>استرداد المتدرب عند الإلغاء:</strong> إذا ألغى المتدرب حجزه <strong>قبل بدء الكورس بـ 24 ساعة أو أكثر</strong> ← يُخصم <strong>15%</strong> رسوم إدارية ويُرد <strong>85%</strong> فوراً لمحفظته داخل التطبيق. وخلال آخر 24 ساعة قبل البدء يُغلق الإلغاء. وإذا ألغى المدرب/المركز أو الإدارة الكورس ← يسترد المتدرب <strong>100%</strong> لمحفظته.</li>
-          <li><strong>السحب من المحفظة:</strong> متاح <strong>حصرياً للمدربين ومراكز التدريب فقط</strong> ويُنفذ خلال <strong>يوم عمل واحد</strong>.</li>
+          <li><strong>السحب من المحفظة:</strong> متاح <strong>حصرياً للمدربين ومراكز التدريب فقط</strong> (حساب بنكي أو محفظة إلكترونية) ويُنفذ خلال <strong>يوم عمل واحد</strong>.</li>
+          <li><strong>الخدمات المنفّذة:</strong> رسوم تمييز الإعلانات والشهادات الورقية لا تُسترد بعد التفعيل أو بدء الطباعة.</li>
         </ul>`,
       moderation: `
         <h4>الرقابة الإدارية ونظام الإنذارات والخصوصية</h4>
         <ul>
-          <li><strong>الرقابة والتدخل الفوري:</strong> يحق لإدارة آفاق متابعة المنشورات والمحادثات والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد رصيد أي كورس عليه بلاغ مفتوح لحين الفصل العادل.</li>
+          <li><strong>الرقابة والتدخل الفوري:</strong> يحق لإدارة آفاق متابعة المنشورات والمحادثات وجروبات الكورسات والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد رصيد أي كورس عليه بلاغ مفتوح لحين الفصل العادل.</li>
           <li><strong>نظام الإنذارات والحظر:</strong> الإنذار الأول والثاني تنبيه مسجّل، والثالث حظر الحساب؛ ويُطبّق الحظر الفوري في حالات النصب أو التزوير أو طلب الدفع خارج المنصة.</li>
           <li><strong>الخصوصية وحذف الحساب:</strong> تُستخدم الكاميرا حصرياً في ماسح الـ QR وتصوير مستندات التوثيق. وتُحفظ أوراق التوثيق بسرية تامة للإدارة فقط، ويمكنك في أي وقت طلب حذف حسابك نهائياً من «حسابي».</li>
         </ul>`
@@ -308,36 +309,37 @@ function getTermsContent() {
         <h4>Trainers, Academies &amp; Training Centers</h4>
         <ul>
           <li><strong>Mandatory Verification:</strong> Official documents must be verified by Admin before submitting courses.</li>
-          <li><strong>Course Delivery &amp; WhatsApp Groups:</strong> Course coordination and trainee follow-up take place via dedicated <strong>Course WhatsApp Groups</strong> managed with Afaq Admin. Training centers must display the Afaq printed banner and accept Afaq Quality Observer visits.</li>
-          <li><strong>Seriousness Deposit &amp; Cancellation Penalty:</strong> Publishing requires a deposit (default 100 ${cur}). <strong>Self-cancellation forfeits 100% of the deposit + automatic 1★ rating penalty</strong>.</li>
-          <li><strong>3-Hour Cutoff &amp; Certificates:</strong> Registration closes <strong>3 hours before</strong> start (Cairo time), and confirmed trainees are added via their mandatory WhatsApp number. Certificates are issued in English with QR upon Admin approval.</li>
-          <li><strong>Commission &amp; Payouts:</strong> <strong>15%</strong> commission; exclusive withdrawals for Trainers &amp; Centers within <strong>1 business day</strong>.</li>
+          <li><strong>Delivery &amp; Coordination:</strong> Solo trainers deliver <strong>Online Only</strong> courses coordinated via the dedicated <strong>Course WhatsApp Group</strong> under Afaq oversight. Training centers may deliver Online, Offline, or Hybrid with the Afaq printed banner, hall photos/videos, and mandatory consent for Afaq Quality Observer visits.</li>
+          <li><strong>Seriousness Deposit &amp; Cancellation Penalty:</strong> Publishing requires a seriousness deposit (default 100 ${cur}). <strong>If a Trainer or Academy cancels a course at any time after submission, 100% of the deposit is forfeited and an automatic 1★ administrative rating is applied</strong> to their profile. If Admin rejects/cancels, 100% of the deposit is refunded with no rating impact.</li>
+          <li><strong>3-Hour Cutoff &amp; WhatsApp Group:</strong> Registration closes automatically <strong>3 hours before</strong> course start (Cairo time) or when marked full. Confirmed trainees receive the Course WhatsApp Group link to coordinate lectures with the trainer.</li>
+          <li><strong>Certificates &amp; Exclusive Payouts:</strong> Issued in English with QR only after trainer attendance confirmation &amp; Admin approval. Commission is <strong>15%</strong>. Withdrawals are <strong>exclusively for Trainers &amp; Centers</strong> within <strong>1 business day</strong> (Bank Account or E-Wallet).</li>
         </ul>`,
       companies: `
         <h4>Companies, Recruitment Agencies, Tourism &amp; Travel Services</h4>
         <ul>
           <li><strong>Mandatory Verification ✓:</strong> Documents (private to Admin) are required to activate your verified account.</li>
-          <li><strong>Recruitment &amp; Tourism Offices:</strong> Registration and posting are <strong>currently free</strong> after verification, with optional ⭐ Featured Ads.</li>
-          <li><strong>Companies (Local &amp; Abroad):</strong> Free registration and directory listing; browse Job Seekers &amp; submit <strong>Manpower Requests</strong> with direct Admin chat.</li>
+          <li><strong>Recruitment &amp; Tourism Offices:</strong> Registration and posting are <strong>currently free</strong> after verification, with paid <strong>⭐ Featured Ads</strong> available at posting or later.</li>
+          <li><strong>Companies (Local &amp; Abroad):</strong> Free registration and directory listing; no direct posting. May browse Job Seekers and submit <strong>Manpower Requests</strong> with direct Admin follow-up chat.</li>
         </ul>`,
       users: `
         <h4>Job Seekers &amp; Trainees</h4>
         <ul>
-          <li><strong>No Document Verification:</strong> Active immediately for bilingual A4+QR CV, seeker listings, job applications, and course bookings.</li>
-          <li><strong>Mandatory WhatsApp &amp; Certificates:</strong> A valid WhatsApp number is required when booking any course to join the course WhatsApp group. QR certificates are issued upon completion &amp; Admin approval.</li>
+          <li><strong>No Document Verification:</strong> Active immediately for bilingual A4+QR CV, seeker listings (with optional featuring), job applications, and course bookings.</li>
+          <li><strong>WhatsApp Group &amp; Certificates:</strong> Enrollment closes 3 hours prior or when full; your Course WhatsApp Group link appears in My Requests and Chat. Admin-approved QR certificates are issued upon completion.</li>
         </ul>`,
       refund: `
         <h4>Wallet &amp; Refund Policy</h4>
         <ul>
-          <li><strong>Deposit Methods:</strong> Transfer via E-Wallet, InstaPay, or Bank account from an account in the registered user's own name within 10 minutes.</li>
-          <li><strong>Trainee Refunds:</strong> Canceling <strong>24+ hours before start</strong> refunds <strong>85%</strong> (15% fee) to your wallet. Provider/Admin cancellation issues a <strong>100% refund</strong>.</li>
-          <li><strong>Withdrawals:</strong> Exclusively for Trainers &amp; Training Centers within <strong>1 business day</strong>.</li>
+          <li><strong>Deposit Methods:</strong> Transfer via E-Wallet, InstaPay, or Bank account, plus any online payment method enabled by Admin.</li>
+          <li><strong>Manual Transfer Rules:</strong> Transfers must come from an account in the <strong>registered account holder's own name</strong>, with the receipt uploaded within <strong>10 minutes</strong> of opening the deposit page. Transfers from a different name are rejected.</li>
+          <li><strong>Trainee Refunds:</strong> Canceling <strong>24+ hours before course start</strong> deducts a <strong>15% fee</strong> and refunds <strong>85%</strong> to your in-app wallet. Within 24 hours, cancellation is closed. Provider/Admin cancellation issues a <strong>100% refund</strong>.</li>
+          <li><strong>Withdrawals:</strong> Exclusively for Trainers &amp; Training Centers within <strong>1 business day</strong> via Bank Account or E-Wallet.</li>
         </ul>`,
       moderation: `
         <h4>Admin Oversight, Strikes &amp; Privacy</h4>
         <ul>
-          <li><strong>Oversight:</strong> Afaq Management may inspect listings and chats, freeze disputed balances, and apply a 3-strike policy.</li>
-          <li><strong>Privacy &amp; Deletion:</strong> Camera is used solely for QR scanning and verification documents. You may delete your account permanently anytime from Account.</li>
+          <li><strong>Oversight:</strong> Afaq Management may inspect listings, chats, and course groups, freeze disputed course balances, and apply a 3-strike policy (instant ban for fraud or off-platform payment solicitation).</li>
+          <li><strong>Privacy &amp; Deletion:</strong> Camera access is used solely for QR scanning and document capture. You may request permanent account deletion anytime from your Account tab.</li>
         </ul>`
     }
   };
@@ -350,15 +352,15 @@ function getRoleRegistrationSummary(role) {
     return isAr
       ? `<strong>📌 شروط المدربين ومراكز التدريب:</strong>
          <ul>
-           <li><strong>التوثيق إلزامي</strong> قبل نشر أي كورس، وتُدار المتابعة مع المتدربين عبر جروب واتساب مخصص للكورس.</li>
+           <li><strong>التوثيق إلزامي</strong> قبل نشر أي كورس. ${role === "trainer" ? "المدرب الفردي أونلاين فقط عبر جروب واتساب الكورس." : "المركز أونلاين وأوفلاين بإقرار مراقب الجودة وبنر آفاق."}</li>
            <li>إلغاء الكورس من جهتك في أي وقت يؤدي لـ <strong>خصم مبلغ الجدية 100% (100 ${cur}) ونزول تقييم إداري (1★)</strong>.</li>
            <li>العمولة <strong>15%</strong> والسحب حصري للمدربين والمراكز (بنك أو محفظة) خلال يوم عمل بعد انتهاء الكورس.</li>
          </ul>`
       : `<strong>📌 Trainers &amp; Centers Summary:</strong>
          <ul>
-           <li><strong>Mandatory verification</strong> required; trainees are coordinated via a dedicated Course WhatsApp Group.</li>
+           <li><strong>Mandatory verification</strong> required. ${role === "trainer" ? "Solo trainers: Online only via Course WhatsApp Group." : "Centers: Online & Offline with Afaq banner & observer consent."}</li>
            <li>Self-cancellation forfeits <strong>100% deposit + automatic 1★ rating penalty</strong>.</li>
-           <li><strong>15%</strong> commission; exclusive withdrawals within 1 business day.</li>
+           <li><strong>15%</strong> commission; exclusive withdrawals within 1 business day (Bank/E-Wallet).</li>
          </ul>`;
   }
   if (role === "company") {
@@ -390,12 +392,12 @@ function getRoleRegistrationSummary(role) {
   return isAr
     ? `<strong>📌 إرشادات الباحثين عن عمل والمتدربين:</strong>
        <ul>
-         <li><strong>لا يحتاج توثيق أوراق:</strong> حسابك نشط فوراً للـ CV والوظائف وحجز الكورسات (بإدخال رقم الواتساب إجبارياً).</li>
+         <li><strong>لا يحتاج توثيق أوراق:</strong> حسابك نشط فوراً للـ CV والوظائف وحجز الكورسات.</li>
          <li>عند إلغاء حجز كورس قبل البدء بـ 24 ساعة أو أكثر يُخصم <strong>15%</strong> ويُرد <strong>85%</strong> لمحفظتك (و100% لو ألغاه المدرب/الإدارة).</li>
        </ul>`
     : `<strong>📌 Job Seekers &amp; Trainees:</strong>
        <ul>
-         <li><strong>No verification needed:</strong> Active immediately for CV, jobs &amp; courses (mandatory WhatsApp number on booking).</li>
+         <li><strong>No verification needed:</strong> Active immediately for CV, jobs &amp; courses.</li>
          <li>Course cancellation 24h+ prior refunds <strong>85%</strong> (15% fee) to your wallet (100% if provider cancels).</li>
        </ul>`;
 }
@@ -425,6 +427,9 @@ function updateRegisterTermsBox() {
   }
 }
 
+/* =========================================================
+   نافذة اختيار نوع الحساب والموافقة على الشروط الإجبارية لأول دخول (Google + Email)
+   ========================================================= */
 function ensureOnboardingModalDom() {
   if (document.getElementById("onboardingRoleModal")) return;
   const wrap = document.createElement("div");
@@ -457,7 +462,7 @@ function openOnboardingRoleModal() {
     { id: "agency", icon: "✈️", ar: "مكتب إلحاق عمالة", subAr: "نشر مجاني حالياً بعد التوثيق", en: "Recruitment Agency", subEn: "Verified posting" },
     { id: "tourism", icon: "🌍", ar: "شركة سياحة وتأشيرات", subAr: "نشر مجاني حالياً بعد التوثيق", en: "Tourism & Visas", subEn: "Verified posting" },
     { id: "company", icon: "🏢", ar: "شركة (داخل / خارج مصر)", subAr: "تصفح الباحثين وطلب عمالة من آفاق", en: "Company (Local/Abroad)", subEn: "Manpower requests" },
-    { id: "trainer", icon: "🎤", ar: "مدرب معتمد", subAr: "كورسات + متابعة واتساب + أرباح", en: "Verified Trainer", subEn: "Courses + WhatsApp + payouts" },
+    { id: "trainer", icon: "🎤", ar: "مدرب معتمد", subAr: "كورسات أونلاين + سحب أرباح", en: "Verified Trainer", subEn: "Online courses + payouts" },
     { id: "center", icon: "🏫", ar: "مركز تدريب / أكاديمية", subAr: "أونلاين وأوفلاين + سحب أرباح", en: "Training Center / Academy", subEn: "Online & Offline + payouts" },
     { id: "service", icon: "📑", ar: "مكتب خدمات سفر", subAr: "ترجمة وتصديقات وخدمات سفر", en: "Travel Services Office", subEn: "Attestation & travel docs" }
   ];
@@ -567,6 +572,9 @@ function openOnboardingRoleModal() {
   modal.classList.remove("hidden");
 }
 
+/* =========================================================
+   حذف الحساب نهائياً من داخل التطبيق (متطلب Google Play)
+   ========================================================= */
 async function handleInAppAccountDeletion() {
   const isAr = state.lang === "ar";
   if (!state.user || isSuperAdminUser(state.user)) {
@@ -617,6 +625,9 @@ async function handleInAppAccountDeletion() {
   }
 }
 
+/* =========================================================
+   روابط الفوتر وحسابي (الشروط + إيميل خدمة العملاء + فيسبوك من الإدارة)
+   ========================================================= */
 function renderLegalEntryPoints() {
   const isAr = state.lang === "ar";
   const arrow = isAr ? "←" : "→";
@@ -772,7 +783,7 @@ document.getElementById("btnOpenTermsFromAuth")?.addEventListener("click", () =>
 document.getElementById("authRole")?.addEventListener("change", updateRegisterTermsBox);
 
 /* =========================================================
-   نظام الإشعارات الموحد (بدون بث مباشر)
+   نظام الإشعارات الموحد + فلترة صلاحيات الموظفين (RBAC) + التوجيه الدقيق
    ========================================================= */
 function getLocalReadBroadcasts() {
   try { return new Set(JSON.parse(localStorage.getItem("afaq_read_all_notifs") || "[]")); }
@@ -791,7 +802,7 @@ function requiredPermForAdminNotif(n) {
   if (type === "new_report") return "reports";
   if (type === "office_verify_request") return "verify";
   if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured", "course_booked", "booking_cancelled_user"].includes(type)) return "wallet";
-  if (["trainer_course_pending", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) return "courses";
+  if (["trainer_course_pending", "trainer_late_alert", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) return "courses";
   if (type === "cert_approval_pending") return "certs";
   if (type === "manpower_request") return "manpower";
   if (type === "support_chat_message") return "support_chat";
@@ -819,7 +830,7 @@ function inferNotificationRoute(n) {
     if (["wallet_topup", "wallet_withdrawal", "subscription_renewed", "ad_featured", "course_booked", "booking_cancelled_user"].includes(type)) {
       return { tab: "account", subTab: "admin", adminTab: "wallet" };
     }
-    if (["trainer_course_pending", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) {
+    if (["trainer_course_pending", "trainer_late_alert", "course_cancel_req", "course_postpone_req", "offline_media_uploaded"].includes(type)) {
       return { tab: "account", subTab: "admin", adminTab: "courses" };
     }
     if (type === "cert_approval_pending") return { tab: "account", subTab: "admin", adminTab: "certs" };
@@ -1146,7 +1157,7 @@ async function checkCommercialRegisterExpiry(user, userData) {
 }
 
 /* =========================================================
-   التحقق من الشهادات
+   التحقق من الشهادات: كاميرا QR حية + صورة + بحث Firestore
    ========================================================= */
 function extractCertCodeFromQr(decodedText) {
   const text = String(decodedText || "").trim();
