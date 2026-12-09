@@ -1,5 +1,5 @@
-// ===== النواة الرئيسية الموحّدة لـ step3 (v29): ربط الكتالوج الضخم + الـ 25 وظيفة المنتهية + التحميل التدريجي + التحويل الفوري للمحفظة + شات طلبات العمالة المباشر + فتح القاعة قبل 3 ساعات بتوقيت القاهرة + توحيد الإشعارات =====
-import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=31";
+// ===== النواة الرئيسية الموحّدة لـ step3 (v32): بدون بث مباشر + جروبات واتساب للكورسات + شارة اكتمال العدد + معاينة بروفايل المستخدمين للإدارة =====
+import { db, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=32";
 import {
   doc,
   getDoc,
@@ -28,14 +28,11 @@ import {
   SEED_SERVICE_OFFICES,
   SEED_AFAQ_JOBS,
   SEED_SEEKERS
-} from "../data/catalog.js?v=31";
-import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=31";
-import { renderAccountExtrasView } from "./account-admin.js?v=31";
+} from "../data/catalog.js?v=32";
+import { renderHomeTilesView, renderTileDirectoryView } from "./home-tiles.js?v=32";
+import { renderAccountExtrasView } from "./account-admin.js?v=32";
 import {
   injectCourseModals,
-  ensureCourseGroupAndJoin,
-  getCourseGroupWriteState,
-  toggleCourseGroupLock,
   openCourseBookingModalV2,
   confirmPendingCourseBooking,
   handleTraineeCancelBooking,
@@ -49,7 +46,7 @@ import {
   deductTrainerPendingBalance,
   toggleCourseFundsFreeze,
   parseCairoDateTimeMs
-} from "./courses-system.js?v=31";
+} from "./courses-system.js?v=32";
 import {
   openSingleCVPreview as openSingleCVPreviewExtra,
   openPublicCVByUid as openPublicCVByUidExtra,
@@ -63,7 +60,7 @@ import {
   openAtsModal as openAtsModalExtra,
   handleBulkPrintCVs,
   handleExportExcel
-} from "./step3-extra.js?v=31";
+} from "./step3-extra.js?v=32";
 
 const TRAINER_TITLE_OPTIONS = ["المدرب", "المدرب الدكتور", "الدكتور", "المهندس", "الأستاذ", "الخبير"];
 const SUBSCRIPTION_ROLES = ["agency", "tourism", "service"];
@@ -79,16 +76,16 @@ const REPORT_REASONS_BY_CATEGORY = {
       "طلب دفع أموال خارج منصة آفاق / تحايل على الدفع",
       "إلغاء أو تأجيل محاضرة بدون إخطار مسبق",
       "المحتوى العلمي مخالف لوصف الكورس المعلن",
-      "عدم الالتزام بوضع لوجو آفاق في الأونلاين أو البنر في الأوفلاين",
-      "سوء معاملة أو إساءة داخل القاعة أو الشات الجماعي",
+      "عدم الالتزام بوضع لوجو آفاق أو البنر في القاعة",
+      "سوء معاملة أو إساءة داخل جروب الكورس",
       "سبب آخر (يرجى التوضيح بالتفاصيل)"
     ],
     en: [
       "Requesting off-platform payment outside Afaq",
       "Canceling or delaying class without prior notice",
       "Course content does not match description",
-      "Missing Afaq logo (online) or banner (offline)",
-      "Misconduct in live session or group chat",
+      "Missing Afaq logo or banner",
+      "Misconduct in course WhatsApp group",
       "Other (explain in details)"
     ]
   },
@@ -117,14 +114,14 @@ const REPORT_REASONS_BY_CATEGORY = {
     titleEn: "🚩 Report User (Applicant / Trainee)",
     ar: [
       "بيانات مزورة أو انتحال صفة في الـ CV",
-      "إزعاج أو إساءة لفظية في الشات أو المحاضرة",
+      "إزعاج أو إساءة لفظية في الشات أو جروب الكورس",
       "تخلف متكرر عن مواعيد المقابلات بعد تأكيد الحضور",
       "نشر محتوى غير لائق أو إعلانات مخالفة",
       "سبب آخر (يرجى التوضيح بالتفاصيل)"
     ],
     en: [
       "Falsified CV data or impersonation",
-      "Harassment or verbal abuse in chat or class",
+      "Harassment or verbal abuse in chat or course group",
       "Repeated interview no-shows after confirmation",
       "Inappropriate content or violating posts",
       "Other (explain in details)"
@@ -149,7 +146,7 @@ const s = {
   selectedJobSpec: null,
   jobsPageLimit: JOBS_BATCH_SIZE,
   accountSubTab: "portfolio",
-  adminSubTab: "live",
+  adminSubTab: "verify",
   walletPrefillAmount: 0,
   walletPrefillReason: "",
   cvTheme: localStorage.getItem("afaq_cv_theme") || "navy",
@@ -185,7 +182,6 @@ const s = {
   jobs: [],
   reviews: [],
   banners: [],
-  liveSessions: [],
   urgentBanner: { active: false, text: "" },
   myApplications: [],
   appliedJobIds: new Set(),
@@ -209,17 +205,6 @@ const s = {
   currentAtsJob: null,
   currentAtsApplicants: [],
   selectedAtsIds: new Set(),
-  liveRoom: {
-    course: null,
-    bookingId: null,
-    isHost: false,
-    practiceMode: false,
-    stream: null,
-    unsub: null,
-    attendTimer: null,
-    attendedSec: 0,
-    micMuted: false
-  },
   tempPhotoBase64: "",
   tempWalletProofBase64: "",
   tempEntityLogoBase64: "",
@@ -316,6 +301,7 @@ function getCourseStartAtMs(course) {
 export function getCourseRegistrationStatus(course) {
   if (!course) return { closed: false, started: false, hoursLeft: 999, labelAr: "التسجيل مفتوح", labelEn: "Open" };
   if (course.cancelled) return { closed: true, started: true, hoursLeft: 0, labelAr: "⛔ ملغي", labelEn: "Cancelled" };
+  if (course.isFull || course.fullDemo) return { closed: true, started: false, hoursLeft: 0, labelAr: "✅ تم اكتمال العدد", labelEn: "✅ Full Capacity" };
   if (course.completedDemo) return { closed: true, started: true, hoursLeft: 0, labelAr: "✅ تم التنفيذ — انتهى الكورس", labelEn: "✅ Completed" };
 
   const startMs = getCourseStartAtMs(course);
@@ -350,7 +336,7 @@ function formatCourseModeLine(c) {
   const loc = core().getLocalizedText(c.trainingLocation) || c.location || "";
   if (c.deliveryMode === "offline") return isAr ? `📍 أوفلاين (حضوري)${loc ? ` — ${loc}` : ""}` : `📍 Offline${loc ? ` — ${loc}` : ""}`;
   if (c.deliveryMode === "hybrid") return isAr ? `🔄 هجين (أونلاين + حضوري)${loc ? ` — ${loc}` : ""}` : `🔄 Hybrid${loc ? ` — ${loc}` : ""}`;
-  return isAr ? "🎥 أونلاين (قاعة آفاق اللايف)" : "🎥 Online (Afaq Live)";
+  return isAr ? "💬 أونلاين (متابعة عبر جروب واتساب الكورس)" : "💬 Online (Course WhatsApp Group)";
 }
 
 function canPostOfficeAd(targetType = "") {
@@ -376,7 +362,12 @@ function isEntitySubscribed(office) {
 }
 
 const isFeaturedActive = (item) => Boolean(item?.featured && (!item.featuredUntilMs || Number(item.featuredUntilMs) > Date.now()));
-const sortWithFeaturedFirst = (list) => [...list].sort((a, b) => (isFeaturedActive(b) ? 1 : 0) - (isFeaturedActive(a) ? 1 : 0) || (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+const isPostFull = (item) => Boolean(item?.isFull || item?.fullDemo || item?.isClosed || item?.closedDemo);
+const sortWithFeaturedFirst = (list) => [...list].sort((a, b) => {
+  const fullDiff = (isPostFull(a) ? 1 : 0) - (isPostFull(b) ? 1 : 0);
+  if (fullDiff !== 0) return fullDiff;
+  return (isFeaturedActive(b) ? 1 : 0) - (isFeaturedActive(a) ? 1 : 0) || (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0);
+});
 
 function getOfficeReviews(officeId) {
   return s.reviews.filter((r) => r.officeId === officeId).sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
@@ -568,103 +559,131 @@ function openWalletWithPrefill(amount = 0, reason = "") {
   openAccountWithTab("wallet");
 }
 
-// ===== القاعة اللايف الموحّدة (v29: فتح تلقائي قبل المحاضرة بـ 3 ساعات + مراقب تأخر المدرب) =====
-function pickNearestLecture(course) {
-  const sched = Array.isArray(course?.schedule) ? course.schedule : [];
-  const now = Date.now();
-  if (sched.length) {
-    const active = sched.find((l) => {
-      const sMs = Number(l.startAtMs || parseCairoDateTimeMs(l.date, l.timeFrom || course.timeFrom));
-      const eMs = Number(l.endAtMs || (sMs ? sMs + 3 * 3600000 : 0));
-      return eMs > now - 30 * 60000;
-    });
-    const chosen = active || sched[0];
-    const startAtMs = Number(chosen.startAtMs || parseCairoDateTimeMs(chosen.date, chosen.timeFrom || course.timeFrom));
-    return {
-      sessionId: chosen.sessionId || `course_${course.id}_lec_${chosen.number || 1}`,
-      lectureTitle: chosen.title || "المحاضرة المباشرة",
-      lectureNumber: chosen.number || 1,
-      scheduledDate: chosen.date || course.startDate || "",
-      startTime: chosen.timeFrom || course.timeFrom || "20:00",
-      endTime: chosen.timeTo || course.timeTo || "22:00",
-      startAtMs
-    };
+// ===== تبديل حالة «تم اكتمال العدد» لأي منشور أو كورس =====
+async function togglePostFullStatus(colName, docId, currentFull = false) {
+  if (!isAdminOrStaff() && !core()?.state?.user) return;
+  const nextVal = !Boolean(currentFull);
+  try {
+    await updateDoc(doc(db, colName, docId), { isFull: nextVal });
+    core().showToast(nextVal ? "✅ تم وضع شارة «تم اكتمال العدد» وإيقاف التقديم على المنشور" : "🟢 تم إعادة فتح التقديم على المنشور");
+    await loadAllData();
+  } catch (err) {
+    core().showToast(err.message);
   }
-  return {
-    sessionId: `course_${course.id}_lec_1`,
-    lectureTitle: "المحاضرة المباشرة",
-    lectureNumber: 1,
-    scheduledDate: course?.startDate || "",
-    startTime: course?.timeFrom || "20:00",
-    endTime: course?.timeTo || "22:00",
-    startAtMs: getCourseStartAtMs(course)
-  };
 }
 
-async function openLiveClassroomModal(course, options = {}) {
-  const user = core()?.state?.user;
-  if (!user) {
-    core().showToast(core().t("loginRequired"));
-    document.getElementById("authModal")?.classList.remove("hidden");
-    return;
-  }
-  const titleAr = core().getLocalizedText(course?.title, "ar") || core().getLocalizedText(course?.title) || "محاضرة آفاق المباشرة";
-  const mod = window.AfaqLiveRoom || (await import("./live-classroom.js?v=31"));
-
-  if (options.practiceMode) {
-    await mod.launchCourseLiveSession({
-      sessionId: `test_rehearsal_${user.uid}`,
-      courseId: "test_mode",
-      courseTitle: `🧪 وضع تجريبي للبث — ${titleAr}`,
-      lectureTitle: "اختبار الكاميرا والمايك والبرزنتيشن بلوجو آفاق (خاص بالمدرب)",
-      lectureNumber: 0,
-      status: "test"
-    });
+// ===== معاينة بروفايل أي مستخدم أو ناشر للإدارة =====
+async function openUserProfileInspectModal(uid, fallbackTitle = "") {
+  if (!isAdminOrStaff()) return;
+  if (!uid || uid === "ADMIN" || uid === "afaq-admin" || String(uid).startsWith("seed_")) {
+    core().showToast(fallbackTitle ? `هذا منشور رسمي: ${fallbackTitle}` : "لا يوجد ملف مستخدم خارجي لهذا المنشور.");
     return;
   }
 
-  const lec = pickNearestLecture(course);
-  const sid = options.sessionId || lec.sessionId;
-  const isHost = Boolean(options.isHost || isAdminOrStaff() || course?.trainerId === user.uid);
-
-  if (isHost) {
-    await mod.launchCourseLiveSession({
-      sessionId: sid,
-      courseId: course.id,
-      courseTitle: titleAr,
-      lectureTitle: lec.lectureTitle,
-      lectureNumber: lec.lectureNumber,
-      scheduledDate: lec.scheduledDate,
-      startTime: lec.startTime,
-      endTime: lec.endTime,
-      startAtMs: lec.startAtMs,
-      trainerId: course.trainerId || user.uid,
-      trainerName: course.providerName || core().state.userData?.name || "المحاضر",
-      trainerPhone: course.trainerPhone || core().state.userData?.portfolio?.phone || "",
-      presentationUrl: course.presentationUrl || "",
-      status: "live"
-    });
-    return;
+  let modal = document.getElementById("adminUserProfileModal");
+  if (!modal) {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <div id="adminUserProfileModal" class="modal hidden">
+        <div class="modal-box ats-modal-box">
+          <div class="modal-header">
+            <h3 id="adminUserProfileTitle">👤 ملف المستخدم / الناشر</h3>
+            <button class="close-modal" data-close-s3="adminUserProfileModal">✕</button>
+          </div>
+          <div class="ats-modal-body" id="adminUserProfileBody"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    modal = document.getElementById("adminUserProfileModal");
+    modal.querySelector("[data-close-s3]")?.addEventListener("click", () => modal.classList.add("hidden"));
   }
 
-  const sSnap = await getDoc(doc(db, "live_sessions", sid)).catch(() => null);
-  const canAutoOpen = Boolean(sSnap?.exists()) || !lec.startAtMs || (lec.startAtMs - Date.now() <= THREE_HOURS_MS);
-  if (canAutoOpen) {
-    await mod.openLiveClassroom(sid, {
-      courseId: course.id,
-      courseTitle: titleAr,
-      lectureTitle: lec.lectureTitle,
-      scheduledDate: lec.scheduledDate,
-      startTime: lec.startTime,
-      startAtMs: lec.startAtMs,
-      trainerId: course.trainerId || "",
-      trainerName: course.providerName || "المدرب",
-      trainerPhone: course.trainerPhone || "",
-      bookingId: options.bookingId || ""
+  const bodyEl = document.getElementById("adminUserProfileBody");
+  const titleEl = document.getElementById("adminUserProfileTitle");
+  if (titleEl) titleEl.textContent = `👤 ملف: ${fallbackTitle || uid}`;
+  if (bodyEl) bodyEl.innerHTML = `<p class="muted-sm" style="text-align:center;padding:20px">جاري تحميل بيانات الحساب...</p>`;
+  modal.classList.remove("hidden");
+
+  try {
+    let userObj = s.adminUsers.find((u) => u.id === uid);
+    if (!userObj) {
+      const uSnap = await getDoc(doc(db, "users", uid));
+      if (uSnap.exists()) userObj = { id: uSnap.id, ...uSnap.data() };
+    }
+    const pageObj = s.agencyPages.find((p) => p.id === uid || p.ownerId === uid);
+    const cur = getCurrency();
+
+    if (!userObj && !pageObj) {
+      bodyEl.innerHTML = `<div class="empty-state"><p>لم يتم العثور على سجل لهذا الحساب (${escapeHtml(uid)}).</p></div>`;
+      return;
+    }
+
+    const u = userObj || {};
+    const pf = u.portfolio || {};
+    const phone = pf.phone || u.phone || pageObj?.phone || "";
+    const email = u.email || pageObj?.email || "";
+    const roleMap = {
+      seeker: "باحث عن عمل / متدرب",
+      agency: "مكتب إلحاق عمالة",
+      tourism: "شركة سياحة وتأشيرات",
+      service: "مكتب خدمات سفر",
+      company: "شركة توظيف",
+      trainer: "مدرب معتمد",
+      center: "مركز تدريب / أكاديمية"
+    };
+
+    bodyEl.innerHTML = `
+      <div class="section-card" style="margin-top:0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+          <div>
+            <h4 style="margin:0 0 4px;color:var(--navy)">${escapeHtml(u.name || core().getLocalizedText(pageObj?.name) || fallbackTitle)} ${u.verified || pageObj?.verified ? "✓" : ""}</h4>
+            <div class="muted-xs">الدور: <b>${escapeHtml(roleMap[u.role] || u.role || "-")}</b></div>
+            ${email ? `<div class="muted-xs" dir="ltr" style="text-align:start">📧 ${escapeHtml(email)}</div>` : ""}
+            ${phone ? `<div class="muted-xs" dir="ltr" style="text-align:start">📞 ${escapeHtml(phone)}</div>` : ""}
+          </div>
+          <div style="text-align:end">
+            <span class="status-badge ${u.verified ? "status-approved" : "status-pending"}">${u.verified ? "موثّق ✓" : "غير موثّق"}</span>
+            <div class="muted-xs" style="margin-top:6px">الرصيد: <b>${Number(u.balanceEGP || 0)} ${cur}</b></div>
+            ${Number(u.pendingBalanceEGP || 0) > 0 ? `<div class="muted-xs" style="color:#B45309">المعلّق: <b>${u.pendingBalanceEGP} ${cur}</b></div>` : ""}
+          </div>
+        </div>
+
+        ${pf.jobTitle ? `
+          <div class="note-box" style="margin-top:10px">
+            <div><strong>المسمى الوظيفي:</strong> ${escapeHtml(core().getLocalizedText(pf.jobTitle))}</div>
+            ${pf.city ? `<div><strong>المدينة / الدولة:</strong> ${escapeHtml(core().getLocalizedText(pf.city))}</div>` : ""}
+            ${pf.experienceYears ? `<div><strong>سنوات الخبرة:</strong> ${escapeHtml(String(pf.experienceYears))}</div>` : ""}
+            ${pf.education ? `<div><strong>المؤهل:</strong> ${escapeHtml(core().getLocalizedText(pf.education))}</div>` : ""}
+          </div>
+        ` : ""}
+
+        <div class="actions-row" style="margin-top:12px;flex-wrap:wrap">
+          <button type="button" id="btnInspChatUser" class="btn-primary btn-sm">💬 مراسلة مباشرة</button>
+          ${phone ? `<a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(phone, `مرحباً ${u.name || ""} — معك إدارة منصة آفاق`)}">🟢 واتساب</a>` : ""}
+          ${pf.jobTitle ? `<button type="button" id="btnInspOpenCv" class="btn-gold btn-sm">🎨 عرض الـ CV الملون</button>` : ""}
+          ${pageObj ? `<button type="button" id="btnInspOpenPage" class="btn-outline btn-sm">🏢 فتح صفحة الجهة</button>` : ""}
+        </div>
+      </div>
+    `;
+
+    bodyEl.querySelector("#btnInspChatUser")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      startDirectChat(uid, u.name || fallbackTitle || "مستخدم");
     });
-  } else {
-    const hrsLeft = Math.ceil((lec.startAtMs - Date.now()) / 3600000);
-    core().showToast(`⏳ تُفتح القاعة اللايف تلقائياً قبل المحاضرة بـ 3 ساعات (متبقي حوالي ${hrsLeft} ساعة على الموعد).`);
+    bodyEl.querySelector("#btnInspOpenCv")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      openSingleCVPreview(pf, email, u.afaqCertificates || [], uid);
+    });
+    bodyEl.querySelector("#btnInspOpenPage")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      s.activeDirectoryType = pageObj.officeType || "agency";
+      s.selectedOfficeId = pageObj.id;
+      core().openTab("agencies");
+      renderAgenciesTab();
+    });
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -687,8 +706,7 @@ function openInquiryChat(topicText = "") {
 function getExtraCtx() {
   return {
     core, s, isSuperAdmin, requireVerifiedAccount, formatCourseProviderLine,
-    mergeUserCertificates, formatDateShort, getCourseGroupWriteState,
-    toggleCourseGroupLock, getCoursesCtx, getReqStatusBadge
+    mergeUserCertificates, formatDateShort, getCoursesCtx, getReqStatusBadge
   };
 }
 const openSingleCVPreview = (portfolio, email = "", afaqCerts = [], ownerUid = "") => openSingleCVPreviewExtra(portfolio, email, afaqCerts, ownerUid, getExtraCtx());
@@ -737,7 +755,7 @@ function updateTrainerCreditPreview() {
   if (prevBox) {
     prevBox.textContent = isCenter
       ? `سيظهر على الكورس والشهادة: آفاق للتدريب بالشراكة مع ${nameVal} (${mode === "offline" ? "أوفلاين" : mode === "hybrid" ? "هجين" : "أونلاين"})`
-      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} — أونلاين فقط داخل قاعة آفاق اللايف (بلوجو آفاق الإجباري)`;
+      : `سيظهر على الكورس: آفاق للتدريب | ${titleVal} ${nameVal} — أونلاين (متابعة عبر جروب واتساب الكورس + لوجو آفاق الإجباري)`;
   }
 
   const depNote = document.getElementById("trainerCourseNoteBox");
@@ -745,21 +763,21 @@ function updateTrainerCreditPreview() {
     depNote.innerHTML = `🎓 <b>شروط نشر الكورس (${entityWord}):</b><br/>
       • يُخصم مبلغ جدية <b>${getTrainerDepositEGP()} ${cur}</b> من المحفظة عند الإرسال + عمولة آفاق <b>${getCourseCommissionPct()}%</b>.<br/>
       • <b>قاعدة الإلغاء:</b> إذا ألغى المدرب/الأكاديمية الكورس في أي وقت ← <b>يُخصم مبلغ الجدية 100% وينزل تقييم إداري (1★)</b>. ولو رفضت الإدارة يُرد 100%.<br/>
-      • يُغلق الاشتراك وتُفتح القاعة اللايف تلقائياً قبل البدء بـ <b>3 ساعات</b> (توقيت القاهرة).`;
+      • يُغلق الاشتراك قبل البدء بـ <b>3 ساعات</b> (توقيت القاهرة) وتُضاف أرقام الواتساب المسجلة للمتدربين إلى جروب الكورس.`;
   }
 
   const brandBox = document.getElementById("trBrandingConditionBox");
   if (brandBox) {
     brandBox.innerHTML = isOffline
       ? `<strong>📢 التزام إجباري للكورس الأوفلاين:</strong> يلتزم <b>${entityWord}</b> بطباعة وتعليق <b>بنر منصة آفاق الرسمي</b> في القاعة، ورفع <b>صور وفيديوهات</b> من المحاضرة لإدارة آفاق، وتأكيد حضور المتدربين قبل اعتماد الشهادات.`
-      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> تلقائياً على شرائح البريزنتيشن والـ PDF داخل القاعة.`;
+      : `<strong>📢 التزام إجباري للكورس الأونلاين:</strong> يُدمج <b>لوجو منصة آفاق</b> على شرائح البريزنتيشن والـ PDF، وتتم المتابعة مع المتدربين عبر <b>جروب واتساب الكورس</b> بمشاركة إدارة آفاق.`;
   }
 
   const lblAgree = document.getElementById("lblTrBrandingAgree");
   if (lblAgree) {
     lblAgree.textContent = isOffline
       ? "أتعهد بتعليق بنر منصة آفاق في القاعة ورفع صور وفيديوهات المحاضرة *"
-      : "أوافق على وضع لوجو منصة آفاق الإجباري على البرزنتيشن والقاعة الأونلاين *";
+      : "أوافق على وضع لوجو منصة آفاق الإجباري على البرزنتيشن والمتابعة عبر جروب واتساب الكورس *";
   }
 }
 
@@ -1063,7 +1081,7 @@ function injectElements() {
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">نظام الحضور / Mode</label>
-                  <select id="inpHomeDeliveryMode" class="select-input"><option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option><option value="offline">📍 أوفلاين / حضوري</option><option value="hybrid">🔄 هجين (أونلاين + حضوري)</option></select>
+                  <select id="inpHomeDeliveryMode" class="select-input"><option value="online">💬 أونلاين (جروب واتساب الكورس)</option><option value="offline">📍 أوفلاين / حضوري</option><option value="hybrid">🔄 هجين (أونلاين + حضوري)</option></select>
                 </div>
                 <div class="form-group"><label class="form-label">المدة / Duration</label><input type="text" id="inpHomeDuration" class="input" placeholder="أسبوعين / 4 محاضرات" /></div>
               </div>
@@ -1104,7 +1122,7 @@ function injectElements() {
               <div class="form-group">
                 <label class="form-label">نظام الكورس</label>
                 <select id="inpTrDeliveryMode" class="select-input">
-                  <option value="online">🎥 أونلاين (قاعة آفاق اللايف)</option>
+                  <option value="online">💬 أونلاين (متابعة عبر جروب واتساب الكورس)</option>
                   <option value="offline">📍 أوفلاين / حضوري (للمراكز فقط)</option>
                   <option value="hybrid">🔄 هجين (للمراكز فقط)</option>
                 </select>
@@ -1249,10 +1267,6 @@ function openJobsWithTab(subTab, viewMode = "all") {
 
 function navigateFromNotification(route) {
   if (!route || !route.tab) { core().openTab("home"); return; }
-  if (route.liveSessionId && window.AfaqLiveRoom?.openLiveClassroom) {
-    window.AfaqLiveRoom.openLiveClassroom(route.liveSessionId);
-    return;
-  }
   if (route.supportUid !== undefined && window.AfaqStudios?.openSupportChatThread) {
     window.AfaqStudios.openSupportChatThread(route.supportUid || core().state.user?.uid || "", route.supportName || "الدعم الفني");
     return;
@@ -1308,8 +1322,9 @@ function getCoursesCtx() {
   return {
     core, s, isSuperAdmin, isAdminOrStaff, getCurrency, getCourseCommissionPct,
     getCourseRegistrationStatus, isCourseRegistrationClosed,
-    formatCourseProviderLine, formatCourseModeLine, getEffectiveCourses,
-    openChatThread, openAccountWithTab, openWalletWithPrefill, openLiveClassroomModal, openInquiryChat, loadAllData
+    formatCourseProviderLine, formatCourseModeLine, formatWhatsAppUrl, getEffectiveCourses,
+    openChatThread, openAccountWithTab, openWalletWithPrefill, openInquiryChat,
+    openUserProfileInspectModal, togglePostFullStatus, loadAllData
   };
 }
 
@@ -1320,14 +1335,19 @@ function getHomeCtx() {
     getCourseRegistrationStatus, isCourseRegistrationClosed, getFeaturedPlanPrice,
     getEffectiveCourses, getFeaturedItems, getAllOfficesByType, getOfficeRatingStats, getOfficeReviews,
     sortOfficesByRating, getTopRatedEntities, isEntitySubscribed, canUserRateTrainer, submitOfficeReview,
-    deleteOfficeReview, formatCourseModeLine, openReportModal, openImageLightbox, openLiveClassroomModal,
+    deleteOfficeReview, formatCourseModeLine, openReportModal, openImageLightbox,
     openInquiryChat, openSingleCVPreview, compressImageFile, openWalletWithPrefill,
+    openUserProfileInspectModal, togglePostFullStatus,
     formatWhatsAppUrl, SEED_ADVICE, openAccountWithTab, openJobsWithTab, openManpowerModal, openHomePostModal,
     openTrainerCourseModal,
     openCourseBookingModal: (course) => {
       if (!requireVerifiedAccount()) return;
       if (isCourseRegistrationClosed(course)) {
-        core().showToast("✅ تم — أُغلق باب الاشتراك في هذا الكورس (آخر موعد قبل البدء بـ 3 ساعات).");
+        core().showToast(
+          course?.isFull || course?.fullDemo
+            ? "✅ تم اكتمال العدد — أُغلق التسجيل في هذا الكورس."
+            : "✅ تم — أُغلق باب الاشتراك في هذا الكورس (آخر موعد قبل البدء بـ 3 ساعات)."
+        );
         return;
       }
       openCourseBookingModalV2(course, getCoursesCtx());
@@ -1344,8 +1364,9 @@ function getAccountAdminCtx() {
     getSubscriptionPrice, getTrialDays, getCourseCommissionPct, getHardcopyCertPrice, getFeaturedPlanPrice,
     refundTrainerDepositIfPaid, getReqStatusBadge, formatCourseProviderLine, formatCourseModeLine,
     openAdminEditCourseModal, formatWhatsAppUrl, startDirectChat, openOrCreateManpowerChat,
+    openUserProfileInspectModal, togglePostFullStatus,
     getEffectiveCourses, mergeUserCertificates, getCoursesCtx, openCertificateA4Modal, openHardcopyCertModal,
-    openTrainerAttendanceDashboard, openLiveClassroomModal, openFeaturePlanModal, openPostJobModal,
+    openTrainerAttendanceDashboard, openFeaturePlanModal, openPostJobModal,
     openInquiryChat, openWalletWithPrefill,
     handleAdminApproveCourseCancel, handleAdminApproveCoursePostpone, loadAllData, renderHomeTab, renderAgenciesTab, renderJobsTab
   };
@@ -1493,7 +1514,7 @@ async function handleAdminCancelCourse(course) {
 
 async function handleHomePostSubmit(e) {
   e.preventDefault();
-  const { state, t, createBilingualText, showToast, sendNotification } = core();
+  const { t, createBilingualText, showToast, sendNotification } = core();
   const btn = document.getElementById("btnSubmitHomePost");
   btn.disabled = true;
   btn.textContent = t("translatingSaving");
@@ -1534,24 +1555,20 @@ async function handleHomePostSubmit(e) {
       payload.duration = durBi;
     }
 
-    let savedId = s.editingCourseId;
     if (s.editingCourseId) {
       await setDoc(doc(db, "home_posts", s.editingCourseId), payload, { merge: true });
       if (s.editingCourseMeta?.approveOnSave && s.editingCourseMeta?.trainerId) {
         sendNotification({
           userId: s.editingCourseMeta.trainerId, type: "trainer_course_approved",
           titleAr: "تمت الموافقة على نشر كورسك باسم آفاق للتدريب ✓", titleEn: "Your Course Was Approved ✓",
-          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) وإنشاء الشات الجماعي الخاص به.`, bodyEn: `Course (${titleBi.en}) is now live.`,
-          route: { tab: "account" }
+          bodyAr: `تم اعتماد ونشر كورس (${titleBi.ar}) ويمكنك متابعة المتدربين وأرقام الواتساب من لوحة الكورس.`, bodyEn: `Course (${titleBi.en}) is now live.`,
+          route: { tab: "requests" }
         });
       }
-      if (type === "course") await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: s.editingCourseMeta?.trainerId || state.user.uid }, s.editingCourseMeta?.trainerId || state.user.uid, payload.providerName, true);
       s.editingCourseId = null;
       s.editingCourseMeta = null;
     } else {
-      const docRef = await addDoc(collection(db, "home_posts"), payload);
-      savedId = docRef.id;
-      if (type === "course") await ensureCourseGroupAndJoin({ id: savedId, ...payload, trainerId: state.user.uid }, state.user.uid, payload.providerName, true);
+      await addDoc(collection(db, "home_posts"), payload);
     }
     document.getElementById("inpHomeType").disabled = false;
     document.getElementById("homePostModal").classList.add("hidden");
@@ -1648,7 +1665,7 @@ async function handleTrainerCourseSubmit(e) {
 
     const brandingTermText = isOffline
       ? "تعهّد بتعليق بنر منصة آفاق الرسمي في القاعة ورفع صور وفيديوهات المحاضرة والموافقة على حضور مراقب جودة من آفاق"
-      : "تعهّد بوضع لوجو منصة آفاق الإجباري على البرزنتيشن والقاعة الأونلاين";
+      : "تعهّد بوضع لوجو منصة آفاق الإجباري على البرزنتيشن والمتابعة عبر جروب واتساب الكورس";
 
     await addDoc(collection(db, "home_posts"), {
       type: "course", category: "courses", approvalStatus: "pending", cancelled: false,
@@ -1684,22 +1701,29 @@ function renderOfficePostsList(container, posts, emptyMsg) {
   const { state, t, escapeHtml, getLocalizedText } = core();
   const relTime = core().formatRelativeTime || (() => "");
   const isAr = state.lang === "ar";
+  const adminFlag = isAdminOrStaff();
   const sorted = sortWithFeaturedFirst(posts);
   if (!sorted.length) { if (emptyMsg) container.innerHTML = `<div class="card empty-state"><p>${emptyMsg}</p></div>`; return; }
 
   container.innerHTML = sorted.map((post) => {
     const applied = s.appliedJobIds.has(post.id);
-    const isMine = isSuperAdmin() || post.posterId === state.user?.uid;
+    const isMine = adminFlag || post.posterId === state.user?.uid;
     const featured = isFeaturedActive(post);
+    const isFull = isPostFull(post);
     const timeStr = post.createdAtMs ? relTime(post.createdAtMs, state.lang) : "";
     const titleStr = getLocalizedText(post.title);
+    const agencyTitle = getLocalizedText(post.agencyName);
     return `
-      <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
+      <div class="job-card" style="${isFull ? "opacity:0.93;background:#F8FAFC" : featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
         <div class="job-card-head">
           <div>
-            ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+            ${featured && !isFull ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+            ${isFull ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم اكتمال العدد — أُغلق التقديم" : "Full Capacity — Closed"}</span>` : ""}
             <div class="job-title">${escapeHtml(titleStr)}</div>
-            <div class="job-company">${escapeHtml(getLocalizedText(post.agencyName))} ${post.agencyVerified ? `<span class="blue-check">✓</span>` : ""}</div>
+            <div class="job-company">
+              ${escapeHtml(agencyTitle)} ${post.agencyVerified ? `<span class="blue-check">✓</span>` : ""}
+              ${adminFlag && post.posterId ? `<button type="button" class="btn-outline btn-xs btn-inspect-user" data-uid="${post.posterId}" data-uname="${escapeHtml(agencyTitle)}" style="margin-inline-start:6px;padding:2px 7px;font-size:11px">👤 بروفايل الناشر</button>` : ""}
+            </div>
           </div>
           ${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}
         </div>
@@ -1711,22 +1735,27 @@ function renderOfficePostsList(container, posts, emptyMsg) {
         <div class="job-desc">${escapeHtml(getLocalizedText(post.requirements))}</div>
         ${post.imageData ? `<img src="${post.imageData}" class="fb-post-photo btn-zoom-office-post" alt="Post" />` : ""}
         <div class="actions-row">
-          ${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-office" data-id="${post.id}">${t("applyNow")}</button>`}
-          ${post.posterId ? `<button class="btn-contact btn-chat btn-chat-poster" data-uid="${post.posterId}" data-name="${escapeHtml(getLocalizedText(post.agencyName))}">💬 ${t("contactChat")}</button>` : ""}
+          ${isFull
+            ? `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم استيفاء العدد المطلوب لهذا العرض" : "Capacity filled"}</span>`
+            : `${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-office" data-id="${post.id}">${t("applyNow")}</button>`}
+               ${post.posterId ? `<button class="btn-contact btn-chat btn-chat-poster" data-uid="${post.posterId}" data-name="${escapeHtml(agencyTitle)}">💬 ${t("contactChat")}</button>` : ""}`}
           ${post.agencyId && !s.selectedOfficeId ? `<button class="btn-outline btn-sm btn-go-office" data-oid="${post.agencyId}" data-otype="${post.officeType || "agency"}">${t("openOfficePage")}</button>` : ""}
-          ${isMine && !featured ? `<button class="btn-gold btn-sm btn-feat-office" data-id="${post.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
-          ${!isMine ? `<button class="btn-report-sm btn-rep-office-post" data-id="${post.id}" data-title="${escapeHtml(titleStr)}" data-owner="${post.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
+          ${isMine && !featured && !isFull ? `<button class="btn-gold btn-sm btn-feat-office" data-id="${post.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
+          ${isMine ? `<button class="btn-outline btn-sm btn-toggle-full-office" data-id="${post.id}" data-full="${isFull ? "1" : "0"}">${isFull ? "🟢 إعادة الفتح" : "✅ تم اكتمال العدد"}</button>` : ""}
+          ${!isMine && !isFull ? `<button class="btn-report-sm btn-rep-office-post" data-id="${post.id}" data-title="${escapeHtml(titleStr)}" data-owner="${post.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
           ${isMine ? `<button class="btn-danger-outline btn-del-office-post" data-id="${post.id}">${t("deleteBtn")}</button>` : ""}
         </div>
       </div>
     `;
   }).join("");
 
+  container.querySelectorAll(".btn-inspect-user").forEach((btn) => btn.addEventListener("click", () => openUserProfileInspectModal(btn.dataset.uid, btn.dataset.uname)));
   container.querySelectorAll(".btn-zoom-office-post").forEach((img) => img.addEventListener("click", () => openImageLightbox(img.src)));
   container.querySelectorAll(".btn-apply-office").forEach((btn) => btn.addEventListener("click", () => handleApply(btn.dataset.id, "agency", btn)));
   container.querySelectorAll(".btn-chat-poster").forEach((btn) => btn.addEventListener("click", () => startDirectChat(btn.dataset.uid, btn.dataset.name)));
   container.querySelectorAll(".btn-go-office").forEach((btn) => btn.addEventListener("click", () => { s.activeDirectoryType = btn.dataset.otype || "agency"; s.selectedOfficeId = btn.dataset.oid; core().openTab("agencies"); renderAgenciesTab(); }));
   container.querySelectorAll(".btn-feat-office").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("agency_posts", btn.dataset.id, btn.dataset.title)));
+  container.querySelectorAll(".btn-toggle-full-office").forEach((btn) => btn.addEventListener("click", () => togglePostFullStatus("agency_posts", btn.dataset.id, btn.dataset.full === "1")));
   container.querySelectorAll(".btn-rep-office-post").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "office_post", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "agency_posts" })));
   container.querySelectorAll(".btn-del-office-post").forEach((btn) => btn.addEventListener("click", async () => {
     const ok = await core().showConfirm({ title: t("deleteBtn"), bodyHtml: t("confirmDeleteJob") });
@@ -1807,6 +1836,7 @@ function renderJobsListContent(searchQ = "") {
   const { state, t, escapeHtml, getLocalizedText } = core();
   const relTime = core().formatRelativeTime || (() => "");
   const isAr = state.lang === "ar";
+  const adminFlag = isAdminOrStaff();
   const q = (searchQ || "").trim().toLowerCase();
 
   if (s.jobsSubTab === "ats") {
@@ -1857,8 +1887,8 @@ function renderJobsListContent(searchQ = "") {
 
   if (s.jobsSubTab === "afaq") {
     const orderedAfaq = [
-      ...filtered.filter((j) => !(j.isClosed || j.closedDemo)),
-      ...filtered.filter((j) => Boolean(j.isClosed || j.closedDemo))
+      ...filtered.filter((j) => !isPostFull(j)),
+      ...filtered.filter((j) => isPostFull(j))
     ];
     const visibleAfaq = orderedAfaq.slice(0, s.jobsPageLimit);
     const afaqCountHtml = `<div class="muted-xs" style="margin:0 4px 8px">إجمالي الوظائف: <b>${orderedAfaq.length}</b> (معروض ${visibleAfaq.length})</div>`;
@@ -1869,7 +1899,7 @@ function renderJobsListContent(searchQ = "") {
     listEl.innerHTML = specHeaderHtml + afaqCountHtml + visibleAfaq.map((job) => {
       const applied = s.appliedJobIds.has(job.id);
       const featured = isFeaturedActive(job);
-      const isClosed = Boolean(job.isClosed || job.closedDemo);
+      const isClosed = isPostFull(job);
       const timeStr = job.createdAtMs ? relTime(job.createdAtMs, state.lang) : "";
       const titleStr = getLocalizedText(job.title);
       const salaryStr = getLocalizedText(job.salary).trim();
@@ -1877,8 +1907,8 @@ function renderJobsListContent(searchQ = "") {
         <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : isClosed ? "opacity:0.94;background:#F8FAFC" : ""}">
           <div class="job-card-head">
             <div>
-              ${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
-              ${isClosed ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم التوظيف — أُغلق التقديم" : "Filled — Closed"}</span>` : ""}
+              ${featured && !isClosed ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان مميز</span>` : ""}
+              ${isClosed ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم اكتمال العدد — أُغلق التقديم" : "Full Capacity — Closed"}</span>` : ""}
               <div class="job-title">${escapeHtml(titleStr)}</div>
               <div class="job-company">${escapeHtml(getLocalizedText(job.posterName))} <span class="blue-check">✓</span></div>
             </div>
@@ -1893,9 +1923,10 @@ function renderJobsListContent(searchQ = "") {
           <div class="job-desc">${escapeHtml(getLocalizedText(job.requirements))}</div>
           <div class="actions-row">
             ${isClosed
-              ? `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم استيفاء العدد وإغلاق هذه الوظيفة بنجاح" : "Position successfully filled"}</span>`
+              ? `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم اكتمال العدد وإغلاق هذه الوظيفة بنجاح" : "Position successfully filled"}</span>`
               : `${applied ? `<span class="verified-pill">${t("appliedBadge")}</span>` : `<button class="btn-primary btn-sm btn-apply-afaq" data-id="${job.id}">${t("applyNow")}</button>`}
                  <button class="btn-report-sm btn-rep-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}" data-owner="${job.posterId || "ADMIN"}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>`}
+            ${adminFlag && !job.isSeed ? `<button class="btn-outline btn-sm btn-toggle-full-job" data-id="${job.id}" data-full="${isClosed ? "1" : "0"}">${isClosed ? "🟢 إعادة فتح التقديم" : "✅ تم اكتمال العدد"}</button>` : ""}
             ${isSuperAdmin() && !job.isSeed && !featured && !isClosed ? `<button class="btn-gold btn-sm btn-feat-job" data-id="${job.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
             ${isSuperAdmin() && !job.isSeed ? `<button class="btn-danger-outline btn-del-job" data-id="${job.id}">${t("deleteBtn")}</button>` : ""}
           </div>
@@ -1906,6 +1937,7 @@ function renderJobsListContent(searchQ = "") {
     document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
     document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
     listEl.querySelectorAll(".btn-apply-afaq").forEach((btn) => btn.addEventListener("click", () => handleApply(btn.dataset.id, "afaq", btn)));
+    listEl.querySelectorAll(".btn-toggle-full-job").forEach((btn) => btn.addEventListener("click", () => togglePostFullStatus("jobs", btn.dataset.id, btn.dataset.full === "1")));
     listEl.querySelectorAll(".btn-feat-job").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
     listEl.querySelectorAll(".btn-rep-job").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "afaq_job", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "jobs" })));
     listEl.querySelectorAll(".btn-del-job").forEach((btn) => btn.addEventListener("click", async () => {
@@ -1924,7 +1956,7 @@ function renderJobsListContent(searchQ = "") {
     ? `<div class="afaq-load-more-wrap"><button type="button" id="btnJobsLoadMore" class="afaq-load-more-btn">عرض المزيد (+${Math.min(JOBS_BATCH_SIZE, filtered.length - visibleList.length)}) — متبقي ${filtered.length - visibleList.length}</button></div>`
     : "";
 
-  // تبويب الباحثون عن عمل (مفتوح للجميع + تحميل تدريجي 25)
+  // تبويب الباحثون عن عمل (مفتوح للجميع + تحميل تدريجي 25 + معاينة البروفايل للإدارة)
   listEl.innerHTML = specHeaderHtml + countLineHtml + visibleList.map((sk, idx) => {
     const pf = sk.portfolio || {};
     const name = escapeHtml(getLocalizedText(pf.fullName) || getLocalizedText(sk.posterName));
@@ -1932,24 +1964,36 @@ function renderJobsListContent(searchQ = "") {
     const phone = sk.phone || pf.phone || "";
     const email = sk.email || pf.email || "";
     const prefs = sk.contactPrefs || { whatsapp: Boolean(phone), gmail: Boolean(email), phone: Boolean(phone), chat: true };
-    const isMine = isSuperAdmin() || (!sk.isSeed && sk.posterId === state.user?.uid);
+    const isMine = adminFlag || (!sk.isSeed && sk.posterId === state.user?.uid);
     const featured = isFeaturedActive(sk);
+    const isFull = isPostFull(sk);
     const timeStr = sk.createdAtMs ? relTime(sk.createdAtMs, state.lang) : "";
     return `
-      <div class="job-card" style="${featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
+      <div class="job-card" style="${isFull ? "opacity:0.93;background:#F8FAFC" : featured ? "border-color:#F59E0B;background:#FFFDF7" : ""}">
         <div class="job-card-head">
-          <div>${featured ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان باحث مميز</span>` : ""}<div class="job-title">${escapeHtml(titleStr)}</div><div class="job-company">👤 ${name}${pf.education ? ` • ${escapeHtml(getLocalizedText(pf.education))}` : ""}</div></div>
+          <div>
+            ${featured && !isFull ? `<span class="featured-ribbon" style="margin-bottom:5px">⭐ إعلان باحث مميز</span>` : ""}
+            ${isFull ? `<span class="status-badge status-approved" style="margin-bottom:5px;display:inline-block">✅ ${isAr ? "تم التوظيف / اكتمال العدد" : "Hired / Unavailable"}</span>` : ""}
+            <div class="job-title">${escapeHtml(titleStr)}</div>
+            <div class="job-company">
+              👤 ${name}${pf.education ? ` • ${escapeHtml(getLocalizedText(pf.education))}` : ""}
+              ${adminFlag && !sk.isSeed && sk.posterId ? `<button type="button" class="btn-outline btn-xs btn-inspect-seeker" data-uid="${sk.posterId}" data-uname="${name}" style="margin-inline-start:6px;padding:2px 7px;font-size:11px">👤 بروفايل الحساب</button>` : ""}
+            </div>
+          </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button class="btn-outline btn-sm btn-view-sk-cv" data-idx="${idx}">${t("viewCVBtn")}</button>${timeStr ? `<span class="post-time-badge">🕒 ${escapeHtml(timeStr)}</span>` : ""}</div>
         </div>
         <div class="job-tags"><span class="job-tag">${escapeHtml(t(sk.specialty || "specOther"))}</span><span class="job-tag">📍 ${escapeHtml(getLocalizedText(sk.country))}</span><span class="job-tag salary">⭐ ${escapeHtml(getLocalizedText(sk.salary))}</span></div>
         <div class="job-desc">${escapeHtml(getLocalizedText(sk.requirements))}</div>
         <div class="contact-actions-bar">
-          <button class="btn-contact btn-chat btn-start-chat" data-uid="${sk.posterId}" data-name="${name}">💬 ${t("contactChat")}</button>
-          ${prefs.whatsapp && phone ? `<a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(phone, `مرحباً ${name} - بخصوص إعلانك على منصة آفاق`)}">🟢 ${t("contactWhatsApp")}</a>` : ""}
-          ${prefs.gmail && email ? `<a class="btn-contact btn-mail" href="mailto:${escapeHtml(email)}">✉️ ${t("contactGmail")}</a>` : ""}
-          ${prefs.phone && phone ? `<a class="btn-contact btn-call" href="tel:${escapeHtml(phone)}">📞 ${escapeHtml(phone)}</a>` : ""}
-          ${!isMine && !sk.isSeed ? `<button class="btn-report-sm btn-rep-seeker" data-id="${sk.id}" data-title="${escapeHtml(titleStr)} (${name})" data-owner="${sk.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
-          ${isMine && !sk.isSeed && !featured ? `<button class="btn-gold btn-sm btn-feat-sk" data-id="${sk.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
+          ${!isFull ? `
+            <button class="btn-contact btn-chat btn-start-chat" data-uid="${sk.posterId}" data-name="${name}">💬 ${t("contactChat")}</button>
+            ${prefs.whatsapp && phone ? `<a class="btn-contact btn-wa" target="_blank" href="${formatWhatsAppUrl(phone, `مرحباً ${name} - بخصوص إعلانك على منصة آفاق`)}">🟢 ${t("contactWhatsApp")}</a>` : ""}
+            ${prefs.gmail && email ? `<a class="btn-contact btn-mail" href="mailto:${escapeHtml(email)}">✉️ ${t("contactGmail")}</a>` : ""}
+            ${prefs.phone && phone ? `<a class="btn-contact btn-call" href="tel:${escapeHtml(phone)}">📞 ${escapeHtml(phone)}</a>` : ""}
+          ` : `<span class="muted-xs" style="color:#15803D;font-weight:800">✓ ${isAr ? "تم توظيف هذا المرشح / إغلاق الإعلان" : "Candidate hired / closed"}</span>`}
+          ${!isMine && !sk.isSeed && !isFull ? `<button class="btn-report-sm btn-rep-seeker" data-id="${sk.id}" data-title="${escapeHtml(titleStr)} (${name})" data-owner="${sk.posterId || ""}">🚩 ${isAr ? "إبلاغ" : "Report"}</button>` : ""}
+          ${isMine && !sk.isSeed ? `<button class="btn-outline btn-sm btn-toggle-full-sk" data-id="${sk.id}" data-full="${isFull ? "1" : "0"}">${isFull ? "🟢 إعادة التنشيط" : "✅ تم اكتمال العدد"}</button>` : ""}
+          ${isMine && !sk.isSeed && !featured && !isFull ? `<button class="btn-gold btn-sm btn-feat-sk" data-id="${sk.id}" data-title="${escapeHtml(titleStr)}">⭐ تمييز</button>` : ""}
           ${isMine && !sk.isSeed ? `<button class="btn-danger-outline btn-del-seeker" data-id="${sk.id}">${t("deleteBtn")}</button>` : ""}
         </div>
       </div>
@@ -1958,8 +2002,10 @@ function renderJobsListContent(searchQ = "") {
 
   document.getElementById("btnBackToSpecs")?.addEventListener("click", () => { s.selectedJobSpec = null; renderJobsListContent(searchQ); });
   document.getElementById("btnJobsLoadMore")?.addEventListener("click", () => { s.jobsPageLimit += JOBS_BATCH_SIZE; renderJobsListContent(searchQ); });
+  listEl.querySelectorAll(".btn-inspect-seeker").forEach((btn) => btn.addEventListener("click", () => openUserProfileInspectModal(btn.dataset.uid, btn.dataset.uname)));
   listEl.querySelectorAll(".btn-view-sk-cv").forEach((btn) => btn.addEventListener("click", () => { const sk = visibleList[Number(btn.dataset.idx)]; if (sk?.portfolio) openSingleCVPreview(sk.portfolio, sk.email || "", sk.afaqCertificates || [], sk.posterId || ""); }));
   listEl.querySelectorAll(".btn-start-chat").forEach((btn) => btn.addEventListener("click", () => startDirectChat(btn.dataset.uid, btn.dataset.name)));
+  listEl.querySelectorAll(".btn-toggle-full-sk").forEach((btn) => btn.addEventListener("click", () => togglePostFullStatus("jobs", btn.dataset.id, btn.dataset.full === "1")));
   listEl.querySelectorAll(".btn-feat-sk").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal("jobs", btn.dataset.id, btn.dataset.title)));
   listEl.querySelectorAll(".btn-rep-seeker").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "seeker_post", targetId: btn.dataset.id, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "jobs" })));
   listEl.querySelectorAll(".btn-del-seeker").forEach((btn) => btn.addEventListener("click", async () => {
@@ -2082,13 +2128,13 @@ async function handlePostJobSubmit(e) {
         agencyName: state.userData?.companyName || await createBilingualText(state.userData?.name || state.user.email),
         agencyVerified: isSuperAdmin() || Boolean(state.userData?.verified),
         specialty: spec, title: titleBi, country: countryBi, salary: salaryBi, requirements: reqsBi,
-        ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
+        isFull: false, ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
     } else if (s.postModalMode === "afaq") {
       await addDoc(collection(db, "jobs"), {
         category: "afaq", posterId: state.user.uid, posterName: { ar: "منصة آفاق | Afaq", en: "Afaq Platform" }, posterVerified: true,
         specialty: spec, title: titleBi, country: countryBi, salary: salaryBi, requirements: reqsBi,
-        ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
+        isFull: false, ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
     } else {
       const pf = state.userData?.portfolio || {
@@ -2102,7 +2148,7 @@ async function handlePostJobSubmit(e) {
         phone: pf.phone || "", email: state.user.email,
         contactPrefs: { chat: true, whatsapp: document.getElementById("chkShowWa").checked, gmail: document.getElementById("chkShowMail").checked, phone: document.getElementById("chkShowPhone").checked },
         portfolio: pf, afaqCertificates: mergeUserCertificates(state.userData?.afaqCertificates || []),
-        ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
+        isFull: false, ...featureFields, createdAt: serverTimestamp(), createdAtMs: Date.now()
       });
     }
     document.getElementById("postJobModal").classList.add("hidden");
@@ -2120,6 +2166,7 @@ async function handleApply(itemId, source, btnEl) {
   const allTargets = source === "agency" ? [...s.agencyPosts, ...SEED_AGENCY_POSTS] : [...s.jobs, ...SEED_AFAQ_JOBS];
   const item = allTargets.find((x) => x.id === itemId);
   if (!item) return;
+  if (isPostFull(item)) { showToast("✅ تم اكتمال العدد — أُغلق التقديم على هذا الإعلان."); return; }
 
   btnEl.disabled = true;
   try {
@@ -2168,6 +2215,7 @@ function renderRequestsTab() {
     <h2 style="font-size:17px;color:var(--navy);margin-bottom:10px">📋 ${t("accTabRequests")}</h2>
     ${myCourses.length ? `<div class="section-card" style="margin-top:0"><div class="section-title">🎓 ${t("myTrainerCoursesSection")} (${myCourses.length})</div>${myCourses.map((c) => {
       const isOff = c.deliveryMode === "offline" || c.deliveryMode === "hybrid";
+      const isFull = isPostFull(c);
       return `
       <div class="applicant-card" style="margin-top:8px">
         <div class="applicant-head">
@@ -2177,13 +2225,12 @@ function renderRequestsTab() {
             <div class="muted-xs">${c.priceEGP} ${cur} • 📅 ${escapeHtml(c.startDate || "")} ${c.timeFrom ? `⏰ ${escapeHtml(c.timeFrom)}` : ""}${c.depositPaidEGP ? ` • جدية: ${c.depositPaidEGP} ${cur}` : ""}</div>
             ${c.fundsFrozen ? `<div class="muted-xs" style="color:#dc2626;font-weight:800">🔒 الرصيد المعلّق للكورس مجمّد مؤقتاً لمراجعة الإدارة</div>` : ""}
           </div>
-          ${c.cancelled ? `<span class="status-badge status-cancelled">ملغي</span>` : getReqStatusBadge(c.approvalStatus || "pending")}
+          ${c.cancelled ? `<span class="status-badge status-cancelled">ملغي</span>` : isFull ? `<span class="status-badge status-approved">✅ تم اكتمال العدد</span>` : getReqStatusBadge(c.approvalStatus || "pending")}
         </div>
         ${c.approvalStatus === "approved" && !c.cancelled ? `<div class="actions-row" style="flex-wrap:wrap">
-          <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 الحضور والشهادات والبنر</button>
-          ${c.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-host-live" data-cid="${c.id}">🎥 القاعة اللايف</button><button class="btn-outline btn-sm btn-open-host-test" data-cid="${c.id}">🧪 بث تجريبي</button>` : ""}
+          <button class="btn-primary btn-sm btn-open-crs-dash" data-cid="${c.id}">📋 المتدربون (أرقام الواتساب) والشهادات</button>
           ${isOff ? `<button class="btn-gold btn-sm btn-open-host-offmedia" data-cid="${c.id}" data-ctitle="${escapeHtml(getLocalizedText(c.title))}">📸 صور وفيديو الأوفلاين</button>` : ""}
-          <button class="btn-outline btn-sm btn-open-host-group" data-cid="${c.id}">💬 الشات الجماعي</button>
+          <button class="btn-outline btn-sm btn-toggle-full-crs" data-cid="${c.id}" data-full="${isFull ? "1" : "0"}">${isFull ? "🟢 إعادة فتح الحجز" : "✅ تم اكتمال العدد"}</button>
         </div>` : ""}
       </div>`;
     }).join("")}</div>` : ""}
@@ -2201,14 +2248,14 @@ function renderRequestsTab() {
               <div style="font-weight:800;color:var(--navy)">${escapeHtml(w.courseTitle)}</div>
               <div class="muted-xs">${w.amountEGP} ${cur} • ${t("courseStarts")} ${escapeHtml(w.courseStartDate || "-")}</div>
               ${w.studentNameEn ? `<div class="muted-xs" dir="ltr" style="text-align:start">Cert Name: ${escapeHtml(w.studentNameEn)}</div>` : ""}
-              ${w.onlineAttendanceMins ? `<div class="muted-xs" style="color:#15803D">⏱️ حضور أونلاين مسجّل: ${w.onlineAttendanceMins} دقيقة</div>` : ""}
+              ${w.whatsappPhone ? `<div class="muted-xs" style="color:#15803D;font-weight:700" dir="ltr" style="text-align:start">🟢 WhatsApp: ${escapeHtml(w.whatsappPhone)}</div>` : ""}
             </div>
             ${isPending ? `<span class="status-badge status-pending">${regClosed ? "تم — أُغلق الاشتراك" : "حجز مبدئي لحين الشحن"}</span>` : getReqStatusBadge(w.status)}
           </div>
+          ${isApproved ? `<div class="note-box" style="margin:6px 0;font-size:12px">🟢 تم تأكيد اشتراكك بنجاح؛ ستتم إضافتك إلى <b>جروب واتساب الكورس</b> عبر رقم الواتساب المسجل لديك لمتابعة المحاضرات والتفاصيل.</div>` : ""}
           <div class="actions-row" style="flex-wrap:wrap">
             ${isPending && !regClosed ? `<button class="btn-gold btn-sm btn-pay-pending-booking" data-wid="${w.id}">💳 دفع وتأكيد الحجز الآن (${w.amountEGP} ${cur})</button>` : ""}
-            ${isApproved && w.deliveryMode !== "offline" ? `<button class="btn-gold btn-sm btn-open-student-live" data-wid="${w.id}">🎥 دخول القاعة اللايف (تفتح قبل 3 ساعات)</button>` : ""}
-            ${isApproved ? `<button class="btn-primary btn-sm btn-open-student-group" data-wid="${w.id}">💬 الشات الجماعي للكورس</button>` : ""}
+            ${isApproved ? `<button class="btn-primary btn-sm btn-ask-course-wa" data-title="${escapeHtml(w.courseTitle || "")}">💬 استفسار عن جروب الواتساب</button>` : ""}
             ${w.certificateCode ? `<button class="btn-gold btn-sm btn-open-booking-cert" data-code="${escapeHtml(w.certificateCode)}">🏅 عرض وطباعة الشهادة (A4)</button>` : ""}
             ${isApproved ? `<button class="btn-report-sm btn-rep-booked-crs" data-cid="${w.courseId || ""}" data-title="${escapeHtml(w.courseTitle || "")}" data-owner="${w.trainerId || ""}">🚩 إبلاغ</button>` : ""}
             ${allowedCancel ? `<button class="btn-danger-outline btn-cancel-my-booking" data-wid="${w.id}">${w.paidFromWallet && isApproved ? `إلغاء الحجز (استرداد 85% — خصم 15%)` : t("cancelBookingFreeBtn")}</button>` : ""}
@@ -2239,7 +2286,8 @@ function renderRequestsTab() {
 
     ${myPosts.length ? `<div class="section-card"><div class="section-title">📢 منشوراتي وإعلاناتي (${myPosts.length})</div>${myPosts.map((p) => {
       const featured = isFeaturedActive(p);
-      return `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(p.title))}</div><div class="muted-xs">📍 ${escapeHtml(getLocalizedText(p.country))} • ${formatDateShort(p.createdAtMs)}</div></div>${featured ? `<span class="featured-ribbon">⭐ مميز حتى ${formatDateShort(p.featuredUntilMs)}</span>` : `<span class="status-badge status-new">عادي</span>`}</div><div class="actions-row">${!featured ? `<button class="btn-gold btn-sm btn-req-feature" data-col="${p._col}" data-id="${p.id}" data-title="${escapeHtml(getLocalizedText(p.title))}">⭐ تمييز الإعلان</button>` : ""}<button class="btn-danger-outline btn-req-delpost" data-col="${p._col}" data-id="${p.id}">${t("deleteBtn")}</button></div></div>`;
+      const isFull = isPostFull(p);
+      return `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(p.title))}</div><div class="muted-xs">📍 ${escapeHtml(getLocalizedText(p.country))} • ${formatDateShort(p.createdAtMs)}</div></div>${isFull ? `<span class="status-badge status-approved">✅ تم اكتمال العدد</span>` : featured ? `<span class="featured-ribbon">⭐ مميز حتى ${formatDateShort(p.featuredUntilMs)}</span>` : `<span class="status-badge status-new">عادي</span>`}</div><div class="actions-row">${!featured && !isFull ? `<button class="btn-gold btn-sm btn-req-feature" data-col="${p._col}" data-id="${p.id}" data-title="${escapeHtml(getLocalizedText(p.title))}">⭐ تمييز الإعلان</button>` : ""}<button class="btn-outline btn-sm btn-req-togglefull" data-col="${p._col}" data-id="${p.id}" data-full="${isFull ? "1" : "0"}">${isFull ? "🟢 إعادة الفتح" : "✅ تم اكتمال العدد"}</button><button class="btn-danger-outline btn-req-delpost" data-col="${p._col}" data-id="${p.id}">${t("deleteBtn")}</button></div></div>`;
     }).join("")}</div>` : ""}
 
     ${s.myApplications.length ? `<div class="section-card"><div class="section-title">${t("myAppsSection")}</div>${s.myApplications.map((a) => `<div class="applicant-card" style="margin-top:8px"><div class="applicant-head"><div><div style="font-weight:800;color:var(--navy)">${escapeHtml(getLocalizedText(a.jobTitle))}</div><div class="muted-xs">${t("postedBy")} ${escapeHtml(getLocalizedText(a.companyName))}</div></div>${getReqStatusBadge(a.status)}</div>${a.agencyNote ? `<div class="note-box"><strong>${t("interviewNoteLabel")}</strong> ${escapeHtml(a.agencyNote)}</div>` : ""}</div>`).join("")}</div>` : ""}
@@ -2250,33 +2298,14 @@ function renderRequestsTab() {
   `;
 
   tab.querySelectorAll(".btn-open-crs-dash").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openTrainerAttendanceDashboard(c, getCoursesCtx()); }));
-  tab.querySelectorAll(".btn-open-host-live").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openLiveClassroomModal(c, { isHost: true }); }));
-  tab.querySelectorAll(".btn-open-host-test").forEach((btn) => btn.addEventListener("click", () => { const c = myCourses.find((x) => x.id === btn.dataset.cid); if (c) openLiveClassroomModal(c, { isHost: true, practiceMode: true }); }));
   tab.querySelectorAll(".btn-open-host-offmedia").forEach((btn) => btn.addEventListener("click", () => window.AfaqOfflineMedia?.open(btn.dataset.cid, btn.dataset.ctitle, { isAdmin: false })));
-  tab.querySelectorAll(".btn-open-host-group").forEach((btn) => btn.addEventListener("click", async () => {
-    const c = myCourses.find((x) => x.id === btn.dataset.cid);
-    if (!c) return;
-    const chatId = await ensureCourseGroupAndJoin(c, state.user.uid, state.userData?.name || "المدرب", true);
-    if (chatId) { openChatThread(chatId, `🎓 جروب: ${getLocalizedText(c.title)}`); core().openTab("chat"); }
-  }));
+  tab.querySelectorAll(".btn-toggle-full-crs").forEach((btn) => btn.addEventListener("click", () => togglePostFullStatus("home_posts", btn.dataset.cid, btn.dataset.full === "1")));
   tab.querySelectorAll(".btn-open-my-mp-chat").forEach((btn) => btn.addEventListener("click", () => {
     const m = manpowerReqs.find((x) => x.id === btn.dataset.mpid);
     if (m) openOrCreateManpowerChat(m, true);
   }));
   tab.querySelectorAll(".btn-pay-pending-booking").forEach((btn) => btn.addEventListener("click", () => { const w = bookings.find((x) => x.id === btn.dataset.wid); if (w) confirmPendingCourseBooking(w, getCoursesCtx()); }));
-  tab.querySelectorAll(".btn-open-student-live").forEach((btn) => btn.addEventListener("click", () => {
-    const w = bookings.find((x) => x.id === btn.dataset.wid);
-    if (!w) return;
-    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, timeFrom: w.courseTimeFrom || "20:00", startAtMs: w.courseStartAtMs || 0, trainerId: w.trainerId, providerName: w.providerName };
-    openLiveClassroomModal(crs, { isHost: false, bookingId: w.id });
-  }));
-  tab.querySelectorAll(".btn-open-student-group").forEach((btn) => btn.addEventListener("click", async () => {
-    const w = bookings.find((x) => x.id === btn.dataset.wid);
-    if (!w) return;
-    const crs = getEffectiveCourses().find((c) => c.id === w.courseId) || { id: w.courseId, title: { ar: w.courseTitle }, startDate: w.courseStartDate, trainerId: w.trainerId, providerName: w.providerName };
-    const chatId = await ensureCourseGroupAndJoin(crs, state.user.uid, w.studentNameAr || w.userName, false);
-    if (chatId) { openChatThread(chatId, `🎓 جروب: ${w.courseTitle}`); core().openTab("chat"); }
-  }));
+  tab.querySelectorAll(".btn-ask-course-wa").forEach((btn) => btn.addEventListener("click", () => openInquiryChat(`استفسار بخصوص جروب الواتساب لكورس: ${btn.dataset.title}`)));
   tab.querySelectorAll(".btn-open-booking-cert").forEach((btn) => btn.addEventListener("click", async () => {
     const code = btn.dataset.code;
     let cert = s.myCertificates.find((x) => x.code === code);
@@ -2286,6 +2315,7 @@ function renderRequestsTab() {
   tab.querySelectorAll(".btn-rep-booked-crs").forEach((btn) => btn.addEventListener("click", () => openReportModal({ targetType: "course", targetId: btn.dataset.cid, targetTitle: btn.dataset.title, targetOwnerId: btn.dataset.owner, targetCollection: "home_posts" })));
   tab.querySelectorAll(".btn-pay-pending-hc").forEach((btn) => btn.addEventListener("click", () => { const h = hardcopyReqs.find((x) => x.id === btn.dataset.hid); if (h) payPendingHardcopyRequest(h, getCoursesCtx()); }));
   tab.querySelectorAll(".btn-req-feature").forEach((btn) => btn.addEventListener("click", () => openFeaturePlanModal(btn.dataset.col, btn.dataset.id, btn.dataset.title)));
+  tab.querySelectorAll(".btn-req-togglefull").forEach((btn) => btn.addEventListener("click", () => togglePostFullStatus(btn.dataset.col, btn.dataset.id, btn.dataset.full === "1")));
   tab.querySelectorAll(".btn-req-delpost").forEach((btn) => btn.addEventListener("click", async () => {
     const ok = await core().showConfirm({ title: t("deleteBtn"), bodyHtml: t("confirmDeleteJob") });
     if (!ok) return;
@@ -2308,7 +2338,7 @@ async function loadAllData() {
   renderAccountExtras();
 
   try {
-    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, reviewsSnap, setSnap, bannersSnap, liveSnap, globalSetSnap] = await Promise.all([
+    const [homeSnap, agPagesSnap, agPostsSnap, jobsSnap, reviewsSnap, setSnap, bannersSnap, globalSetSnap] = await Promise.all([
       getDocs(collection(db, "home_posts")),
       getDocs(collection(db, "agency_pages")),
       getDocs(collection(db, "agency_posts")),
@@ -2316,7 +2346,6 @@ async function loadAllData() {
       getDocs(collection(db, "reviews")),
       getDoc(doc(db, "settings", "transfer_accounts")),
       getDocs(collection(db, "banners")).catch(() => null),
-      getDocs(collection(db, "live_sessions")).catch(() => null),
       getDoc(doc(db, "app_settings", "global")).catch(() => null)
     ]);
     s.homePosts = homeSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
@@ -2326,9 +2355,6 @@ async function loadAllData() {
     s.reviews = reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
     if (setSnap.exists()) s.transferSettings = { ...s.transferSettings, ...setSnap.data() };
     s.banners = bannersSnap ? bannersSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
-    s.liveSessions = liveSnap
-      ? liveSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => (x.status === "live" || x.status === "scheduled") && (x.isPublic === true || x.isPublicWebinar === true))
-      : [];
     const gSet = globalSetSnap?.exists() ? globalSetSnap.data() : {};
     s.urgentBanner = { active: Boolean(gSet.urgentBannerActive), text: String(gSet.urgentBannerText || "") };
   } catch (err) {
@@ -2425,12 +2451,13 @@ window.AfaqStep3 = {
   reload: loadAllData,
   navigateFromNotification,
   openPublicCVByUid,
-  openLiveClassroomModal,
   openAccountWithTab,
   openWalletWithPrefill,
   openInquiryChat,
   openChatById,
   openOrCreateManpowerChat,
+  openUserProfileInspectModal,
+  togglePostFullStatus,
   isUnverifiedBusiness,
   isCourseRegistrationClosed,
   getCourseRegistrationStatus,
