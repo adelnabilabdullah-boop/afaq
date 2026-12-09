@@ -1,5 +1,5 @@
 /* ===== Afaq Core Engine (v29): Mandatory First-Login Role/Terms + Updated Policies + RBAC Notifications + Dynamic Legal/Social Links ===== */
-import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=31";
+import { auth, db, googleProvider, SUPER_ADMIN_EMAIL } from "./config/firebase.js?v=32";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -23,12 +23,12 @@ import {
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import ar from "./i18n/ar.js?v=31";
-import en from "./i18n/en.js?v=31";
+import ar from "./i18n/ar.js?v=32";
+import en from "./i18n/en.js?v=32";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=31").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=32").catch(() => {});
   });
 }
 
@@ -265,10 +265,10 @@ function getTermsContent() {
       trainers: `
         <h4>شروط المدربين والأكاديميات ومراكز التدريب</h4>
         <ul>
-          <li><strong>التوثيق الإلزامي:</strong> يُشترط رفع المستندات الرسمية وموافقة إدارة آفاق قبل طرح أي كورس أو فتح بث مباشر.</li>
-          <li><strong>نظام التدريب:</strong> <strong>المدرب الفردي</strong> يقدّم كورسات <strong>أونلاين فقط</strong> داخل قاعة آفاق اللايف مع لوجو آفاق الإجباري. بينما <strong>مراكز التدريب والأكاديميات</strong> تقدّم كورسات أونلاين وأوفلاين وهجين مع تعليق <strong>بنر آفاق الرسمي</strong> داخل القاعة، ورفع صور وفيديوهات المحاضرة، والموافقة الإلزامية على حضور <strong>مراقب جودة من آفاق</strong>.</li>
+          <li><strong>التوثيق الإلزامي:</strong> يُشترط رفع المستندات الرسمية وموافقة إدارة آفاق قبل طرح أي كورس.</li>
+          <li><strong>نظام التدريب:</strong> يقدم المدربون ومراكز التدريب الكورسات أونلاين خارج منصة آفاق أو حضورياً حسب نوع الكورس، ويتم إرسال تفاصيل التنفيذ وروابط التدريب للمتدربين عبر WhatsApp. وتظل متطلبات توثيق التدريب الحضوري ومراقبة الجودة سارية عند انطباقها.</li>
           <li><strong>مبلغ الجدية وإلغاء الكورس:</strong> عند رفع كورس يُخصم مبلغ جدية (100 ${cur} قابلة للتعديل من الإدارة). <strong>في حال ألغى المدرب أو الأكاديمية الكورس بنفسه في أي وقت بعد طرحه: يُخصم مبلغ الجدية بالكامل 100% (لا يُرد) وينزل تقييم إداري تلقائي (نجمة واحدة 1★)</strong> يقلل من تقييمه على المنصة. أما إذا رفضت الإدارة الكورس أو ألغته فيُرد مبلغ الجدية 100% دون أي تأثير على التقييم.</li>
-          <li><strong>مواعيد القاعة والجروب:</strong> يُغلق الاشتراك وتُفتح قاعة المحاضرة اللايف تلقائياً قبل البدء بـ <strong>3 ساعات</strong> (بتوقيت القاهرة)، ويُضاف المتدربون المؤكدون مباشرة لجروب الكورس (مع تحكم المدرب في فتحه وقفله). وفي حال تأخر المدرب عن دخول المحاضرة يصل تنبيه فوري لإدارة آفاق.</li>
+          <li><strong>تنفيذ الكورسات:</strong> يتم تقديم المحاضرات والتدريب خارج منصة آفاق، ويتواصل مقدم الكورس مع المتدربين عبر أرقام WhatsApp المسجلة لإرسال المواعيد والروابط وتفاصيل مجموعة التواصل الخارجية.</li>
           <li><strong>التسويق والشهادات:</strong> تُنشر الكورسات وتُسوّق باسم <strong>منصة آفاق</strong>. الشهادات تصدر بالإنجليزية مع كود QR بعد تأكيد الحضور وموافقة الإدارة فقط (باسم الشراكة للمراكز فقط، ولا يُكتب اسم المدرب الفردي).</li>
           <li><strong>العمولة والسحب الحصري:</strong> عمولة آفاق <strong>15%</strong>، والمستحقات تنزل بالرصيد المعلّق وتُفك بعد انتهاء الكورس. <strong>السحب حصري للمدربين ومراكز التدريب فقط</strong> خلال <strong>يوم عمل واحد</strong> عبر حساب بنكي أو محفظة إلكترونية.</li>
         </ul>`,
@@ -285,7 +285,7 @@ function getTermsContent() {
         <ul>
           <li><strong>بدون توثيق أوراق:</strong> حساب الباحث عن عمل نشط فوراً لبناء الـ CV الملون (A4 + QR)، نشر إعلان باحث (مع خيار التمييز)، التقديم على الوظائف، وحجز الكورسات.</li>
           <li><strong>الاسم الرباعي بالإنجليزية:</strong> يُرجى كتابته بدقة عند حجز أي كورس لأنه يُطبع على شهادة آفاق الرسمية.</li>
-          <li><strong>غلق الاشتراك والحضور:</strong> يُغلق الاشتراك قبل بدء الكورس بـ <strong>3 ساعات</strong> وتُفتح القاعة اللايف تلقائياً؛ ويُحتسب الحضور الأونلاين تلقائياً (يُشترط <strong>75% فأكتر</strong> لاستحقاق الشهادة بعد موافقة الإدارة).</li>
+          <li><strong>التواصل وإتمام الكورس:</strong> بعد تأكيد الاشتراك يتم التواصل مع المتدرب عبر رقم WhatsApp المسجل لإرسال مواعيد وروابط التدريب. ويؤكد مقدم الكورس إتمام المتدرب قبل اعتماد الشهادة من الإدارة.</li>
           <li><strong>النسخة الورقية المختومة:</strong> يمكن طلب شهادة ورقية مختومة بختم آفاق الحقيقي وتُحدّث حالتها في فحص الـ QR.</li>
         </ul>`,
       refund: `
@@ -300,9 +300,9 @@ function getTermsContent() {
       moderation: `
         <h4>الرقابة الإدارية ونظام الإنذارات والخصوصية</h4>
         <ul>
-          <li><strong>الرقابة والتدخل الفوري:</strong> يحق لإدارة آفاق متابعة المنشورات والمحادثات والقاعات اللايف والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد رصيد أي كورس عليه بلاغ مفتوح لحين الفصل العادل.</li>
+          <li><strong>الرقابة والتدخل الفوري:</strong> يحق لإدارة آفاق متابعة المنشورات والمحادثات والرد الرسمي باسم <strong>«إدارة منصة آفاق»</strong>، وتجميد رصيد أي كورس عليه بلاغ مفتوح لحين الفصل العادل.</li>
           <li><strong>نظام الإنذارات والحظر:</strong> الإنذار الأول والثاني تنبيه مسجّل، والثالث حظر الحساب؛ ويُطبّق الحظر الفوري في حالات النصب أو التزوير أو طلب الدفع خارج المنصة.</li>
-          <li><strong>الخصوصية وحذف الحساب:</strong> تُستخدم الكاميرا والميكروفون حصرياً داخل قاعة المحاضرات اللايف وماسح الـ QR وتصوير مستندات التوثيق. وتُحفظ أوراق التوثيق بسرية تامة للإدارة فقط، ويمكنك في أي وقت طلب حذف حسابك نهائياً من «حسابي».</li>
+          <li><strong>الخصوصية وحذف الحساب:</strong> تُستخدم الكاميرا والميكروفون عند الحاجة لمسح الـ QR وتصوير مستندات التوثيق. وتُحفظ أوراق التوثيق بسرية تامة للإدارة فقط، ويمكنك في أي وقت طلب حذف حسابك نهائياً من «حسابي».</li>
         </ul>`
     },
     en: {
@@ -310,9 +310,9 @@ function getTermsContent() {
         <h4>Trainers, Academies &amp; Training Centers</h4>
         <ul>
           <li><strong>Mandatory Verification:</strong> Official documents must be verified by Admin before submitting courses or going live.</li>
-          <li><strong>Delivery Rules:</strong> Solo trainers deliver <strong>Online Only</strong> in Afaq Live Room with the mandatory Afaq logo. Training centers may deliver Online, Offline, or Hybrid with the Afaq printed banner, hall photos/videos, and mandatory consent for Afaq Quality Observer visits.</li>
+          <li><strong>Delivery Rules:</strong> Courses are delivered outside the Afaq platform online or at the training provider's venue. Confirmed trainees receive schedules and links through their registered WhatsApp number. Offline centers must display the Afaq banner and accept quality-observer visits.</li>
           <li><strong>Seriousness Deposit &amp; Cancellation Penalty:</strong> Publishing requires a seriousness deposit (default 100 ${cur}). <strong>If a Trainer or Academy cancels a course at any time after submission, 100% of the deposit is forfeited and an automatic 1★ administrative rating is applied</strong> to their profile. If Admin rejects/cancels, 100% of the deposit is refunded with no rating impact.</li>
-          <li><strong>3-Hour Cutoff &amp; Live Room:</strong> Registration closes and the Live Classroom opens automatically <strong>3 hours before</strong> each lecture (Cairo time). Confirmed trainees immediately join the course group chat (locked/unlocked by the trainer). Late trainer entry triggers an instant Admin alert.</li>
+          <li><strong>External Course Delivery:</strong> Courses are delivered outside Afaq. Confirmed trainees are contacted through the WhatsApp number provided during registration to receive schedules, links, and group details.</li>
           <li><strong>Certificates &amp; Exclusive Payouts:</strong> Issued in English with QR only after attendance confirmation &amp; Admin approval. Commission is <strong>15%</strong>. Withdrawals are <strong>exclusively for Trainers &amp; Centers</strong> within <strong>1 business day</strong> (Bank Account or E-Wallet).</li>
         </ul>`,
       companies: `
@@ -326,7 +326,7 @@ function getTermsContent() {
         <h4>Job Seekers &amp; Trainees</h4>
         <ul>
           <li><strong>No Document Verification:</strong> Active immediately for bilingual A4+QR CV, seeker listings (with optional featuring), job applications, and course bookings.</li>
-          <li><strong>Attendance &amp; Certificates:</strong> Enrollment closes 3 hours prior; online attendance is tracked automatically (<strong>75%+</strong> required for Admin-approved QR certificates).</li>
+          <li><strong>Completion &amp; Certificates:</strong> The provider confirms course completion and attendance; Afaq Admin reviews and approves QR certificates.</li>
         </ul>`,
       refund: `
         <h4>Wallet &amp; Refund Policy</h4>
@@ -339,8 +339,8 @@ function getTermsContent() {
       moderation: `
         <h4>Admin Oversight, Strikes &amp; Privacy</h4>
         <ul>
-          <li><strong>Oversight:</strong> Afaq Management may inspect listings, chats, and live classrooms, freeze disputed course balances, and apply a 3-strike policy (instant ban for fraud or off-platform payment solicitation).</li>
-          <li><strong>Privacy &amp; Deletion:</strong> Camera/microphone are used solely for Live Classrooms, QR scanning, and verification capture. You may request permanent account deletion anytime from your Account tab.</li>
+          <li><strong>Oversight:</strong> Afaq Management may inspect listings and chats, freeze disputed course balances, and apply a 3-strike policy (instant ban for fraud or off-platform payment solicitation).</li>
+          <li><strong>Privacy &amp; Deletion:</strong> Camera/microphone are used when needed for QR scanning and verification capture. You may request permanent account deletion anytime from your Account tab.</li>
         </ul>`
     }
   };
@@ -1603,7 +1603,7 @@ function renderAccountView() {
 async function loadAndInitStep3() {
   try {
     if (!step3Mod) {
-      step3Mod = await import("./modules/step3.js?v=31");
+      step3Mod = await import("./modules/step3.js?v=32");
     }
     step3Mod.initStep3();
 
