@@ -1,0 +1,282 @@
+/* =====================================================================
+   Afaq v31 — طبقة التصميم الموحّدة (موبايل + كمبيوتر)
+   بتتحمّل آخر ملف، فبتوحّد الألوان والمسافات والكروت والأزرار من غير ما تكسر القديم.
+   ===================================================================== */
+:root {
+  --navy: #0B1F3A;
+  --navy-2: #12305A;
+  --navy-3: #1D4A85;
+  --gold: #D4AF37;
+  --gold-2: #F2D675;
+  --bg: #F3F5F9;
+  --surface: #FFFFFF;
+  --ink: #0F172A;
+  --muted: #64748B;
+  --line: #E5E9F0;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --sh-1: 0 1px 2px rgba(15, 23, 42, .05), 0 4px 14px rgba(15, 23, 42, .06);
+  --sh-2: 0 10px 30px rgba(11, 31, 58, .12);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+body {
+  background:
+    radial-gradient(1200px 500px at 100% -10%, rgba(212, 175, 55, .08), transparent 60%),
+    radial-gradient(900px 400px at -10% 10%, rgba(29, 74, 133, .07), transparent 60%),
+    var(--bg) !important;
+  color: var(--ink);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--gold-2); color: var(--navy); }
+:focus-visible { outline: 3px solid rgba(212, 175, 55, .6); outline-offset: 2px; border-radius: 8px; }
+
+/* ---------- الهيدر ---------- */
+.top-bar {
+  background: linear-gradient(120deg, #081730 0%, #0F2A50 55%, #163C70 100%) !important;
+  border-bottom: 1px solid rgba(212, 175, 55, .35) !important;
+  box-shadow: 0 6px 24px rgba(8, 23, 48, .25) !important;
+  backdrop-filter: saturate(1.2);
+}
+.top-bar .brand-logo, .top-bar img { border-radius: 12px; }
+
+/* ---------- عناوين الأقسام ---------- */
+.home-block-title, .section-title {
+  letter-spacing: -.2px;
+}
+.home-block-title {
+  font-size: 17px !important;
+  position: relative;
+  padding-inline-start: 12px;
+}
+.home-block-title::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 4px;
+  height: 18px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  background: linear-gradient(var(--gold), #B8901F);
+}
+
+/* ---------- البنر الرئيسي ---------- */
+.afaq-banner-slide {
+  border-radius: var(--r-lg) !important;
+  overflow: hidden;
+  box-shadow: var(--sh-2);
+}
+.afaq-banner-slide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(500px 220px at 85% 0%, rgba(242, 214, 117, .22), transparent 70%),
+    linear-gradient(0deg, rgba(8, 23, 48, .35), transparent 55%);
+}
+.afaq-banner-title { letter-spacing: -.3px; text-shadow: 0 2px 14px rgba(0, 0, 0, .25); }
+
+/* ---------- الأقسام السريعة ---------- */
+.home-tiles-grid { gap: 10px !important; }
+.home-tile-btn {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-md) !important;
+  box-shadow: var(--sh-1);
+  transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s;
+}
+.home-tile-btn:hover { transform: translateY(-3px); box-shadow: var(--sh-2); border-color: rgba(212, 175, 55, .55) !important; }
+.home-tile-btn:active { transform: scale(.97); }
+.home-tile-icon {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 14px !important;
+  font-size: 21px !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .04);
+}
+
+/* ---------- الكروت والأزرار والحقول ---------- */
+.section-card, .pay-method-card, .card, .job-card, .course-card {
+  border-radius: var(--r-lg) !important;
+  border-color: var(--line) !important;
+  box-shadow: var(--sh-1) !important;
+}
+.btn-primary, .btn-gold, .btn-success, .btn-danger {
+  border-radius: 12px !important;
+  transition: transform .15s var(--ease), box-shadow .2s, filter .2s;
+}
+.btn-primary { background: linear-gradient(135deg, var(--navy), var(--navy-2)) !important; box-shadow: 0 6px 16px rgba(11, 31, 58, .22); }
+.btn-gold { background: linear-gradient(135deg, var(--gold-2), var(--gold)) !important; color: var(--navy) !important; box-shadow: 0 6px 16px rgba(212, 175, 55, .3); }
+.btn-primary:hover, .btn-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.btn-primary:active, .btn-gold:active { transform: translateY(0) scale(.98); }
+.input, select.input, textarea.input {
+  border-radius: 12px !important;
+  border-color: var(--line) !important;
+  transition: border-color .2s, box-shadow .2s;
+}
+.input:focus { border-color: var(--gold) !important; box-shadow: 0 0 0 4px rgba(212, 175, 55, .18) !important; outline: none; }
+
+/* ---------- شريط التنقل السفلي (موبايل) ---------- */
+.bottom-nav {
+  padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+}
+.bottom-nav .nav-item { transition: color .2s, transform .15s; border-radius: 12px; }
+.bottom-nav .nav-item.active { color: var(--navy) !important; }
+.bottom-nav .nav-item.active .nav-icon { transform: translateY(-2px); filter: drop-shadow(0 4px 6px rgba(212, 175, 55, .45)); }
+.bottom-nav .nav-item.active::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--gold);
+  margin-top: 2px;
+}
+
+/* ---------- كمبيوتر: تخطيط ويب كامل ---------- */
+@media (min-width: 1024px) {
+  body { padding-bottom: 32px !important; }
+  .main-content { max-width: 1200px !important; padding: 22px 28px !important; }
+
+  /* التنقل بيطلع فوق في الهيدر بدل الشريط السفلي */
+  .bottom-nav {
+    top: 9px !important;
+    bottom: auto !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    width: auto !important;
+    max-width: none !important;
+    display: flex !important;
+    gap: 4px;
+    padding: 4px !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, .08) !important;
+    border: 1px solid rgba(255, 255, 255, .14) !important;
+    box-shadow: none !important;
+    backdrop-filter: blur(10px);
+  }
+  .bottom-nav .nav-item {
+    flex-direction: row !important;
+    gap: 7px !important;
+    padding: 8px 16px !important;
+    font-size: 13.5px !important;
+    color: rgba(255, 255, 255, .78) !important;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .bottom-nav .nav-item:hover { background: rgba(255, 255, 255, .1); color: #fff !important; }
+  .bottom-nav .nav-item.active { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: var(--navy) !important; }
+  .bottom-nav .nav-item.active::after { display: none; }
+  .bottom-nav .nav-icon { font-size: 16px !important; }
+
+  .home-tiles-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 14px !important; }
+  .home-tile-btn { padding: 18px 10px !important; }
+  .afaq-banner-slide { min-height: 300px !important; }
+  .afaq-banner-title { font-size: 30px !important; }
+  .modal-box { max-width: 760px; }
+}
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .bottom-nav .nav-item { padding: 8px 11px !important; font-size: 12.5px !important; }
+}
+
+/* ---------- حركة دخول هادية ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .tab-view.active > * { animation: afaqRise .45s var(--ease) both; }
+  .tab-view.active > *:nth-child(2) { animation-delay: .04s; }
+  .tab-view.active > *:nth-child(3) { animation-delay: .08s; }
+  .tab-view.active > *:nth-child(4) { animation-delay: .12s; }
+}
+@keyframes afaqRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* =====================================================================
+   قاعة المحاضرات الاحترافية (v31)
+   ===================================================================== */
+.afaq-pro-room {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  background: #070F1E;
+  color: #F8FAFC;
+  height: 100dvh;
+}
+.afaq-pro-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  background: linear-gradient(120deg, #081730, #12305A);
+  border-bottom: 1px solid rgba(212, 175, 55, .35);
+  flex-wrap: wrap;
+}
+.afaq-pro-info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.afaq-pro-live { background: #DC2626; color: #fff; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; animation: liveBlink 1.5s infinite; flex-shrink: 0; }
+.afaq-pro-title { font-weight: 800; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.afaq-pro-sub { font-size: 11.5px; color: #CBD5E1; }
+.afaq-pro-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.afaq-pro-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .07);
+  color: #fff;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.afaq-pro-btn:hover { background: rgba(255, 255, 255, .16); }
+.afaq-pro-leave { background: #DC2626; border-color: #DC2626; }
+.afaq-pro-leave:hover { background: #B91C1C; }
+.afaq-pro-stage { flex: 1; min-height: 0; position: relative; }
+.afaq-pro-stage iframe { display: block; border: 0; }
+.afaq-pro-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px; color: #CBD5E1; font-weight: 700; }
+@media (max-width: 640px) {
+  .afaq-pro-btn span { display: none; }
+  .afaq-pro-btn { padding: 8px 10px; font-size: 15px; }
+  .afaq-pro-actions { width: 100%; justify-content: space-between; }
+}
+
+/* زر ملء الشاشة للقاعة المدمجة */
+.afaq-live-fs-btn {
+  position: fixed;
+  bottom: 16px;
+  inset-inline-start: 16px;
+  z-index: 100001;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .25);
+  background: rgba(11, 31, 58, .85);
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  display: none;
+}
+body.afaq-live-open:not(.afaq-live-pro) .afaq-live-fs-btn { display: block; }
+body.afaq-live-pseudo-fs #liveClassroomModal .modal-box,
+body.afaq-live-pseudo-fs #liveClassroomModal .live-pro-modal-box {
+  position: fixed !important;
+  inset: 0 !important;
+  max-width: none !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+#liveClassroomModal:fullscreen { background: #070F1E; }
+#liveClassroomModal:fullscreen .modal-box { max-width: none !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; }
