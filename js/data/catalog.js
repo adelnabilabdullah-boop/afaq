@@ -1,5 +1,8 @@
 /* ===== Afaq Global Catalog (v29): 28 Sectors • 715+ Bilingual Professions • 840 Seekers • 25 Closed Afaq Jobs • 40 Foreign Companies (Unregistered) • 105 Egypt Agencies (Unregistered) • 40 Trainers • 50 Past Courses ===== */
 
+import { EXTRA_PROFESSIONS_BY_SECTOR, EXTRA_SPECIALTY_KEYS } from "./world-professions.js?v=31";
+import { EXTRA2_PROFESSIONS_BY_SECTOR } from "./world-professions-2.js?v=31";
+
 export const SPECIALTY_KEYS = [
   "specConstruction", "specEngineering", "specMedical", "specAccounting",
   "specEducation", "specIT", "specHospitality", "specSales",
@@ -232,9 +235,22 @@ export const PROFESSIONS_BY_SECTOR = {
 };
 
 // مصفوفة مسطحة متوافقة مع كل شاشات البحث والـ CV ([ar, en, specKey])
-export const GLOBAL_PROFESSIONS = Object.entries(PROFESSIONS_BY_SECTOR).flatMap(([specKey, list]) =>
-  list.map(([ar, en]) => [ar, en, specKey])
-);
+// v31: دمج كتالوج المهن العالمي الموسّع (قطاعات جديدة + مهن إضافية) مع منع التكرار
+for (const [specKey, list] of [...Object.entries(EXTRA_PROFESSIONS_BY_SECTOR), ...Object.entries(EXTRA2_PROFESSIONS_BY_SECTOR)]) {
+  const existing = PROFESSIONS_BY_SECTOR[specKey] || (PROFESSIONS_BY_SECTOR[specKey] = []);
+  const seen = new Set(existing.map(([ar, en]) => `${ar}|${String(en).toLowerCase()}`));
+  for (const [ar, en] of list) {
+    const k = `${ar}|${String(en).toLowerCase()}`;
+    if (!seen.has(k)) { existing.push([ar, en]); seen.add(k); }
+  }
+}
+
+export const GLOBAL_PROFESSIONS = (() => {
+  const seen = new Set();
+  return Object.entries(PROFESSIONS_BY_SECTOR).flatMap(([specKey, list]) =>
+    list.map(([ar, en]) => [ar, en, specKey])
+  ).filter(([ar, en]) => { const k = `${ar}|${String(en).toLowerCase()}`; if (seen.has(k)) return false; seen.add(k); return true; });
+})();
 
 // ===== 2. الكورسات: 4 كورسات قادمة (يناير 2027) + 50 كورس منتهي (أكتوبر حتى 6 ديسمبر 2026) =====
 const UPCOMING_COURSES = [
@@ -765,3 +781,8 @@ function generateSeedSeekers() {
 }
 
 export const SEED_SEEKERS = generateSeedSeekers();
+
+// v31: إضافة القطاعات الجديدة لقوائم الاختيار (بعد توليد البيانات التجريبية عشان ما يتولدش لها باحثين وهميين)
+for (const k of EXTRA_SPECIALTY_KEYS) {
+  if (!SPECIALTY_KEYS.includes(k)) SPECIALTY_KEYS.splice(Math.max(0, SPECIALTY_KEYS.indexOf("specOther")), 0, k);
+}
