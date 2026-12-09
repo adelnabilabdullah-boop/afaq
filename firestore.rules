@@ -1,0 +1,232 @@
+rules_version = '2';
+
+// =====================================================================
+// Afaq — Firestore Security Rules (Phase 1, v31)
+// متوافقة مع كود الموقع الحالي: بتقفل أخطر الثغرات من غير ما توقف أي ميزة.
+//  - محدش يقدر يزوّد رصيده أو رصيد المعلّق بتاعه بنفسه
+//  - محدش يوثّق نفسه أو يفك إيقاف حسابه أو يضيف شهادات لنفسه
+//  - طلب الإيداع/السحب بيتعمل "قيد المراجعة" بس، والاعتماد للإدارة فقط
+//  - الحجز المدفوع لازم يتخصم من الرصيد في نفس اللحظة (Batch) وبسعر الكورس
+//  - الاسترداد عند الإلغاء ≤ 85% ومرة واحدة بس
+//  - الشهادات والإعدادات والصلاحيات للإدارة فقط
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function myEmail() { return signedIn() && request.auth.token.email != null ? request.auth.token.email.lower() : ''; }
+    function isSuper() { return myEmail() == 'adelnabilabdullah@gmail.com'; }
+    function isStaff() {
+      return isSuper() || (myEmail() != '' &&
+        exists(/databases/$(database)/documents/staff_roles/$(myEmail())) &&
+        get(/databases/$(database)/documents/staff_roles/$(myEmail())).data.get('active', true) != false);
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyChanged(keys) { return changed().hasOnly(keys); }
+    function unchanged(k) { return !changed().hasAny([k]); }
+    function num(m, k) { return m.get(k, 0); }
+
+    function userBefore(u) { return get(/databases/$(database)/documents/users/$(u)).data; }
+    function userAfter(u) { return getAfter(/databases/$(database)/documents/users/$(u)).data; }
+    // الخصم من رصيد صاحب الطلب في نفس الـ Batch بنفس المبلغ بالظبط
+    function paidInSameBatch(amount) {
+      return amount > 0 &&
+        num(userAfter(uid()), 'balanceEGP') == num(userBefore(uid()), 'balanceEGP') - amount;
+    }
+
+    // ---------- users ----------
+    match /users/{userId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && uid() == userId
+        && num(request.resource.data, 'balanceEGP') == 0
+        && num(request.resource.data, 'pendingBalanceEGP') == 0
+        && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('isModerator', false) == false
+        && !request.resource.data.keys().hasAny(['isAdmin', 'status', 'warningsCount', 'subTrialEndsAtMs', 'subPaidEndsAtMs', 'ratingAvg', 'ratingCount'])
+        && request.resource.data.get('afaqCertificates', []).size() == 0;
+
+      allow update: if isStaff() || ownerUpdateOk(userId) || otherUserUpdateOk(userId);
+      allow delete: if isStaff() || (signedIn() && uid() == userId);
+
+      function newBal() { return num(request.resource.data, 'balanceEGP'); }
+      function oldBal() { return num(resource.data, 'balanceEGP'); }
+
+      // استرداد إلغاء الحجز: مسموح بس لو الحجز نفسه بيتلغي في نفس الـ Batch وبنفس المبلغ
+      function refundOk(u) {
+        let bid = request.resource.data.get('lastRefundBookingId', '');
+        let path = /databases/$(database)/documents/wallet_requests/$(bid);
+        return bid != '' && exists(path)
+          && get(path).data.userId == u
+          && get(path).data.requestType == 'course_booking'
+          && get(path).data.status == 'approved'
+          && get(path).data.get('paidFromWallet', false) == true
+          && getAfter(path).data.status == 'cancelled'
+          && num(getAfter(path).data, 'refundedEGP') == newBal() - oldBal();
+      }
+
+      function ownerUpdateOk(u) {
+        return signedIn() && uid() == u
+          && !changed().hasAny(['pendingBalanceEGP', 'isModerator', 'isAdmin', 'warningsCount',
+                                'subTrialEndsAtMs', 'ratingAvg', 'ratingCount', 'afaqCertificates'])
+          && (unchanged('status') || request.resource.data.get('status', '') == resource.data.get('status', ''))
+          // التوثيق: المستخدم يقدر يشيله عن نفسه بس (عند تغيير النوع)، عمره ما يحطه
+          && (unchanged('verified') || request.resource.data.get('verified', false) == false)
+          && (unchanged('role') || request.resource.data.get('verified', false) == false || isSuper())
+          // الرصيد: خصم بس، أو استرداد مربوط بإلغاء حجز
+          && (newBal() <= oldBal() || refundOk(u))
+          && (unchanged('lastRefundBookingId') || refundOk(u))
+          // الاشتراك المدفوع لازم يتسجل مع خصم من الرصيد
+          && (unchanged('subPaidEndsAtMs') || newBal() < oldBal());
+      }
+
+      // مستخدم تاني (متدرب) بيعدّل المعلّق للمدرب عند الحجز/الإلغاء، أو التقييم
+      function otherUserUpdateOk(u) {
+        return signedIn() && uid() != u
+          && onlyChanged(['pendingBalanceEGP', 'ratingAvg', 'ratingCount'])
+          && num(request.resource.data, 'pendingBalanceEGP') >= 0;
+      }
+    }
+
+    // ---------- wallet_requests (إيداع / سحب / حجوزات / شهادات ورقية) ----------
+    match /wallet_requests/{reqId} {
+      allow read: if signedIn();
+      allow delete: if isStaff();
+      allow create: if isStaff() || ownerCreateOk();
+      allow update: if isStaff() || ownerUpdateOk() || trainerUpdateOk();
+
+      function d() { return request.resource.data; }
+      function coursePriceOk() {
+        let cpath = /databases/$(database)/documents/home_posts/$(d().get('courseId', '-'));
+        return !exists(cpath) || num(d(), 'amountEGP') >= num(get(cpath).data, 'priceEGP');
+      }
+
+      function ownerCreateOk() {
+        return signedIn() && d().userId == uid() && (
+          // إيداع وسحب: قيد المراجعة فقط
+          (d().requestType in ['topup', 'withdrawal'] && d().status == 'pending' && num(d(), 'amountEGP') > 0)
+          // حجز كورس: إمّا قيد الدفع، أو مدفوع من المحفظة في نفس الـ Batch بسعر الكورس
+          || (d().requestType == 'course_booking' && d().status == 'pending')
+          || (d().requestType == 'course_booking' && d().status == 'approved'
+              && d().get('paidFromWallet', false) == true
+              && reqId == 'booking_' + d().courseId + '_' + uid()
+              && coursePriceOk() && paidInSameBatch(num(d(), 'amountEGP')))
+          // شهادة ورقية: قيد الدفع، أو مدفوعة في نفس الـ Batch
+          || (d().requestType == 'cert_hardcopy' && d().status == 'pending')
+          || (d().requestType == 'cert_hardcopy' && d().status == 'approved' && paidInSameBatch(num(d(), 'amountEGP')))
+          // سجلات دفع (اشتراك / مبلغ جدية) — للعرض في السجل فقط
+          || (d().requestType in ['subscription_payment', 'course_deposit'])
+          // أي نوع تاني: قيد المراجعة
+          || (!(d().requestType in ['topup', 'withdrawal', 'course_booking', 'cert_hardcopy']) && d().status == 'pending')
+        );
+      }
+
+      function ownerUpdateOk() {
+        let r = resource.data;
+        return signedIn() && r.userId == uid() && !changed().hasAny(['userId', 'amountEGP', 'requestType', 'courseId']) && (
+          // 1) إلغاء الحجز من المتدرب: مرة واحدة، والاسترداد ≤ 85% من المدفوع
+          (r.requestType == 'course_booking' && r.status in ['approved', 'pending'] && d().status == 'cancelled'
+            && onlyChanged(['status', 'payoutStatus', 'cancelledByUser', 'cancelFeeEGP', 'refundedEGP', 'cancelledAtMs'])
+            && num(d(), 'refundedEGP') <= ((r.status == 'approved' && r.get('paidFromWallet', false) == true) ? num(r, 'amountEGP') * 0.85 + 1 : 0))
+          // 2) دفع حجز معلّق من المحفظة
+          || (r.requestType == 'course_booking' && r.status == 'pending' && d().status == 'approved'
+            && d().get('paidFromWallet', false) == true
+            && onlyChanged(['status', 'paidFromWallet', 'commissionPct', 'afaqCommissionEGP', 'trainerNetEGP', 'payoutStatus', 'confirmedAtMs', 'paidAtMs'])
+            && paidInSameBatch(num(r, 'amountEGP')))
+          // 3) دفع شهادة ورقية معلّقة
+          || (r.requestType == 'cert_hardcopy' && r.status == 'pending' && d().status == 'approved'
+            && onlyChanged(['status', 'paidFromWallet', 'shippingStatus', 'paidAtMs'])
+            && paidInSameBatch(num(r, 'amountEGP')))
+          // 4) تسجيل دقائق الحضور أونلاين
+          || onlyChanged(['onlineAttendanceMins', 'lastAttendedAtMs'])
+        );
+      }
+
+      // المدرب: تأكيد الحضور وطلب الشهادة وتعديل الموعد — من غير ما يعتمد الشهادة بنفسه
+      function trainerUpdateOk() {
+        return signedIn() && resource.data.get('trainerId', '') == uid()
+          && onlyChanged(['attendanceStatus', 'certApprovalStatus', 'attendanceConfirmedAtMs', 'attendanceConfirmedByName',
+                          'attendanceConfirmedByUid', 'attendanceMarkedAtMs', 'onlineAttendanceMins', 'lastAttendedAtMs',
+                          'courseStartDate', 'courseStartAtMs'])
+          && d().get('certApprovalStatus', '') != 'approved';
+      }
+    }
+
+    // ---------- certificates ----------
+    match /certificates/{code} {
+      allow read: if true; // للتحقق من الشهادة بالـ QR
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (signedIn()
+        && (resource.data.get('studentUid', '') == uid() || resource.data.get('studentEmail', '') == myEmail())
+        && onlyChanged(['isPrintedPaper', 'paperStatusUpdatedAtMs']));
+    }
+
+    // ---------- الكورسات والمنشورات ----------
+    match /home_posts/{postId} {
+      allow read: if true;
+      allow create: if isStaff() || (signedIn()
+        && request.resource.data.get('trainerId', '') == uid()
+        && request.resource.data.get('approvalStatus', 'pending') == 'pending'
+        && request.resource.data.get('fundsFrozen', false) == false
+        && request.resource.data.get('payoutCompleted', false) == false
+        && request.resource.data.get('depositRefunded', false) == false);
+      // المدرب يعدّل بيانات التشغيل بس (العرض، البنر، التأجيل) — مش السعر ولا الاعتماد ولا المستحقات
+      allow update: if isStaff() || (signedIn() && resource.data.get('trainerId', '') == uid()
+        && onlyChanged(['offlineBannerProofAtMs', 'offlineBannerProofImg', 'presentationName', 'presentationSubmittedAtMs',
+                        'presentationUrl', 'presentationApproved', 'postponeReason', 'postponedFrom', 'startAtMs', 'startDate',
+                        'timeFrom', 'timeTo', 'cancelRequested', 'cancelRequestedAtMs', 'cancelReason'])
+        && (unchanged('presentationApproved') || request.resource.data.presentationApproved == false));
+      allow delete: if isStaff();
+
+      match /{sub=**} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
+    }
+
+    // ---------- صفحات المكاتب والشركات ----------
+    match /agency_pages/{pageId} {
+      allow read: if true;
+      function myUser() { return userBefore(uid()); }
+      function was(k) { return resource == null ? false : resource.data.get(k, false); }
+      // التوثيق والتفعيل يتنقلوا من حساب المستخدم بس (اللي الإدارة بتوثقه)، والاشتراك المدفوع لازم يطابق حسابه
+      function trustOk() {
+        return (request.resource.data.get('verified', false) == was('verified') || request.resource.data.get('verified', false) == myUser().get('verified', false))
+            && (request.resource.data.get('activated', false) == was('activated') || request.resource.data.get('activated', false) == myUser().get('verified', false))
+            && (request.resource.data.get('subPaidEndsAtMs', 0) == (resource == null ? 0 : resource.data.get('subPaidEndsAtMs', 0))
+                || request.resource.data.get('subPaidEndsAtMs', 0) == myUser().get('subPaidEndsAtMs', 0))
+            && request.resource.data.get('unregisteredDirectory', false) == false;
+      }
+      allow create: if isStaff() || (signedIn() && pageId == uid() && request.resource.data.get('ownerId', uid()) == uid()
+        && request.resource.data.get('subTrialEndsAtMs', 0) == 0 && trustOk());
+      allow update: if isStaff() || (signedIn() && pageId == uid() && resource.data.get('ownerId', uid()) == uid()
+        && unchanged('subTrialEndsAtMs') && unchanged('ownerId') && trustOk());
+      allow delete: if isStaff();
+    }
+
+    // ---------- إعدادات وصلاحيات الإدارة ----------
+    match /settings/{id} { allow read: if true; allow write: if isStaff(); }
+    match /app_settings/{id} { allow read: if true; allow write: if isStaff(); }
+    match /banners/{id} { allow read: if true; allow write: if isStaff(); }
+    match /staff_roles/{email} {
+      allow read: if isStaff() || (signedIn() && email == myEmail());
+      allow write: if isSuper();
+    }
+    match /admin_audit_logs/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update, delete: if isSuper();
+    }
+
+    // ---------- باقي المحتوى (وظائف، شات، إشعارات، بث، تقييمات...) ----------
+    // نفس السلوك الحالي: قراءة للجميع وكتابة للمسجّلين — يتقفل بالتفصيل في المرحلة الثانية
+    match /{coll}/{docId=**} {
+      allow read: if !(coll in ['users', 'wallet_requests', 'certificates', 'home_posts', 'agency_pages', 'settings',
+                                'app_settings', 'banners', 'staff_roles', 'admin_audit_logs']);
+      allow write: if signedIn() && !(coll in ['users', 'wallet_requests', 'certificates', 'home_posts', 'agency_pages',
+                                               'settings', 'app_settings', 'banners', 'staff_roles', 'admin_audit_logs']);
+    }
+  }
+}
