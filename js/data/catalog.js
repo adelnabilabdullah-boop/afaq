@@ -1,7 +1,7 @@
 /* ===== Afaq Global Catalog (v29): 28 Sectors • 715+ Bilingual Professions • 840 Seekers • 25 Closed Afaq Jobs • 40 Foreign Companies (Unregistered) • 105 Egypt Agencies (Unregistered) • 40 Trainers • 50 Past Courses ===== */
 
-import { EXTRA_PROFESSIONS_BY_SECTOR, EXTRA_SPECIALTY_KEYS } from "./world-professions.js?v=31";
-import { EXTRA2_PROFESSIONS_BY_SECTOR } from "./world-professions-2.js?v=31";
+import { EXTRA_PROFESSIONS_BY_SECTOR, EXTRA_SPECIALTY_KEYS } from "./world-professions.js?v=32";
+import { EXTRA2_PROFESSIONS_BY_SECTOR } from "./world-professions-2.js?v=32";
 
 export const SPECIALTY_KEYS = [
   "specConstruction", "specEngineering", "specMedical", "specAccounting",
