@@ -1,4 +1,4 @@
-/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v29: Synced Firebase/Live v29 + RBAC Compat + Cairo Time + Bell Notifications + Offline Media) ===== */
+/* ===== Afaq Unified RBAC Engine + Shared Admin Tabs (v29: Synced Firebase/Live v29 + RBAC Compat + Cairo Time + Bell Notifications + Offline Media + Direct Banner Links) ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js?v=32";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -44,6 +44,26 @@ function esc(v) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function normalizeBannerLink(raw) {
+  const v = String(raw || "").trim();
+  if (!v) return "";
+  const lower = v.toLowerCase();
+  if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+    return null;
+  }
+  if (
+    lower.startsWith("http://") ||
+    lower.startsWith("https://") ||
+    lower.startsWith("mailto:") ||
+    lower.startsWith("tel:") ||
+    lower.startsWith("/") ||
+    lower.startsWith("#")
+  ) {
+    return v;
+  }
+  return "https://" + v;
 }
 
 function toast(msg) {
@@ -417,51 +437,86 @@ export async function renderUnifiedLiveTab(sub) {
   if (sub) sub.innerHTML = `<div class="card empty-state"><p>تم إيقاف المحاضرات والاجتماعات الداخلية. يتم تقديم الكورسات خارج المنصة عبر WhatsApp.</p></div>`;
 }
 
-// تبويب البنرات المصوّرة في الرئيسية
+// تبويب البنرات المصوّرة في الرئيسية (محدّث: يدعم رابط تحويل مباشر + تعديل البنرات الحالية)
 export async function renderUnifiedBannersTab(sub) {
   const banners = await safeGetAll("banners");
   let uploadedBase64 = "";
+  let editingBannerId = null;
+  let editingExistingImage = "";
 
   sub.innerHTML = `
-    <div class="section-card" style="margin-top:0;border:1.5px solid #D4AF37">
-      <div class="section-title">🖼️ إضافة بنر مصوّر جديد للرئيسية</div>
+    <div class="section-card" id="bnFormCard" style="margin-top:0;border:1.5px solid #D4AF37">
+      <div class="section-title" id="bnFormTitle">🖼️ إضافة بنر مصوّر جديد للرئيسية</div>
       <input type="text" id="bnBadge" class="input" placeholder="الشارة (مثلاً: 🔥 عرض حصري / 🎓 كورس معتمد / ✈️ فرص سفر)" />
       <input type="text" id="bnTitle" class="input" placeholder="العنوان الجذاب للبنر" />
       <input type="text" id="bnSub" class="input" placeholder="وصف مختصر يشد المستخدم" />
+
       <div class="form-row">
         <input type="text" id="bnCta" class="input" value="اكتشف الآن ←" placeholder="نص الزر" />
         <select id="bnTarget" class="select-input">
+          <option value="external">توجيه إلى: رابط خارجي مباشر 🔗</option>
+          <option value="entities">توجيه إلى: كل الصفحات الرسمية</option>
           <option value="jobs">توجيه إلى: الوظائف</option>
           <option value="courses">توجيه إلى: الكورسات</option>
           <option value="agencies">توجيه إلى: مكاتب إلحاق العمالة</option>
           <option value="tourism">توجيه إلى: السياحة والتأشيرات</option>
           <option value="account">توجيه إلى: حسابي والتوثيق</option>
+          <option value="qr">توجيه إلى: ماسح شهادات QR</option>
         </select>
       </div>
+
+      <label class="form-label" style="display:block;font-size:12px;font-weight:800;color:#0B1F3A;margin:4px 0">
+        🔗 رابط التحويل المباشر عند الضغط على البنر (واتساب / فيسبوك / يوتيوب / أي موقع):
+      </label>
+      <input type="url" id="bnLink" class="input" dir="ltr" placeholder="https://example.com أو https://wa.me/2010..." />
+
+      <select id="bnOpenMode" class="select-input">
+        <option value="blank">فتح الرابط في نافذة جديدة / التطبيق مباشر</option>
+        <option value="same">تحويل مباشر في نفس الصفحة</option>
+      </select>
+
       <div class="form-row" style="align-items:center">
-        <label class="btn-outline btn-sm" style="text-align:center;cursor:pointer">📷 اختيار صورة من الموبايل<input type="file" id="bnFile" accept="image/*" style="display:none" /></label>
+        <label class="btn-outline btn-sm" style="text-align:center;cursor:pointer">📷 اختيار صورة خلفية من الموبايل<input type="file" id="bnFile" accept="image/*" style="display:none" /></label>
         <input type="date" id="bnExpires" class="input" style="margin:0" title="تاريخ انتهاء البنر تلقائياً (اختياري)" />
       </div>
-      <input type="url" id="bnUrl" class="input" placeholder="أو ضع رابط صورة مباشر (اختياري)" />
+      <input type="url" id="bnUrl" class="input" dir="ltr" placeholder="أو ضع رابط صورة خلفية مباشر فقط (اختياري — ليس رابط التحويل)" />
       <img id="bnPreview" class="adm-banner-preview" style="display:none" />
       <button type="button" id="bnSaveBtn" class="btn-primary full-width">نشر البنر في الصفحة الرئيسية ✅</button>
+      <button type="button" id="bnCancelEditBtn" class="btn-outline full-width" style="display:none;margin-top:6px">إلغاء التعديل</button>
     </div>
 
     <div class="section-card">
       <div class="section-title">البنرات الحالية (${banners.length})</div>
-      ${banners.length ? banners.map((b) => `
-        <div class="admin-audit-card">
-          ${b.imageData ? `<img src="${esc(b.imageData)}" class="adm-banner-preview" />` : ""}
-          <div style="font-weight:800;font-size:13.5px">${esc(b.title)}</div>
-          <div class="muted-xs">${esc(b.subtitle || "")} ${b.expiresAt ? `• ينتهي: ${esc(b.expiresAt)}` : ""}</div>
-          <div class="actions-row" style="margin-top:7px">
-            <button type="button" class="btn-outline btn-sm" data-toggle-bn="${esc(b.id)}">${b.active === false ? "تفعيل" : "إخفاء مؤقت"}</button>
-            <button type="button" class="btn-danger-outline btn-sm" data-del-bn="${esc(b.id)}">حذف</button>
+      ${banners.length ? banners.map((b) => {
+        const rawLink = b.linkUrl || b.externalUrl || b.link || b.url || "";
+        const safeLink = normalizeBannerLink(rawLink);
+        return `
+          <div class="admin-audit-card">
+            ${b.imageData ? `<img src="${esc(b.imageData)}" class="adm-banner-preview" />` : ""}
+            <div style="font-weight:800;font-size:13.5px">${esc(b.title)}</div>
+            <div class="muted-xs">${esc(b.subtitle || "")} ${b.expiresAt ? `• ينتهي: ${esc(b.expiresAt)}` : ""}</div>
+            <div class="muted-xs" style="margin-top:4px;color:#1E3A8A;word-break:break-all">
+              ${safeLink
+                ? `🔗 الرابط المباشر: <a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer" style="color:#1D4ED8">${esc(safeLink)}</a>`
+                : `🎯 التوجيه: ${esc(b.targetTab || "jobs")}`}
+            </div>
+            <div class="actions-row" style="margin-top:7px">
+              <button type="button" class="btn-primary btn-sm" data-edit-bn="${esc(b.id)}">✏️ تعديل / إضافة رابط</button>
+              <button type="button" class="btn-outline btn-sm" data-toggle-bn="${esc(b.id)}">${b.active === false ? "تفعيل" : "إخفاء مؤقت"}</button>
+              <button type="button" class="btn-danger-outline btn-sm" data-del-bn="${esc(b.id)}">حذف</button>
+            </div>
           </div>
-        </div>
-      `).join("") : `<p class="muted-sm">لا توجد بنرات مضافة بعد — يعرض التطبيق البنرات الافتراضية تلقائياً.</p>`}
+        `;
+      }).join("") : `<p class="muted-sm">لا توجد بنرات مضافة بعد — يعرض التطبيق البنرات الافتراضية تلقائياً.</p>`}
     </div>
   `;
+
+  sub.querySelector("#bnLink")?.addEventListener("input", (e) => {
+    if (e.target.value.trim()) {
+      const targetSel = sub.querySelector("#bnTarget");
+      if (targetSel) targetSel.value = "external";
+    }
+  });
 
   sub.querySelector("#bnFile")?.addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
@@ -473,22 +528,94 @@ export async function renderUnifiedBannersTab(sub) {
     toast("تم تجهيز صورة البنر ✅");
   });
 
+  sub.querySelector("#bnCancelEditBtn")?.addEventListener("click", () => {
+    renderUnifiedBannersTab(sub);
+  });
+
   sub.querySelector("#bnSaveBtn")?.addEventListener("click", async () => {
     const title = sub.querySelector("#bnTitle").value.trim();
     if (!title) return toast("اكتب عنوان البنر أولاً");
-    const imageData = uploadedBase64 || sub.querySelector("#bnUrl").value.trim();
-    await addDoc(collection(db, "banners"), {
+
+    const rawLink = sub.querySelector("#bnLink").value.trim();
+    const cleanLink = normalizeBannerLink(rawLink);
+    if (cleanLink === null) return toast("الرابط غير صالح — استخدم رابط يبدأ بـ https://");
+
+    const selectedTarget = sub.querySelector("#bnTarget").value;
+    const targetTab = cleanLink ? "external" : selectedTarget;
+    if (targetTab === "external" && !cleanLink) {
+      return toast("ضع رابط التحويل المباشر في خانة الرابط أولاً");
+    }
+
+    const openMode = sub.querySelector("#bnOpenMode").value || "blank";
+    const imageUrlInput = sub.querySelector("#bnUrl").value.trim();
+    const imageData = uploadedBase64 || imageUrlInput || editingExistingImage;
+
+    const payload = {
       badge: sub.querySelector("#bnBadge").value.trim() || "✨ منصة آفاق",
-      title, subtitle: sub.querySelector("#bnSub").value.trim(),
+      title,
+      subtitle: sub.querySelector("#bnSub").value.trim(),
       ctaText: sub.querySelector("#bnCta").value.trim() || "اكتشف الآن ←",
-      targetTab: sub.querySelector("#bnTarget").value,
+      targetTab,
+      linkUrl: cleanLink,
+      externalUrl: cleanLink,
+      openMode,
       expiresAt: sub.querySelector("#bnExpires").value || "",
-      imageData, active: true, createdAt: serverTimestamp()
-    });
-    await logAdminAction("إضافة بنر للرئيسية", title);
-    toast("تم نشر البنر في الصفحة الرئيسية ✅");
+      imageData
+    };
+
+    if (editingBannerId) {
+      await updateDoc(doc(db, "banners", editingBannerId), {
+        ...payload,
+        updatedAt: serverTimestamp()
+      });
+      await logAdminAction("تعديل بنر الرئيسية", title, cleanLink || targetTab);
+      toast("تم حفظ تعديلات البنر والرابط ✅");
+    } else {
+      await addDoc(collection(db, "banners"), {
+        ...payload,
+        active: true,
+        createdAt: serverTimestamp()
+      });
+      await logAdminAction("إضافة بنر للرئيسية", title, cleanLink || targetTab);
+      toast("تم نشر البنر في الصفحة الرئيسية ✅");
+    }
+
     window.AfaqProHome?.refreshHomeWidgets();
     renderUnifiedBannersTab(sub);
+  });
+
+  sub.querySelectorAll("[data-edit-bn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const b = banners.find((x) => x.id === btn.dataset.editBn);
+      if (!b) return;
+      editingBannerId = b.id;
+      editingExistingImage = b.imageData || "";
+      uploadedBase64 = "";
+
+      const bLink = b.linkUrl || b.externalUrl || b.link || b.url || "";
+      sub.querySelector("#bnFormTitle").textContent = "✏️ تعديل البنر والرابط المباشر";
+      sub.querySelector("#bnBadge").value = b.badge || "";
+      sub.querySelector("#bnTitle").value = b.title || "";
+      sub.querySelector("#bnSub").value = b.subtitle || "";
+      sub.querySelector("#bnCta").value = b.ctaText || "اكتشف الآن ←";
+      sub.querySelector("#bnLink").value = bLink;
+      sub.querySelector("#bnTarget").value = bLink ? "external" : (b.targetTab || "jobs");
+      sub.querySelector("#bnOpenMode").value = b.openMode || "blank";
+      sub.querySelector("#bnExpires").value = b.expiresAt || "";
+      sub.querySelector("#bnUrl").value = /^https?:\/\//i.test(b.imageData || "") ? b.imageData : "";
+
+      const prev = sub.querySelector("#bnPreview");
+      if (b.imageData) {
+        prev.src = b.imageData;
+        prev.style.display = "block";
+      } else {
+        prev.style.display = "none";
+      }
+
+      sub.querySelector("#bnSaveBtn").textContent = "حفظ تعديلات البنر والرابط ✅";
+      sub.querySelector("#bnCancelEditBtn").style.display = "block";
+      sub.querySelector("#bnFormCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   });
 
   sub.querySelectorAll("[data-toggle-bn]").forEach((btn) => {
