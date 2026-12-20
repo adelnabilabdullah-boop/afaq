@@ -227,6 +227,16 @@
       margin-bottom: 10px;
     }
     .pay-method:last-child { margin-bottom: 0; }
+    .pay-note {
+      background: rgba(253, 230, 138, 0.14);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      color: var(--gold-light);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 10px;
+    }
     .iban-row {
       display: flex;
       gap: 8px;
@@ -483,15 +493,21 @@
         <div class="pay-method">
           <div style="font-size:13px;font-weight:700;margin-bottom:6px">1) التحويل المباشر عبر إنستا باي (InstaPay):</div>
           <a id="instapayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-full btn-sm">⚡ اضغط هنا للتحويل عبر InstaPay (70 ج.م)</a>
-          <div id="instapayNameLabel" style="font-size:11.5px;color:#E2E8F0;margin-top:5px"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+            <div id="instapayNameLabel" style="font-size:11.5px;color:#E2E8F0"></div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnCopyInsta">🔗 نسخ رابط InstaPay</button>
+          </div>
         </div>
         <div class="pay-method">
           <div style="font-size:13px;font-weight:700">2) التحويل البنكي عبر رقم الآيبان (IBAN):</div>
           <div id="bankInfoLabel" style="font-size:11.5px;color:#E2E8F0;margin-top:2px"></div>
           <div class="iban-row">
-            <div class="iban-code" id="ibanText">EG000000000000000000000000000</div>
+            <div class="iban-code" id="ibanText"></div>
             <button type="button" class="btn btn-outline btn-sm" id="btnCopyIban">📋 نسخ الـ IBAN</button>
           </div>
+        </div>
+        <div class="pay-note">
+          💡 ملاحظة: ينفع تحوّل من تطبيق <b>إنستا باي (InstaPay)</b> على <b>رقم الآيبان (IBAN)</b> بشكل عادي جداً لو الرابط لم يفتح معك.
         </div>
       </div>
 
@@ -500,6 +516,7 @@
           <label>طريقة التحويل التي استخدمتها <span class="req">*</span></label>
           <select id="n_pay_method" required>
             <option value="InstaPay">InstaPay</option>
+            <option value="تحويل من InstaPay إلى IBAN">تحويل من InstaPay إلى IBAN</option>
             <option value="تحويل بنكي (IBAN)">تحويل بنكي (IBAN)</option>
           </select>
         </div>
@@ -551,17 +568,13 @@
   <div class="toast hidden" id="toast"></div>
 
   <script type="module">
-    // =====================================================================
-    // ⚙️ عدّل الـ 5 سطور دي فقط ببياناتك الحقيقية قبل الرفع على GitHub
-    // =====================================================================
     const CONFIG = {
-      whatsappNumber: "201000000000", // رقم الواتساب بكود الدولة بدون + أو مسافات
-      instapayUrl: "https://ipn.eg/S/yourname/instapay/000000", // رابط إنستا باي المباشر
-      instapayAccountName: "اسم الحساب: [اكتب الاسم الذي يظهر في إنستا باي]",
-      bankNameAndHolder: "البنك: [اسم البنك] — باسم: [الاسم بالكامل]",
-      iban: "EG000000000000000000000000000" // رقم الآيبان بدون مسافات
+      whatsappNumber: "201000000000", // عدّله لرقم الواتساب بكود الدولة بدون + أو مسافات
+      instapayUrl: "https://ipn.eg/S/asmaali007/instapay/4WFtui",
+      instapayAccountName: "اسم صاحب الحساب: عادل نبيل",
+      bankNameAndHolder: "بنك المشرق — باسم: عادل نبيل",
+      iban: "EG860046020100000059101126412"
     };
-    // =====================================================================
 
     // تعبئة بيانات الدفع
     document.getElementById("instapayLink").href = CONFIG.instapayUrl;
@@ -578,14 +591,21 @@
       toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3000);
     }
 
-    // نسخ رقم الآيبان
-    document.getElementById("btnCopyIban").addEventListener("click", async () => {
+    async function copyText(val, okMsg) {
       try {
-        await navigator.clipboard.writeText(CONFIG.iban);
-        showToast("تم نسخ رقم الآيبان (IBAN) ✓");
+        await navigator.clipboard.writeText(val);
+        showToast(okMsg);
       } catch (_) {
-        prompt("انسخ رقم الآيبان:", CONFIG.iban);
+        prompt("انسخ القيمة التالية:", val);
       }
+    }
+
+    document.getElementById("btnCopyInsta").addEventListener("click", () => {
+      copyText(CONFIG.instapayUrl, "تم نسخ رابط InstaPay ✓");
+    });
+
+    document.getElementById("btnCopyIban").addEventListener("click", () => {
+      copyText(CONFIG.iban, "تم نسخ رقم الآيبان (IBAN) ✓");
     });
 
     // التبديل بين المسارين
@@ -602,14 +622,12 @@
       });
     });
 
-    // تنسيق حجم الملف
     function formatBytes(bytes) {
       if (bytes < 1024) return bytes + " B";
       if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
       return (bytes / 1048576).toFixed(2) + " MB";
     }
 
-    // معاينة فورية للملف المرفوع
     function bindFilePreview(inputId, boxId, previewId) {
       const input = document.getElementById(inputId);
       const box = document.getElementById(boxId);
@@ -638,7 +656,6 @@
     bindFilePreview("h_cv_file", "cvUploadBox", "cvFilePreview");
     bindFilePreview("n_receipt_file", "receiptUploadBox", "receiptFilePreview");
 
-    // ضغط الصورة وتحويلها لـ Base64 كخطة احتياطية لو Storage غير مفعّل
     function compressImageToDataUrl(file, maxWidth = 1000, quality = 0.72) {
       return new Promise((resolve) => {
         if (!file.type.startsWith("image/")) return resolve(null);
@@ -661,7 +678,6 @@
       });
     }
 
-    // رفع الملف إلى Firebase Storage (مع خطة احتياطية تلقائية للصور)
     async function uploadFileAndSave(payload, file, folderName) {
       try {
         const [{ db, app }, firestoreMod] = await Promise.all([
@@ -675,7 +691,6 @@
         let fileUploaded = false;
 
         if (file) {
-          // 1) محاولة الرفع إلى Firebase Storage
           try {
             const { getStorage, ref, uploadBytes, getDownloadURL } = await import(
               "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js"
@@ -688,7 +703,6 @@
             fileUploaded = true;
           } catch (storageErr) {
             console.warn("Storage unavailable, trying image fallback:", storageErr);
-            // 2) خطة بديلة للصور: ضغط وحفظ داخل Firestore مباشرة
             if (file.type.startsWith("image/")) {
               const compressed = await compressImageToDataUrl(file);
               if (compressed && compressed.length < 750000) {
@@ -744,7 +758,6 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    // إرسال نموذج: لدي CV جاهز
     formHas.addEventListener("submit", async (e) => {
       e.preventDefault();
       const file = document.getElementById("h_cv_file").files?.[0];
@@ -780,7 +793,6 @@
       showSuccess({ refId: res.id, waText, mode: "has_cv", saved: res.saved, fileUploaded: res.fileUploaded });
     });
 
-    // إرسال نموذج: ليس لدي CV يوناني
     formNeed.addEventListener("submit", async (e) => {
       e.preventDefault();
       const file = document.getElementById("n_receipt_file").files?.[0];
