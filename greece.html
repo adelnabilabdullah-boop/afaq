@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>التقديم على فرص السفر والعمل باليونان | منصة آفاق</title>
+  <meta name="description" content="استمارة التقديم الرسمية على فرص السفر والعمل باليونان لجميع المهن والتخصصات عبر منصة آفاق." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #0B1F3A;
+      --navy-2: #163A6B;
+      --gold: #D4AF37;
+      --gold-light: #FDE68A;
+      --gold-dark: #B45309;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --ok: #059669;
+      --danger: #DC2626;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.65; min-height: 100vh; padding-bottom: 40px; }
+
+    /* الهيدر */
+    .hero {
+      background: linear-gradient(135deg, #091A32 0%, #1E3A8A 65%, #B88625 145%);
+      color: #fff;
+      padding: 20px 16px 36px;
+      text-align: center;
+      border-bottom: 3px solid var(--gold);
+    }
+    .topbar {
+      max-width: 720px;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 16px;
+      color: #fff;
+      text-decoration: none;
+    }
+    .brand-dot {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gold), #F59E0B);
+      color: var(--navy);
+      display: grid; place-items: center;
+      font-weight: 900; font-size: 17px;
+      box-shadow: 0 4px 12px rgba(212,175,55,0.35);
+    }
+    .back-link {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.28);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(212,175,55,0.2);
+      border: 1px solid var(--gold);
+      color: var(--gold-light);
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .hero h1 { font-size: 24px; font-weight: 900; margin-bottom: 6px; }
+    .hero p { max-width: 580px; margin: 0 auto; font-size: 13.5px; color: #E2E8F0; }
+
+    /* الحاوية الرئيسية */
+    .container { max-width: 720px; margin: -22px auto 0; padding: 0 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 24px rgba(11,31,58,0.06);
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* أزرار الاختيار الأساسي */
+    .choice-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 600px) { .choice-grid { grid-template-columns: 1fr 1fr; } }
+
+    .choice-card {
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      background: #F8FAFC;
+      transition: all 0.2s ease;
+      text-align: right;
+    }
+    .choice-card:hover { border-color: var(--navy-2); background: #fff; }
+    .choice-card.active {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 100%);
+      box-shadow: 0 6px 18px rgba(212,175,55,0.22);
+    }
+    .choice-head { font-weight: 800; font-size: 14.5px; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .choice-sub { font-size: 12px; color: var(--muted); }
+    .price-tag {
+      display: inline-block;
+      margin-top: 6px;
+      background: var(--navy);
+      color: var(--gold-light);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    /* الحقول */
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 600px) { .row.two { grid-template-columns: 1fr 1fr; } }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
+    .req { color: var(--danger); }
+    .hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    input[type="text"], input[type="email"], input[type="tel"], input[type="date"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      font-size: 13.5px;
+      color: var(--text);
+      background: #F8FAFC;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--navy); background: #fff; }
+    textarea { min-height: 82px; resize: vertical; }
+
+    /* بوكس الدفع */
+    .pay-box {
+      background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%);
+      color: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      border: 1.5px solid var(--gold);
+    }
+    .pay-box h3 { font-size: 15px; color: var(--gold-light); margin-bottom: 8px; }
+    .pay-method {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .pay-method:last-child { margin-bottom: 0; }
+    .iban-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .iban-code {
+      flex: 1;
+      background: rgba(0,0,0,0.28);
+      border: 1px dashed var(--gold-light);
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-family: monospace;
+      font-size: 13px;
+      direction: ltr;
+      text-align: center;
+      letter-spacing: 0.5px;
+      color: #fff;
+      min-width: 190px;
+    }
+
+    /* الأزرار */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(135deg, #D4AF37, #F59E0B); color: var(--navy); }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-wa { background: #16A34A; color: #fff; }
+    .btn-outline { background: #fff; border: 1.5px solid var(--border); color: var(--navy); }
+    .btn-full { width: 100%; }
+    .btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
+
+    /* صندوق الملاحظات والإقرار */
+    .note-box {
+      background: #FFFBEB;
+      border: 1px solid #F59E0B;
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 12.5px;
+      color: #78350F;
+      margin-bottom: 12px;
+    }
+    .check-row {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      padding: 11px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .check-row input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--navy); flex-shrink: 0; }
+
+    /* شاشة النجاح */
+    .success-box { text-align: center; padding: 24px 16px; }
+    .success-icon {
+      width: 60px; height: 60px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: #DCFCE7;
+      color: var(--ok);
+      display: grid; place-items: center;
+      font-size: 30px;
+    }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--navy);
+      color: var(--gold-light);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      z-index: 9999;
+    }
+    footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="topbar">
+      <a href="./index.html" class="brand">
+        <span class="brand-dot">آ</span>
+        <span>منصة آفاق | Afaq</span>
+      </a>
+      <a href="./index.html" class="back-link">← الرئيسية</a>
+    </div>
+    <span class="badge">🇬🇷 تقديم مفتوح — جميع المهن والتخصصات</span>
+    <h1>فرصة سفر وعمل باليونان</h1>
+    <p>ارفع سيرتك الذاتية الجاهزة باللغة اليونانية (ATS)، أو اطلب إعدادها وترجمتها وتنسيقها لك بالكامل داخل نفس الاستمارة.</p>
+  </header>
+
+  <main class="container">
+    <!-- 1. اختيار المسار -->
+    <section class="card" id="selectorCard">
+      <div class="card-title">1️⃣ هل لديك سيرة ذاتية (CV) جاهزة باللغة اليونانية ومتوافقة مع نظام ATS؟</div>
+      <div class="choice-grid">
+        <button type="button" class="choice-card active" data-mode="has_cv">
+          <div class="choice-head">✅ نعم، لديّ CV يوناني جاهز (ATS)</div>
+          <div class="choice-sub">أدخل بيانات التواصل البسيطة وأرسل سيرتك الذاتية مباشرة.</div>
+        </button>
+        <button type="button" class="choice-card" data-mode="need_cv">
+          <div class="choice-head">📝 لا، أرغب في إنشاء CV يوناني (ATS)</div>
+          <div class="choice-sub">سجّل بياناتك بالعربية أو الإنجليزية وسنقوم بإعداده وترجمته لك.</div>
+          <span class="price-tag">التكلفة: 70 جنيهاً مصرياً فقط</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. نموذج: لدي CV جاهز -->
+    <form class="card" id="formHasCv">
+      <div class="card-title">📄 بيانات التواصل والتقديم (لأصحاب الـ CV اليوناني الجاهز)</div>
+      <div class="row two">
+        <div class="field">
+          <label>الاسم بالكامل <span class="req">*</span></label>
+          <input type="text" id="h_name" required placeholder="مثال: أحمد محمد علي" />
+        </div>
+        <div class="field">
+          <label>رقم الهاتف / الواتساب <span class="req">*</span></label>
+          <input type="tel" id="h_phone" required placeholder="010xxxxxxxx" />
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>البريد الإلكتروني (Gmail) <span class="req">*</span></label>
+          <input type="email" id="h_email" required placeholder="example@gmail.com" />
+        </div>
+        <div class="field">
+          <label>المحافظة والعنوان <span class="req">*</span></label>
+          <input type="text" id="h_address" required placeholder="مثال: القاهرة - مدينة نصر" />
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>المؤهل الدراسي والتخصص <span class="req">*</span></label>
+          <input type="text" id="h_edu" required placeholder="مثال: بكالوريوس هندسة / دبلوم صنايع" />
+        </div>
+        <div class="field">
+          <label>المهنة التي تتقدم عليها <span class="req">*</span></label>
+          <input type="text" id="h_job" required placeholder="مثال: كهربائي / شيف / مهندس / عامل" />
+        </div>
+      </div>
+      <div class="note-box">
+        📎 بعد الضغط على <b>إرسال الطلب</b>، سيظهر لك زر واتساب مباشر لإرسال ملف الـ CV اليوناني (PDF) فوراً لإرفاقه بملفك.
+      </div>
+      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitHas">إرسال الطلب الآن ←</button>
+    </form>
+
+    <!-- 3. نموذج: ليس لدي CV يوناني -->
+    <form class="card hidden" id="formNeedCv">
+      <div class="card-title">📝 بيانات إنشاء السيرة الذاتية (CV) باللغة اليونانية (ATS)</div>
+      <div class="row two">
+        <div class="field">
+          <label>الاسم الرباعي بالعربية <span class="req">*</span></label>
+          <input type="text" id="n_name_ar" required placeholder="الاسم كما في البطاقة" />
+        </div>
+        <div class="field">
+          <label>الاسم بالإنجليزية (مطابق للجواز) <span class="req">*</span></label>
+          <input type="text" id="n_name_en" required placeholder="Ahmed Mohamed Ali" />
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>تاريخ الميلاد <span class="req">*</span></label>
+          <input type="date" id="n_dob" required />
+        </div>
+        <div class="field">
+          <label>هل لديك جواز سفر ساري؟ <span class="req">*</span></label>
+          <select id="n_passport" required>
+            <option value="نعم، ساري">نعم، ساري</option>
+            <option value="جاري استخراجه">جاري استخراجه</option>
+            <option value="لا يوجد حالياً">لا يوجد حالياً</option>
+          </select>
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>رقم الهاتف (المكالمات) <span class="req">*</span></label>
+          <input type="tel" id="n_phone" required placeholder="010xxxxxxxx" />
+        </div>
+        <div class="field">
+          <label>رقم الواتساب (لاستلام الـ CV) <span class="req">*</span></label>
+          <input type="tel" id="n_whatsapp" required placeholder="010xxxxxxxx" />
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>البريد الإلكتروني (Gmail) <span class="req">*</span></label>
+          <input type="email" id="n_email" required placeholder="example@gmail.com" />
+        </div>
+        <div class="field">
+          <label>الجنسية – المحافظة – العنوان <span class="req">*</span></label>
+          <input type="text" id="n_address" required placeholder="مصري - الجيزة - الدقي" />
+        </div>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>المهنة الأساسية التي تتقدم عليها <span class="req">*</span></label>
+          <input type="text" id="n_job" required placeholder="مثال: لحام / فني تكييف / سائق" />
+        </div>
+        <div class="field">
+          <label>مهن أخرى تجيدها (اختياري)</label>
+          <input type="text" id="n_other_jobs" placeholder="مثال: تركيبات / صيانة عامة" />
+        </div>
+      </div>
+      <div class="field">
+        <label>المؤهل الدراسي <span class="req">*</span></label>
+        <textarea id="n_edu" required placeholder="الدرجة العلمية، التخصص، اسم الجامعة أو المعهد، سنة التخرج"></textarea>
+      </div>
+      <div class="field">
+        <label>الخبرات العملية السابقة <span class="req">*</span></label>
+        <textarea id="n_exp" required placeholder="لكل وظيفة اذكر: اسم المكان، المسمى الوظيفي، الفترة من/إلى، وأبرز المهام. (لو بدون خبرة اكتب: حديث التخرج / لا توجد خبرة)"></textarea>
+      </div>
+      <div class="field">
+        <label>المهارات الفنية أو الحرفية أو مهارات الكمبيوتر <span class="req">*</span></label>
+        <textarea id="n_skills" required placeholder="اكتب كل المهارات والأدوات التي تجيد العمل عليها"></textarea>
+      </div>
+      <div class="row two">
+        <div class="field">
+          <label>اللغات ومستواك في كل لغة <span class="req">*</span></label>
+          <input type="text" id="n_langs" required placeholder="العربية أم، الإنجليزية متوسط..." />
+        </div>
+        <div class="field">
+          <label>الدورات التدريبية والشهادات (اختياري)</label>
+          <input type="text" id="n_courses" placeholder="اسم الدورة والجهة إن وجدت" />
+        </div>
+      </div>
+
+      <!-- قسم الدفع -->
+      <div class="pay-box">
+        <h3>💳 رسوم إنشاء وترجمة الـ CV باللغة اليونانية (ATS): 70 جنيهاً مصرياً</h3>
+        <div class="pay-method">
+          <div style="font-size:13px;font-weight:700;margin-bottom:6px">1) التحويل المباشر عبر إنستا باي (InstaPay):</div>
+          <a id="instapayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-full btn-sm">⚡ اضغط هنا للتحويل عبر InstaPay (70 ج.م)</a>
+          <div id="instapayNameLabel" style="font-size:11.5px;color:#E2E8F0;margin-top:5px"></div>
+        </div>
+        <div class="pay-method">
+          <div style="font-size:13px;font-weight:700">2) التحويل البنكي عبر رقم الآيبان (IBAN):</div>
+          <div id="bankInfoLabel" style="font-size:11.5px;color:#E2E8F0;margin-top:2px"></div>
+          <div class="iban-row">
+            <div class="iban-code" id="ibanText">EG000000000000000000000000000</div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnCopyIban">📋 نسخ الـ IBAN</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row two">
+        <div class="field">
+          <label>طريقة التحويل التي استخدمتها <span class="req">*</span></label>
+          <select id="n_pay_method" required>
+            <option value="InstaPay">InstaPay</option>
+            <option value="تحويل بنكي (IBAN)">تحويل بنكي (IBAN)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>الاسم أو الرقم المحوّل منه (للمطابقة) <span class="req">*</span></label>
+          <input type="text" id="n_pay_sender" required placeholder="مثال: اسمك على إنستا باي أو رقمك" />
+        </div>
+      </div>
+      <div class="field">
+        <label>رقم العملية المرجعي (اختياري)</label>
+        <input type="text" id="n_pay_ref" placeholder="إن وجد" />
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="n_agree" required />
+        <span>أقرّ أن جميع البيانات المذكورة صحيحة، وأتفهم أن مبلغ <b>70 جنيهاً مصرياً</b> هو مقابل خدمة إعداد وترجمة الـ CV باللغة اليونانية (ATS) فقط وليس رسوم توظيف أو ضمان سفر.</span>
+      </label>
+
+      <div class="note-box">
+        📸 بعد الضغط على <b>إرسال الطلب</b>، سيظهر لك زر واتساب مباشر لإرسال صورة (سكرين شوت) إيصال التحويل بـ 70 جنيهاً لتفعيل طلبك فوراً.
+      </div>
+      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitNeed">إرسال الطلب وتأكيد البيانات ←</button>
+    </form>
+
+    <!-- 4. شاشة النجاح -->
+    <section class="card success-box hidden" id="successCard">
+      <div class="success-icon">✓</div>
+      <h2 style="color:var(--navy);font-size:20px;margin-bottom:6px">تم استلام طلبك بنجاح!</h2>
+      <p id="successMsg" style="font-size:13.5px;color:var(--muted);margin-bottom:14px"></p>
+      <div id="orderRefBox" style="display:inline-block;background:#F1F5F9;border:1px dashed var(--navy);padding:6px 14px;border-radius:10px;font-weight:800;color:var(--navy);margin-bottom:16px"></div>
+      <div style="display:flex;flex-direction:column;gap:9px;max-width:420px;margin:0 auto">
+        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة وإرسال المرفق على واتساب</a>
+        <a href="./index.html" class="btn btn-navy btn-full">العودة لمنصة آفاق</a>
+      </div>
+    </section>
+
+    <footer>© منصة آفاق | توظيف وسفر وتدريب موثّق</footer>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module">
+    // =====================================================================
+    // ⚙️ عدّل الـ 5 سطور دي فقط ببياناتك الحقيقية قبل الرفع على GitHub
+    // =====================================================================
+    const CONFIG = {
+      whatsappNumber: "201000000000", // رقم الواتساب بكود الدولة بدون + أو مسافات
+      instapayUrl: "https://ipn.eg/S/yourname/instapay/000000", // رابط إنستا باي المباشر
+      instapayAccountName: "اسم الحساب: [اكتب الاسم الذي يظهر في إنستا باي]",
+      bankNameAndHolder: "البنك: [اسم البنك] — باسم: [الاسم بالكامل]",
+      iban: "EG000000000000000000000000000" // رقم الآيبان بدون مسافات
+    };
+    // =====================================================================
+
+    // تعبئة بيانات الدفع في الصفحة
+    document.getElementById("instapayLink").href = CONFIG.instapayUrl;
+    document.getElementById("instapayNameLabel").textContent = CONFIG.instapayAccountName;
+    document.getElementById("bankInfoLabel").textContent = CONFIG.bankNameAndHolder;
+    document.getElementById("ibanText").textContent = CONFIG.iban;
+
+    // دالة إشعار سريع
+    const toastEl = document.getElementById("toast");
+    let toastTimer;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2800);
+    }
+
+    // نسخ رقم الآيبان
+    document.getElementById("btnCopyIban").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(CONFIG.iban);
+        showToast("تم نسخ رقم الآيبان (IBAN) ✓");
+      } catch (_) {
+        prompt("انسخ رقم الآيبان:", CONFIG.iban);
+      }
+    });
+
+    // التبديل بين المسارين
+    const formHas = document.getElementById("formHasCv");
+    const formNeed = document.getElementById("formNeedCv");
+    const cards = document.querySelectorAll(".choice-card");
+    cards.forEach((c) => {
+      c.addEventListener("click", () => {
+        cards.forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        const isHas = c.dataset.mode === "has_cv";
+        formHas.classList.toggle("hidden", !isHas);
+        formNeed.classList.toggle("hidden", isHas);
+      });
+    });
+
+    // محاولة الحفظ في Firebase Firestore باستخدام نفس ملف موقعك
+    async function trySaveToFirebase(payload) {
+      try {
+        const [{ db }, { addDoc, collection, serverTimestamp }] = await Promise.all([
+          import("./js/config/firebase.js?v=32"),
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
+        ]);
+        const docRef = await addDoc(collection(db, "greece_applications"), {
+          ...payload,
+          createdAt: serverTimestamp(),
+          createdAtMs: Date.now()
+        });
+        return { saved: true, id: docRef.id };
+      } catch (err) {
+        console.warn("Firebase save fallback to WhatsApp:", err);
+        return { saved: false, id: "GR-" + String(Date.now()).slice(-6) };
+      }
+    }
+
+    function showSuccess({ refId, waText, mode, saved }) {
+      document.getElementById("selectorCard").classList.add("hidden");
+      formHas.classList.add("hidden");
+      formNeed.classList.add("hidden");
+      document.getElementById("successCard").classList.remove("hidden");
+
+      const waUrl = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(waText)}`;
+      document.getElementById("btnSendWhatsapp").href = waUrl;
+      document.getElementById("orderRefBox").textContent = `رقم الطلب: ${refId}`;
+
+      if (mode === "has_cv") {
+        document.getElementById("successMsg").textContent = saved
+          ? "تم تسجيل بياناتك في منصة آفاق. اضغط زر الواتساب بالأسفل لإرسال ملف الـ CV اليوناني (PDF) لاستكمال التقديم."
+          : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع ملف الـ CV اليوناني (PDF) مباشرة.";
+      } else {
+        document.getElementById("successMsg").textContent = saved
+          ? "تم تسجيل طلب إنشاء الـ CV اليوناني في منصة آفاق. اضغط زر الواتساب بالأسفل لإرسال صورة إيصال تحويل الـ 70 جنيهاً للبدء فوراً."
+          : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع صورة إيصال تحويل الـ 70 جنيهاً للبدء فوراً.";
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // إرسال نموذج: لدي CV جاهز
+    formHas.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmitHas");
+      btn.disabled = true; btn.textContent = "جاري إرسال الطلب...";
+
+      const data = {
+        mode: "has_cv",
+        fullName: document.getElementById("h_name").value.trim(),
+        phone: document.getElementById("h_phone").value.trim(),
+        email: document.getElementById("h_email").value.trim(),
+        address: document.getElementById("h_address").value.trim(),
+        education: document.getElementById("h_edu").value.trim(),
+        targetJob: document.getElementById("h_job").value.trim(),
+        status: "new"
+      };
+
+      const res = await trySaveToFirebase(data);
+      const waText =
+        `مرحباً منصة آفاق 🇬🇷\n` +
+        `طلب تقديم على فرص اليونان (لديّ CV يوناني ATS)\n` +
+        `رقم الطلب: ${res.id}\n` +
+        `الاسم: ${data.fullName}\n` +
+        `الهاتف/الواتساب: ${data.phone}\n` +
+        `البريد: ${data.email}\n` +
+        `العنوان: ${data.address}\n` +
+        `المؤهل: ${data.education}\n` +
+        `المهنة المطلوبة: ${data.targetJob}\n\n` +
+        `سأقوم بإرفاق ملف الـ CV اليوناني (PDF) الآن.`;
+
+      showSuccess({ refId: res.id, waText, mode: "has_cv", saved: res.saved });
+    });
+
+    // إرسال نموذج: ليس لدي CV يوناني
+    formNeed.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmitNeed");
+      btn.disabled = true; btn.textContent = "جاري إرسال الطلب...";
+
+      const data = {
+        mode: "need_cv",
+        fullNameAr: document.getElementById("n_name_ar").value.trim(),
+        fullNameEn: document.getElementById("n_name_en").value.trim(),
+        dob: document.getElementById("n_dob").value,
+        passport: document.getElementById("n_passport").value,
+        phone: document.getElementById("n_phone").value.trim(),
+        whatsapp: document.getElementById("n_whatsapp").value.trim(),
+        email: document.getElementById("n_email").value.trim(),
+        address: document.getElementById("n_address").value.trim(),
+        targetJob: document.getElementById("n_job").value.trim(),
+        otherJobs: document.getElementById("n_other_jobs").value.trim(),
+        education: document.getElementById("n_edu").value.trim(),
+        experience: document.getElementById("n_exp").value.trim(),
+        skills: document.getElementById("n_skills").value.trim(),
+        languages: document.getElementById("n_langs").value.trim(),
+        courses: document.getElementById("n_courses").value.trim(),
+        payMethod: document.getElementById("n_pay_method").value,
+        paySender: document.getElementById("n_pay_sender").value.trim(),
+        payRef: document.getElementById("n_pay_ref").value.trim(),
+        feeEGP: 70,
+        status: "pending_payment"
+      };
+
+      const res = await trySaveToFirebase(data);
+      const waText =
+        `مرحباً منصة آفاق 🇬🇷\n` +
+        `طلب إنشاء CV باللغة اليونانية (ATS) — 70 ج.م\n` +
+        `رقم الطلب: ${res.id}\n` +
+        `الاسم بالعربي: ${data.fullNameAr}\n` +
+        `الاسم بالإنجليزي: ${data.fullNameEn}\n` +
+        `تاريخ الميلاد: ${data.dob}\n` +
+        `جواز السفر: ${data.passport}\n` +
+        `الهاتف: ${data.phone} | واتساب: ${data.whatsapp}\n` +
+        `البريد: ${data.email}\n` +
+        `العنوان: ${data.address}\n` +
+        `المهنة الأساسية: ${data.targetJob}\n` +
+        (data.otherJobs ? `مهن أخرى: ${data.otherJobs}\n` : "") +
+        `المؤهل: ${data.education}\n` +
+        `الخبرات: ${data.experience}\n` +
+        `المهارات: ${data.skills}\n` +
+        `اللغات: ${data.languages}\n` +
+        (data.courses ? `الدورات: ${data.courses}\n` : "") +
+        `طريقة الدفع: ${data.payMethod}\n` +
+        `المحوّل منه: ${data.paySender}\n` +
+        (data.payRef ? `رقم العملية: ${data.payRef}\n` : "") +
+        `\nسأقوم بإرفاق صورة (سكرين شوت) إيصال تحويل الـ 70 جنيهاً الآن.`;
+
+      showSuccess({ refId: res.id, waText, mode: "need_cv", saved: res.saved });
+    });
+  </script>
+</body>
+</html>
