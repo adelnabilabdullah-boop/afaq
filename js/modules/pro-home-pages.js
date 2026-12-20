@@ -1,4 +1,4 @@
-/* ===== Afaq PRO Home (Banners + Live Lectures Strip + Facebook-Style Official Pages for Agencies/Tourism/Companies/Trainers) ===== */
+/* ===== Afaq PRO Home (Banners + Direct Links + Facebook-Style Official Pages for Agencies/Tourism/Companies/Trainers) ===== */
 import { db, auth, SUPER_ADMIN_EMAIL } from "../config/firebase.js";
 import {
   doc,
@@ -76,6 +76,26 @@ function esc(v) {
     .replace(/'/g, "&#39;");
 }
 
+function normalizeBannerUrl(raw) {
+  const v = String(raw || "").trim();
+  if (!v) return "";
+  const lower = v.toLowerCase();
+  if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+    return "";
+  }
+  if (
+    lower.startsWith("http://") ||
+    lower.startsWith("https://") ||
+    lower.startsWith("mailto:") ||
+    lower.startsWith("tel:") ||
+    lower.startsWith("/") ||
+    lower.startsWith("#")
+  ) {
+    return v;
+  }
+  return "https://" + v;
+}
+
 function toast(msg) {
   if (window.AfaqUX?.showToast) return window.AfaqUX.showToast(msg);
   const el = document.getElementById("toast");
@@ -142,7 +162,32 @@ function switchToSection(sectionId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function handleBannerClick(banner) {
+  if (!banner) return;
+  const rawLink = banner.linkUrl || banner.externalUrl || banner.link || banner.url || "";
+  const cleanLink = normalizeBannerUrl(rawLink);
+  if (cleanLink) {
+    const isWebExternal = /^https?:\/\//i.test(cleanLink);
+    if (banner.openMode === "same" || !isWebExternal) {
+      window.location.href = cleanLink;
+      return;
+    }
+    const win = window.open(cleanLink, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (_) {}
+    } else {
+      window.location.href = cleanLink;
+    }
+    return;
+  }
+  handleBannerTarget(banner.targetTab || "jobs");
+}
+
 function handleBannerTarget(target) {
+  if (target === "external") {
+    toast("لم يتم تحديد رابط لهذا البنر بعد");
+    return;
+  }
   if (target === "qr") {
     document.getElementById("btnVerifyCert")?.click();
     return;
@@ -229,8 +274,8 @@ export async function refreshHomeWidgets() {
       </div>
       <div class="afaq-banner-track" id="afaqBannerTrack">
         ${finalBanners.map((b, idx) => `
-          <div class="afaq-banner-slide" data-bn-target="${esc(b.targetTab || "jobs")}" data-bn-idx="${idx}"
-               style="${b.imageData ? `background-image:url('${esc(b.imageData)}')` : `background:${b.gradient || DEFAULT_BANNERS[0].gradient}`}">
+          <div class="afaq-banner-slide" role="link" tabindex="0" data-bn-target="${esc(b.targetTab || "jobs")}" data-bn-idx="${idx}"
+               style="${b.imageData ? `background-image:url('${esc(b.imageData)}')` : `background:${b.gradient || DEFAULT_BANNERS[0].gradient}`};cursor:pointer">
             <div class="afaq-banner-content">
               <span class="afaq-banner-badge">${esc(b.badge || "✨ منصة آفاق")}</span>
               <h2 class="afaq-banner-title">${esc(b.title || "")}</h2>
@@ -252,8 +297,18 @@ export async function refreshHomeWidgets() {
 
   topWrap.querySelector("#proOpenEntitiesQuick")?.addEventListener("click", () => openEntitiesDirectory("all"));
   topWrap.querySelectorAll(".afaq-banner-slide").forEach((sl) => {
-    sl.addEventListener("click", () => handleBannerTarget(sl.dataset.bnTarget));
+    const idx = Number(sl.dataset.bnIdx);
+    const banner = finalBanners[idx];
+    const activate = () => handleBannerClick(banner);
+    sl.addEventListener("click", activate);
+    sl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activate();
+      }
+    });
   });
+
   // د) شريط الصفحات الرسمية للمكاتب والشركات والمدربين (نظام فيسبوك)
   cachedEntities = usersSnap
     ? usersSnap.docs
