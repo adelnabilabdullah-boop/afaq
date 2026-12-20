@@ -14,7 +14,6 @@
       --navy-2: #163A6B;
       --gold: #D4AF37;
       --gold-light: #FDE68A;
-      --gold-dark: #B45309;
       --bg: #F1F5F9;
       --card: #FFFFFF;
       --text: #0F172A;
@@ -144,7 +143,6 @@
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
     .req { color: var(--danger); }
-    .hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
     input[type="text"], input[type="email"], input[type="tel"], input[type="date"], select, textarea {
       width: 100%;
       padding: 10px 12px;
@@ -158,6 +156,58 @@
     }
     input:focus, select:focus, textarea:focus { border-color: var(--navy); background: #fff; }
     textarea { min-height: 82px; resize: vertical; }
+
+    /* خانة رفع الملفات */
+    .upload-box {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 2px dashed var(--navy-2);
+      background: #F8FAFC;
+      border-radius: 14px;
+      padding: 18px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .upload-box:hover { background: #EFF6FF; border-color: var(--gold); }
+    .upload-box.has-file { border-style: solid; border-color: var(--ok); background: #F0FDF4; }
+    .upload-box input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .upload-icon { font-size: 26px; line-height: 1; }
+    .upload-title { font-size: 13.5px; font-weight: 800; color: var(--navy); }
+    .upload-sub { font-size: 11.5px; color: var(--muted); }
+    .file-preview {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #FFFFFF;
+      border: 1px solid #BBF7D0;
+      border-radius: 10px;
+      padding: 8px 10px;
+      width: 100%;
+      max-width: 100%;
+    }
+    .file-preview img {
+      width: 48px; height: 48px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .file-meta { flex: 1; text-align: right; overflow: hidden; }
+    .file-name { font-size: 12.5px; font-weight: 700; color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 11px; color: var(--muted); }
 
     /* بوكس الدفع */
     .pay-box {
@@ -223,16 +273,7 @@
     .btn-full { width: 100%; }
     .btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
 
-    /* صندوق الملاحظات والإقرار */
-    .note-box {
-      background: #FFFBEB;
-      border: 1px solid #F59E0B;
-      border-radius: 12px;
-      padding: 11px 13px;
-      font-size: 12.5px;
-      color: #78350F;
-      margin-bottom: 12px;
-    }
+    /* الإقرار */
     .check-row {
       display: flex;
       gap: 9px;
@@ -297,11 +338,11 @@
       <div class="choice-grid">
         <button type="button" class="choice-card active" data-mode="has_cv">
           <div class="choice-head">✅ نعم، لديّ CV يوناني جاهز (ATS)</div>
-          <div class="choice-sub">أدخل بيانات التواصل البسيطة وأرسل سيرتك الذاتية مباشرة.</div>
+          <div class="choice-sub">أدخل بيانات التواصل وارفع سيرتك الذاتية مباشرة.</div>
         </button>
         <button type="button" class="choice-card" data-mode="need_cv">
           <div class="choice-head">📝 لا، أرغب في إنشاء CV يوناني (ATS)</div>
-          <div class="choice-sub">سجّل بياناتك بالعربية أو الإنجليزية وسنقوم بإعداده وترجمته لك.</div>
+          <div class="choice-sub">سجّل بياناتك وارفع سكرين التحويل وسنقوم بإعداده وترجمته لك.</div>
           <span class="price-tag">التكلفة: 70 جنيهاً مصرياً فقط</span>
         </button>
       </div>
@@ -309,7 +350,7 @@
 
     <!-- 2. نموذج: لدي CV جاهز -->
     <form class="card" id="formHasCv">
-      <div class="card-title">📄 بيانات التواصل والتقديم (لأصحاب الـ CV اليوناني الجاهز)</div>
+      <div class="card-title">📄 بيانات التواصل ورفع الـ CV اليوناني الجاهز</div>
       <div class="row two">
         <div class="field">
           <label>الاسم بالكامل <span class="req">*</span></label>
@@ -340,10 +381,20 @@
           <input type="text" id="h_job" required placeholder="مثال: كهربائي / شيف / مهندس / عامل" />
         </div>
       </div>
-      <div class="note-box">
-        📎 بعد الضغط على <b>إرسال الطلب</b>، سيظهر لك زر واتساب مباشر لإرسال ملف الـ CV اليوناني (PDF) فوراً لإرفاقه بملفك.
+
+      <!-- رفع ملف الـ CV -->
+      <div class="field">
+        <label>ارفع ملف الـ CV باللغة اليونانية (ATS) <span class="req">*</span></label>
+        <div class="upload-box" id="cvUploadBox">
+          <input type="file" id="h_cv_file" accept=".pdf,.doc,.docx,image/*" required />
+          <div class="upload-icon">📄</div>
+          <div class="upload-title">اضغط هنا لاختيار ملف الـ CV</div>
+          <div class="upload-sub">يقبل: PDF أو Word أو صورة (JPG / PNG)</div>
+          <div class="file-preview hidden" id="cvFilePreview"></div>
+        </div>
       </div>
-      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitHas">إرسال الطلب الآن ←</button>
+
+      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitHas">إرسال الطلب ورفع الـ CV ←</button>
     </form>
 
     <!-- 3. نموذج: ليس لدي CV يوناني -->
@@ -462,15 +513,24 @@
         <input type="text" id="n_pay_ref" placeholder="إن وجد" />
       </div>
 
+      <!-- رفع سكرين التحويل -->
+      <div class="field">
+        <label>ارفع صورة (سكرين شوت) إيصال التحويل بـ 70 جنيهاً <span class="req">*</span></label>
+        <div class="upload-box" id="receiptUploadBox">
+          <input type="file" id="n_receipt_file" accept="image/*,.pdf" required />
+          <div class="upload-icon">🧾</div>
+          <div class="upload-title">اضغط هنا لرفع سكرين شوت التحويل</div>
+          <div class="upload-sub">يقبل: صورة (JPG / PNG) أو ملف PDF</div>
+          <div class="file-preview hidden" id="receiptFilePreview"></div>
+        </div>
+      </div>
+
       <label class="check-row">
         <input type="checkbox" id="n_agree" required />
         <span>أقرّ أن جميع البيانات المذكورة صحيحة، وأتفهم أن مبلغ <b>70 جنيهاً مصرياً</b> هو مقابل خدمة إعداد وترجمة الـ CV باللغة اليونانية (ATS) فقط وليس رسوم توظيف أو ضمان سفر.</span>
       </label>
 
-      <div class="note-box">
-        📸 بعد الضغط على <b>إرسال الطلب</b>، سيظهر لك زر واتساب مباشر لإرسال صورة (سكرين شوت) إيصال التحويل بـ 70 جنيهاً لتفعيل طلبك فوراً.
-      </div>
-      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitNeed">إرسال الطلب وتأكيد البيانات ←</button>
+      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitNeed">إرسال الطلب ورفع الإيصال ←</button>
     </form>
 
     <!-- 4. شاشة النجاح -->
@@ -480,7 +540,7 @@
       <p id="successMsg" style="font-size:13.5px;color:var(--muted);margin-bottom:14px"></p>
       <div id="orderRefBox" style="display:inline-block;background:#F1F5F9;border:1px dashed var(--navy);padding:6px 14px;border-radius:10px;font-weight:800;color:var(--navy);margin-bottom:16px"></div>
       <div style="display:flex;flex-direction:column;gap:9px;max-width:420px;margin:0 auto">
-        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة وإرسال المرفق على واتساب</a>
+        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة الطلب عبر واتساب</a>
         <a href="./index.html" class="btn btn-navy btn-full">العودة لمنصة آفاق</a>
       </div>
     </section>
@@ -503,20 +563,19 @@
     };
     // =====================================================================
 
-    // تعبئة بيانات الدفع في الصفحة
+    // تعبئة بيانات الدفع
     document.getElementById("instapayLink").href = CONFIG.instapayUrl;
     document.getElementById("instapayNameLabel").textContent = CONFIG.instapayAccountName;
     document.getElementById("bankInfoLabel").textContent = CONFIG.bankNameAndHolder;
     document.getElementById("ibanText").textContent = CONFIG.iban;
 
-    // دالة إشعار سريع
     const toastEl = document.getElementById("toast");
     let toastTimer;
     function showToast(msg) {
       toastEl.textContent = msg;
       toastEl.classList.remove("hidden");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2800);
+      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3000);
     }
 
     // نسخ رقم الآيبان
@@ -543,26 +602,123 @@
       });
     });
 
-    // محاولة الحفظ في Firebase Firestore باستخدام نفس ملف موقعك
-    async function trySaveToFirebase(payload) {
+    // تنسيق حجم الملف
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1048576).toFixed(2) + " MB";
+    }
+
+    // معاينة فورية للملف المرفوع
+    function bindFilePreview(inputId, boxId, previewId) {
+      const input = document.getElementById(inputId);
+      const box = document.getElementById(boxId);
+      const preview = document.getElementById(previewId);
+
+      input.addEventListener("change", () => {
+        const file = input.files?.[0];
+        if (!file) {
+          box.classList.remove("has-file");
+          preview.classList.add("hidden");
+          preview.innerHTML = "";
+          return;
+        }
+        box.classList.add("has-file");
+        preview.classList.remove("hidden");
+        const isImg = file.type.startsWith("image/");
+        preview.innerHTML = `
+          ${isImg ? `<img src="${URL.createObjectURL(file)}" alt="preview" />` : `<div style="font-size:28px">📎</div>`}
+          <div class="file-meta">
+            <div class="file-name">✓ ${file.name}</div>
+            <div class="file-size">${formatBytes(file.size)} — جاهز للرفع</div>
+          </div>
+        `;
+      });
+    }
+    bindFilePreview("h_cv_file", "cvUploadBox", "cvFilePreview");
+    bindFilePreview("n_receipt_file", "receiptUploadBox", "receiptFilePreview");
+
+    // ضغط الصورة وتحويلها لـ Base64 كخطة احتياطية لو Storage غير مفعّل
+    function compressImageToDataUrl(file, maxWidth = 1000, quality = 0.72) {
+      return new Promise((resolve) => {
+        if (!file.type.startsWith("image/")) return resolve(null);
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = () => resolve(null);
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // رفع الملف إلى Firebase Storage (مع خطة احتياطية تلقائية للصور)
+    async function uploadFileAndSave(payload, file, folderName) {
       try {
-        const [{ db }, { addDoc, collection, serverTimestamp }] = await Promise.all([
+        const [{ db, app }, firestoreMod] = await Promise.all([
           import("./js/config/firebase.js?v=32"),
           import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
         ]);
+        const { addDoc, collection, serverTimestamp } = firestoreMod;
+
+        let fileUrl = null;
+        let fileDataUrl = null;
+        let fileUploaded = false;
+
+        if (file) {
+          // 1) محاولة الرفع إلى Firebase Storage
+          try {
+            const { getStorage, ref, uploadBytes, getDownloadURL } = await import(
+              "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js"
+            );
+            const storage = getStorage(app);
+            const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+            const storageRef = ref(storage, `${folderName}/${safeName}`);
+            await uploadBytes(storageRef, file);
+            fileUrl = await getDownloadURL(storageRef);
+            fileUploaded = true;
+          } catch (storageErr) {
+            console.warn("Storage unavailable, trying image fallback:", storageErr);
+            // 2) خطة بديلة للصور: ضغط وحفظ داخل Firestore مباشرة
+            if (file.type.startsWith("image/")) {
+              const compressed = await compressImageToDataUrl(file);
+              if (compressed && compressed.length < 750000) {
+                fileDataUrl = compressed;
+                fileUploaded = true;
+              }
+            }
+          }
+        }
+
         const docRef = await addDoc(collection(db, "greece_applications"), {
           ...payload,
+          fileName: file ? file.name : "",
+          fileType: file ? file.type : "",
+          fileSize: file ? file.size : 0,
+          fileUrl,
+          fileDataUrl,
+          fileUploaded,
           createdAt: serverTimestamp(),
           createdAtMs: Date.now()
         });
-        return { saved: true, id: docRef.id };
+
+        return { saved: true, fileUploaded, id: docRef.id, fileUrl };
       } catch (err) {
         console.warn("Firebase save fallback to WhatsApp:", err);
-        return { saved: false, id: "GR-" + String(Date.now()).slice(-6) };
+        return { saved: false, fileUploaded: false, id: "GR-" + String(Date.now()).slice(-6), fileUrl: null };
       }
     }
 
-    function showSuccess({ refId, waText, mode, saved }) {
+    function showSuccess({ refId, waText, mode, saved, fileUploaded }) {
       document.getElementById("selectorCard").classList.add("hidden");
       formHas.classList.add("hidden");
       formNeed.classList.add("hidden");
@@ -573,13 +729,17 @@
       document.getElementById("orderRefBox").textContent = `رقم الطلب: ${refId}`;
 
       if (mode === "has_cv") {
-        document.getElementById("successMsg").textContent = saved
-          ? "تم تسجيل بياناتك في منصة آفاق. اضغط زر الواتساب بالأسفل لإرسال ملف الـ CV اليوناني (PDF) لاستكمال التقديم."
-          : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع ملف الـ CV اليوناني (PDF) مباشرة.";
+        document.getElementById("successMsg").textContent = fileUploaded
+          ? "تم حفظ بياناتك ورفع ملف الـ CV بنجاح ✓ يمكنك الضغط على زر الواتساب للمتابعة السريعة."
+          : saved
+            ? "تم تسجيل بياناتك بنجاح ✓ اضغط زر الواتساب بالأسفل لإرسال ملف الـ CV لإرفاقه بملفك."
+            : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع ملف الـ CV مباشرة.";
       } else {
-        document.getElementById("successMsg").textContent = saved
-          ? "تم تسجيل طلب إنشاء الـ CV اليوناني في منصة آفاق. اضغط زر الواتساب بالأسفل لإرسال صورة إيصال تحويل الـ 70 جنيهاً للبدء فوراً."
-          : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع صورة إيصال تحويل الـ 70 جنيهاً للبدء فوراً.";
+        document.getElementById("successMsg").textContent = fileUploaded
+          ? "تم حفظ بياناتك ورفع صورة إيصال التحويل بنجاح ✓ سيتم مراجعة الإيصال وإرسال الـ CV اليوناني لك قريباً."
+          : saved
+            ? "تم تسجيل طلبك بنجاح ✓ اضغط زر الواتساب بالأسفل لإرسال سكرين شوت إيصال التحويل بـ 70 جنيهاً للبدء فوراً."
+            : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع سكرين شوت إيصال تحويل الـ 70 جنيهاً للبدء فوراً.";
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -587,8 +747,11 @@
     // إرسال نموذج: لدي CV جاهز
     formHas.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const file = document.getElementById("h_cv_file").files?.[0];
+      if (!file) { showToast("يرجى اختيار ملف الـ CV أولاً"); return; }
+
       const btn = document.getElementById("btnSubmitHas");
-      btn.disabled = true; btn.textContent = "جاري إرسال الطلب...";
+      btn.disabled = true; btn.textContent = "جاري رفع الـ CV وإرسال الطلب...";
 
       const data = {
         mode: "has_cv",
@@ -601,7 +764,7 @@
         status: "new"
       };
 
-      const res = await trySaveToFirebase(data);
+      const res = await uploadFileAndSave(data, file, "greece_cvs");
       const waText =
         `مرحباً منصة آفاق 🇬🇷\n` +
         `طلب تقديم على فرص اليونان (لديّ CV يوناني ATS)\n` +
@@ -611,17 +774,20 @@
         `البريد: ${data.email}\n` +
         `العنوان: ${data.address}\n` +
         `المؤهل: ${data.education}\n` +
-        `المهنة المطلوبة: ${data.targetJob}\n\n` +
-        `سأقوم بإرفاق ملف الـ CV اليوناني (PDF) الآن.`;
+        `المهنة المطلوبة: ${data.targetJob}\n` +
+        (res.fileUrl ? `رابط الـ CV: ${res.fileUrl}\n` : `\nسأقوم بإرفاق ملف الـ CV (${file.name}) هنا الآن.`);
 
-      showSuccess({ refId: res.id, waText, mode: "has_cv", saved: res.saved });
+      showSuccess({ refId: res.id, waText, mode: "has_cv", saved: res.saved, fileUploaded: res.fileUploaded });
     });
 
     // إرسال نموذج: ليس لدي CV يوناني
     formNeed.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const file = document.getElementById("n_receipt_file").files?.[0];
+      if (!file) { showToast("يرجى رفع سكرين شوت التحويل أولاً"); return; }
+
       const btn = document.getElementById("btnSubmitNeed");
-      btn.disabled = true; btn.textContent = "جاري إرسال الطلب...";
+      btn.disabled = true; btn.textContent = "جاري رفع الإيصال وإرسال الطلب...";
 
       const data = {
         mode: "need_cv",
@@ -647,7 +813,7 @@
         status: "pending_payment"
       };
 
-      const res = await trySaveToFirebase(data);
+      const res = await uploadFileAndSave(data, file, "greece_receipts");
       const waText =
         `مرحباً منصة آفاق 🇬🇷\n` +
         `طلب إنشاء CV باللغة اليونانية (ATS) — 70 ج.م\n` +
@@ -669,9 +835,9 @@
         `طريقة الدفع: ${data.payMethod}\n` +
         `المحوّل منه: ${data.paySender}\n` +
         (data.payRef ? `رقم العملية: ${data.payRef}\n` : "") +
-        `\nسأقوم بإرفاق صورة (سكرين شوت) إيصال تحويل الـ 70 جنيهاً الآن.`;
+        (res.fileUrl ? `رابط إيصال التحويل: ${res.fileUrl}\n` : `\nسأقوم بإرفاق صورة إيصال التحويل (${file.name}) هنا الآن.`);
 
-      showSuccess({ refId: res.id, waText, mode: "need_cv", saved: res.saved });
+      showSuccess({ refId: res.id, waText, mode: "need_cv", saved: res.saved, fileUploaded: res.fileUploaded });
     });
   </script>
 </body>
