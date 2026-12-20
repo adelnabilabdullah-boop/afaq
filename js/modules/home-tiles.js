@@ -344,27 +344,68 @@ function tryHandleEntityDeepLink(ctx) {
   }
 }
 
+function normalizeBannerUrl(raw, allowRelative = false) {
+  if (typeof raw !== "string") return "";
+  const val = raw.trim();
+  if (!val) return "";
+  if (/^(javascript|data|vbscript):/i.test(val)) return "";
+  if (/^(mailto:|tel:)/i.test(val)) return val;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (allowRelative && /^(\.\/|\/(?!\/))/.test(val)) return val;
+  if (allowRelative && /^[^/\s:]+\.html([?#].*)?$/i.test(val)) return `./${val}`;
+  if (/^www\./i.test(val) || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([/?#].*)?$/i.test(val)) {
+    return `https://${val}`;
+  }
+  return "";
+}
+
+function getBannerDirectUrl(b) {
+  if (!b || typeof b !== "object") return "";
+  const fieldKeys = [
+    "linkUrl", "externalUrl", "directUrl", "directLink",
+    "url", "link", "href", "targetUrl", "ctaUrl", "ctaLink",
+    "buttonUrl", "actionUrl", "externalLink", "redirectUrl",
+    "redirect", "webUrl", "website"
+  ];
+  for (const key of fieldKeys) {
+    const clean = normalizeBannerUrl(b[key], true);
+    if (clean) return clean;
+  }
+  return normalizeBannerUrl(b.targetTab, false);
+}
+
 function setupBannerSlider(root, count, ctx) {
   clearInterval(bannerTimer);
   const track = root.querySelector("#afaqBannerTrack");
   const dots = Array.from(root.querySelectorAll(".afaq-banner-dot"));
-  if (!track || count <= 1) return;
+  if (!track) return;
 
-  let current = 0;
-  const goTo = (idx) => {
-    current = (idx + count) % count;
-    const slide = track.children[current];
-    if (slide) slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    dots.forEach((d, i) => d.classList.toggle("active", i === current));
-  };
+  if (count > 1) {
+    let current = 0;
+    const goTo = (idx) => {
+      current = (idx + count) % count;
+      const slide = track.children[current];
+      if (slide) slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      dots.forEach((d, i) => d.classList.toggle("active", i === current));
+    };
 
-  dots.forEach((d) => d.addEventListener("click", () => goTo(Number(d.dataset.dot || 0))));
-  bannerTimer = setInterval(() => {
-    if (document.getElementById("tab-home")?.classList.contains("active")) goTo(current + 1);
-  }, 4800);
+    dots.forEach((d) => d.addEventListener("click", () => goTo(Number(d.dataset.dot || 0))));
+    bannerTimer = setInterval(() => {
+      if (document.getElementById("tab-home")?.classList.contains("active")) goTo(current + 1);
+    }, 4800);
+  }
 
   root.querySelectorAll(".afaq-banner-slide").forEach((sl) => {
-    sl.addEventListener("click", () => {
+    sl.addEventListener("click", (e) => {
+      const directUrl = sl.dataset.bnUrl || "";
+      if (directUrl) {
+        if (sl.tagName === "A") return;
+        e.preventDefault();
+        if (/^(mailto:|tel:)/i.test(directUrl)) window.location.href = directUrl;
+        else window.open(directUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+
       const target = sl.dataset.bnTarget || "jobs";
       if (target === "qr") document.getElementById("btnVerifyCert")?.click();
       else if (target === "courses") {
@@ -459,17 +500,25 @@ export function renderHomeTilesView(ctx) {
     <!-- 1. سلايدر البنرات المصوّرة -->
     <div class="afaq-banner-section">
       <div class="afaq-banner-track" id="afaqBannerTrack">
-        ${bannersToShow.map((b, idx) => `
-          <div class="afaq-banner-slide" data-bn-target="${escapeHtml(b.targetTab || "jobs")}" data-bn-idx="${idx}"
-               style="${b.imageData ? `background-image:url('${escapeHtml(b.imageData)}')` : `background:${b.gradient || DEFAULT_BANNERS[0].gradient}`}">
+        ${bannersToShow.map((b, idx) => {
+          const directUrl = getBannerDirectUrl(b);
+          const isSchemeAction = /^(mailto:|tel:)/i.test(directUrl);
+          const bgStyle = b.imageData
+            ? `background-image:url('${escapeHtml(b.imageData)}')`
+            : `background:${b.gradient || DEFAULT_BANNERS[0].gradient}`;
+          const innerHtml = `
             <div class="afaq-banner-content">
               <span class="afaq-banner-badge">${escapeHtml(b.badge || "✨ منصة آفاق")}</span>
               <h2 class="afaq-banner-title">${escapeHtml(b.title || "")}</h2>
               ${b.subtitle ? `<p class="afaq-banner-sub">${escapeHtml(b.subtitle)}</p>` : ""}
-              <span class="afaq-banner-cta">${escapeHtml(b.ctaText || "اكتشف الآن ←")}</span>
+              <span class="afaq-banner-cta">${escapeHtml(b.ctaText || (directUrl ? "افتح الرابط ←" : "اكتشف الآن ←"))}</span>
             </div>
-          </div>
-        `).join("")}
+          `;
+          if (directUrl) {
+            return `<a class="afaq-banner-slide" href="${escapeHtml(directUrl)}"${isSchemeAction ? "" : ' target="_blank" rel="noopener noreferrer"'} data-bn-url="${escapeHtml(directUrl)}" data-bn-target="${escapeHtml(b.targetTab || "jobs")}" data-bn-idx="${idx}" style="text-decoration:none;color:#FFFFFF;cursor:pointer;${bgStyle}">${innerHtml}</a>`;
+          }
+          return `<div class="afaq-banner-slide" data-bn-target="${escapeHtml(b.targetTab || "jobs")}" data-bn-idx="${idx}" style="cursor:pointer;${bgStyle}">${innerHtml}</div>`;
+        }).join("")}
       </div>
       <div class="afaq-banner-dots">
         ${bannersToShow.map((_, i) => `<button type="button" class="afaq-banner-dot ${i === 0 ? "active" : ""}" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}
