@@ -1,5 +1,5 @@
-/* ===== Afaq Service Worker (v29): Clean Cache + Offline Resilience ===== */
-const CACHE_NAME = "afaq-pwa-v32";
+/* ===== Afaq Service Worker (v33): Clean Cache + Force Fresh Code + Offline Resilience ===== */
+const CACHE_NAME = "afaq-pwa-v33";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -30,9 +30,20 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // Network-first للملفات البرمجية والـ HTML عشان دايماً تجيب أحدث نسخة، ومع fallback للكاش لو النت فصل
+  const isCode =
+    req.mode === "navigate" ||
+    req.destination === "script" ||
+    req.destination === "style" ||
+    req.destination === "document" ||
+    /\.(js|css|html)$/i.test(url.pathname);
+
+  // Network-first مع no-cache للملفات البرمجية عشان تجيب آخر تحديث فوراً
+  const networkFetch = isCode
+    ? fetch(req.url, { cache: "no-cache" })
+    : fetch(req);
+
   event.respondWith(
-    fetch(req)
+    networkFetch
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
