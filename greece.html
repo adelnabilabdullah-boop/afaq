@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>التقديم على فرص السفر والعمل باليونان | منصة آفاق</title>
-  <meta name="description" content="استمارة التقديم الرسمية على فرص السفر والعمل باليونان لجميع المهن والتخصصات عبر منصة آفاق." />
+  <title>ملف التقديم على الهجرة إلى كندا | منصة آفاق</title>
+  <meta name="description" content="استمارة إعداد وترجمة ملف الهجرة الشرعية إلى كندا عبر منصة آفاق للتدريب والتوظيف." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
@@ -21,22 +21,23 @@
       --border: #E2E8F0;
       --ok: #059669;
       --danger: #DC2626;
+      --danger-bg: #FEF2F2;
       --radius: 16px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); line-height: 1.65; min-height: 100vh; padding-bottom: 40px; }
+    body { background: var(--bg); color: var(--text); line-height: 1.68; min-height: 100vh; padding-bottom: 50px; }
 
     /* الهيدر */
     .hero {
-      background: linear-gradient(135deg, #091A32 0%, #1E3A8A 65%, #B88625 145%);
+      background: linear-gradient(135deg, #091A32 0%, #163A6B 62%, #B88625 148%);
       color: #fff;
-      padding: 20px 16px 36px;
+      padding: 20px 16px 42px;
       text-align: center;
       border-bottom: 3px solid var(--gold);
     }
     .topbar {
-      max-width: 720px;
+      max-width: 780px;
       margin: 0 auto 14px;
       display: flex;
       justify-content: space-between;
@@ -82,11 +83,120 @@
       font-weight: 800;
       margin-bottom: 10px;
     }
-    .hero h1 { font-size: 24px; font-weight: 900; margin-bottom: 6px; }
-    .hero p { max-width: 580px; margin: 0 auto; font-size: 13.5px; color: #E2E8F0; }
+    .hero h1 { font-size: 26px; font-weight: 900; margin-bottom: 8px; }
+    .hero p { max-width: 660px; margin: 0 auto 14px; font-size: 14px; color: #E2E8F0; }
 
-    /* الحاوية الرئيسية */
-    .container { max-width: 720px; margin: -22px auto 0; padding: 0 14px; }
+    .hero-highlights {
+      max-width: 700px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .hero-pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(253,230,138,0.4);
+      color: #FFFBEB;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    /* الحاوية وشريط التقدم */
+    .container { max-width: 780px; margin: -24px auto 0; padding: 0 14px; }
+
+    .progress-bar-card {
+      position: sticky;
+      top: 8px;
+      z-index: 50;
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid var(--gold);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 10px 26px rgba(11,31,58,0.12);
+    }
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--navy-2), var(--gold));
+      transition: width 0.25s ease;
+    }
+    .clear-draft-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    /* البطاقة التسويقية */
+    .intro-card {
+      background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
+      border: 1.5px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 24px rgba(212,175,55,0.14);
+    }
+    .intro-card h2 {
+      font-size: 17.5px;
+      font-weight: 900;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+    .intro-card p {
+      font-size: 13.5px;
+      color: #334155;
+      margin-bottom: 8px;
+    }
+    .intro-banner {
+      background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%);
+      color: #FFFBEB;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 10px 0;
+      border-right: 4px solid var(--gold);
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.7;
+    }
+    .intro-points {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      margin-top: 10px;
+      font-size: 12.8px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    @media (min-width: 600px) { .intro-points { grid-template-columns: 1fr 1fr; } }
+
+    /* البطاقات والأقسام */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -96,54 +206,70 @@
       box-shadow: 0 8px 24px rgba(11,31,58,0.06);
     }
     .card-title {
-      font-size: 16px;
-      font-weight: 800;
+      font-size: 16.5px;
+      font-weight: 900;
       color: var(--navy);
-      margin-bottom: 12px;
+      margin-bottom: 4px;
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
       gap: 8px;
+      border-bottom: 2px solid #F1F5F9;
+      padding-bottom: 8px;
     }
-
-    /* أزرار الاختيار الأساسي */
-    .choice-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    @media (min-width: 600px) { .choice-grid { grid-template-columns: 1fr 1fr; } }
-
-    .choice-card {
-      border: 2px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      cursor: pointer;
-      background: #F8FAFC;
-      transition: all 0.2s ease;
-      text-align: right;
-    }
-    .choice-card:hover { border-color: var(--navy-2); background: #fff; }
-    .choice-card.active {
-      border-color: var(--gold);
-      background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 100%);
-      box-shadow: 0 6px 18px rgba(212,175,55,0.22);
-    }
-    .choice-head { font-weight: 800; font-size: 14.5px; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
-    .choice-sub { font-size: 12px; color: var(--muted); }
-    .price-tag {
-      display: inline-block;
-      margin-top: 6px;
-      background: var(--navy);
-      color: var(--gold-light);
-      font-size: 11.5px;
+    .title-pill-req {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #FCA5A5;
+      font-size: 11px;
       font-weight: 800;
-      padding: 2px 9px;
+      padding: 2px 10px;
       border-radius: 999px;
+    }
+    .card-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 14px;
+      margin-top: 6px;
+    }
+    .sub-heading {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--navy-2);
+      background: #F1F5F9;
+      border-right: 4px solid var(--gold);
+      padding: 6px 10px;
+      border-radius: 8px;
+      margin: 14px 0 10px;
     }
 
     /* الحقول */
     .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
-    @media (min-width: 600px) { .row.two { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 600px) {
+      .row.two { grid-template-columns: 1fr 1fr; }
+      .row.three { grid-template-columns: 1fr 1fr 1fr; }
+    }
     .field { margin-bottom: 12px; }
-    .field label { display: block; font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
-    .req { color: var(--danger); }
-    input[type="text"], input[type="email"], input[type="tel"], input[type="date"], select, textarea {
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 5px;
+    }
+    .req { color: var(--danger); font-weight: 900; }
+    .opt-tag {
+      display: inline-block;
+      background: #E2E8F0;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-right: 4px;
+    }
+    input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="number"], select, textarea {
       width: 100%;
       padding: 10px 12px;
       border: 1.5px solid var(--border);
@@ -152,12 +278,33 @@
       color: var(--text);
       background: #F8FAFC;
       outline: none;
-      transition: border-color 0.2s;
+      transition: border-color 0.2s, background 0.2s;
     }
     input:focus, select:focus, textarea:focus { border-color: var(--navy); background: #fff; }
-    textarea { min-height: 82px; resize: vertical; }
+    textarea { min-height: 88px; resize: vertical; }
+    textarea.tall { min-height: 115px; }
 
-    /* خانة رفع الملفات */
+    /* تنبيه الخطأ في الحقول الإجبارية */
+    .field-error input,
+    .field-error select,
+    .field-error .upload-box,
+    .field-error.check-row {
+      border-color: var(--danger) !important;
+      background: var(--danger-bg) !important;
+    }
+    .pay-error-box {
+      background: var(--danger-bg);
+      border: 1.5px solid var(--danger);
+      color: #991B1B;
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      line-height: 1.7;
+    }
+
+    /* خانات رفع الملفات */
     .upload-box {
       position: relative;
       display: flex;
@@ -189,16 +336,20 @@
     .file-preview {
       margin-top: 8px;
       display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+    }
+    .file-item {
+      display: flex;
       align-items: center;
       gap: 10px;
       background: #FFFFFF;
       border: 1px solid #BBF7D0;
       border-radius: 10px;
-      padding: 8px 10px;
-      width: 100%;
-      max-width: 100%;
+      padding: 7px 10px;
     }
-    .file-preview img {
+    .file-item img {
       width: 48px; height: 48px;
       object-fit: cover;
       border-radius: 8px;
@@ -206,19 +357,23 @@
       flex-shrink: 0;
     }
     .file-meta { flex: 1; text-align: right; overflow: hidden; }
-    .file-name { font-size: 12.5px; font-weight: 700; color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-name { font-size: 12.2px; font-weight: 700; color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-size { font-size: 11px; color: var(--muted); }
 
     /* بوكس الدفع */
+    .pay-card {
+      border: 2px solid var(--gold);
+      background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
+    }
     .pay-box {
       background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%);
       color: #fff;
       border-radius: 14px;
       padding: 16px;
-      margin-bottom: 14px;
+      margin: 12px 0 14px;
       border: 1.5px solid var(--gold);
     }
-    .pay-box h3 { font-size: 15px; color: var(--gold-light); margin-bottom: 8px; }
+    .pay-box h3 { font-size: 15.5px; color: var(--gold-light); margin-bottom: 10px; }
     .pay-method {
       background: rgba(255,255,255,0.08);
       border: 1px solid rgba(255,255,255,0.18);
@@ -233,9 +388,19 @@
       color: var(--gold-light);
       border-radius: 10px;
       padding: 9px 12px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 700;
       margin-top: 10px;
+    }
+    .service-promise {
+      background: #EFF6FF;
+      border: 1.5px solid #93C5FD;
+      border-radius: 12px;
+      padding: 13px 14px;
+      font-size: 13px;
+      color: var(--navy);
+      margin-bottom: 14px;
+      line-height: 1.75;
     }
     .iban-row {
       display: flex;
@@ -267,8 +432,8 @@
       gap: 7px;
       border: none;
       border-radius: 12px;
-      padding: 11px 16px;
-      font-size: 14px;
+      padding: 12px 18px;
+      font-size: 14.5px;
       font-weight: 800;
       cursor: pointer;
       text-decoration: none;
@@ -289,25 +454,25 @@
       gap: 9px;
       align-items: flex-start;
       background: #F8FAFC;
-      border: 1px solid var(--border);
-      padding: 11px;
+      border: 1.5px solid var(--border);
+      padding: 12px;
       border-radius: 12px;
       font-size: 12.5px;
       cursor: pointer;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
     .check-row input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--navy); flex-shrink: 0; }
 
     /* شاشة النجاح */
-    .success-box { text-align: center; padding: 24px 16px; }
+    .success-box { text-align: center; padding: 26px 16px; }
     .success-icon {
-      width: 60px; height: 60px;
+      width: 64px; height: 64px;
       margin: 0 auto 12px;
       border-radius: 50%;
       background: #DCFCE7;
       color: var(--ok);
       display: grid; place-items: center;
-      font-size: 30px;
+      font-size: 32px;
     }
     .hidden { display: none !important; }
     .toast {
@@ -322,6 +487,8 @@
       font-weight: 700;
       box-shadow: 0 10px 25px rgba(0,0,0,0.25);
       z-index: 9999;
+      text-align: center;
+      max-width: 92vw;
     }
     footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
   </style>
@@ -336,245 +503,919 @@
       </a>
       <a href="./index.html" class="back-link">← الرئيسية</a>
     </div>
-    <span class="badge">🇬🇷 تقديم مفتوح — جميع المهن والتخصصات</span>
-    <h1>فرصة سفر وعمل باليونان</h1>
-    <p>ارفع سيرتك الذاتية الجاهزة باللغة اليونانية (ATS)، أو اطلب إعدادها وترجمتها وتنسيقها لك بالكامل داخل نفس الاستمارة.</p>
+    <span class="badge">🇨🇦 ملف الهجرة الشرعية إلى كندا — عبر منصة آفاق للتدريب والتوظيف</span>
+    <h1>خلّي ملفك للهجرة إلى كندا جاهز بمعايير احترافية</h1>
+    <p>الفرق بين ملف بيتأخر أو يترفض وملف بيعدّي بثقة هو دقة البيانات، وضوح المهام الوظيفية، والترجمة السليمة على بوابة الهجرة الرسمية.</p>
+    <div class="hero-highlights">
+      <span class="hero-pill">✅ إعداد ملف كامل ومتوافق مع متطلبات كندا</span>
+      <span class="hero-pill">🌐 ترجمة احترافية ومطابقة للأكواد المهنية</span>
+      <span class="hero-pill">💾 حفظ تلقائي للبيانات أثناء الكتابة</span>
+      <span class="hero-pill">⏱️ تسليم بيانات الحساب خلال 48 ساعة</span>
+    </div>
   </header>
 
   <main class="container">
-    <!-- 1. اختيار المسار -->
-    <section class="card" id="selectorCard">
-      <div class="card-title">1️⃣ هل لديك سيرة ذاتية (CV) جاهزة باللغة اليونانية ومتوافقة مع نظام ATS؟</div>
-      <div class="choice-grid">
-        <button type="button" class="choice-card active" data-mode="has_cv">
-          <div class="choice-head">✅ نعم، لديّ CV يوناني جاهز (ATS)</div>
-          <div class="choice-sub">أدخل بيانات التواصل وارفع سيرتك الذاتية مباشرة.</div>
-        </button>
-        <button type="button" class="choice-card" data-mode="need_cv">
-          <div class="choice-head">📝 لا، أرغب في إنشاء CV يوناني (ATS)</div>
-          <div class="choice-sub">سجّل بياناتك وارفع سكرين التحويل وسنقوم بإعداده وترجمته لك.</div>
-          <span class="price-tag">التكلفة: 70 جنيهاً مصرياً فقط</span>
-        </button>
+
+    <!-- رسالة تسويقية قوية وصادقة -->
+    <section class="intro-card" id="introCard">
+      <h2>ليه ملفك لما يتجهّز صح بيفرّق معاك في القبول؟</h2>
+      <p>
+        ناس كتير كل يوم بتسأل: <b>«ليه ناس سافرت كندا وملفات تانية وقفت؟»</b> — في أغلب الحالات السبب مش في الشخص نفسه، لكن في <b>تقديم ملف ناقص، بيانات متضاربة، ترجمة ضعيفة، أو وصف وظيفي مش متطابق مع التصنيف الكندي</b>.
+      </p>
+      <div class="intro-banner">
+        🚀 الملفات الكاملة والمنظمة والمترجمة بدقة بتتفادى أخطاء الرفض الشكلي والتأخير في المراجعة — وإحنا في <b>منصة آفاق</b> بنجمع كل تفاصيل حياتك وشغلك بالعربي، ونترجمها ونرتبها ليك في ملف قوي جاهز للتقديم الشرعي على بوابة الهجرة إلى كندا.
+      </div>
+      <div class="intro-points">
+        <span>🔹 اكتب كل تفاصيلك براحتك باللغة العربية</span>
+        <span>🔹 كل تفصيلة إضافية بتقوّي ملفك وتبرز خبرتك</span>
+        <span>🔹 بياناتك بتتحفظ تلقائياً على جهازك وإنت بتكتب</span>
+        <span>🔹 إرفاق الصورة الشخصية والـ CV القديم متاح (اختياري)</span>
       </div>
     </section>
 
-    <!-- 2. نموذج: لدي CV جاهز -->
-    <form class="card" id="formHasCv">
-      <div class="card-title">📄 بيانات التواصل ورفع الـ CV اليوناني الجاهز</div>
-      <div class="row two">
-        <div class="field">
-          <label>الاسم بالكامل <span class="req">*</span></label>
-          <input type="text" id="h_name" required placeholder="مثال: أحمد محمد علي" />
-        </div>
-        <div class="field">
-          <label>رقم الهاتف / الواتساب <span class="req">*</span></label>
-          <input type="tel" id="h_phone" required placeholder="010xxxxxxxx" />
-        </div>
+    <!-- شريط التقدم -->
+    <div class="progress-bar-card" id="progressCard">
+      <div class="progress-top">
+        <span id="progressText">نسبة اكتمال بيانات الملف: 0% — الحفظ التلقائي شغّال ✓</span>
+        <button type="button" class="clear-draft-btn" id="btnClearDraft">مسح المسودة</button>
       </div>
-      <div class="row two">
-        <div class="field">
-          <label>البريد الإلكتروني (Gmail) <span class="req">*</span></label>
-          <input type="email" id="h_email" required placeholder="example@gmail.com" />
-        </div>
-        <div class="field">
-          <label>المحافظة والعنوان <span class="req">*</span></label>
-          <input type="text" id="h_address" required placeholder="مثال: القاهرة - مدينة نصر" />
-        </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
       </div>
-      <div class="row two">
-        <div class="field">
-          <label>المؤهل الدراسي والتخصص <span class="req">*</span></label>
-          <input type="text" id="h_edu" required placeholder="مثال: بكالوريوس هندسة / دبلوم صنايع" />
-        </div>
-        <div class="field">
-          <label>المهنة التي تتقدم عليها <span class="req">*</span></label>
-          <input type="text" id="h_job" required placeholder="مثال: كهربائي / شيف / مهندس / عامل" />
-        </div>
-      </div>
+    </div>
 
-      <!-- رفع ملف الـ CV -->
-      <div class="field">
-        <label>ارفع ملف الـ CV باللغة اليونانية (ATS) <span class="req">*</span></label>
-        <div class="upload-box" id="cvUploadBox">
-          <input type="file" id="h_cv_file" accept=".pdf,.doc,.docx,image/*" required />
-          <div class="upload-icon">📄</div>
-          <div class="upload-title">اضغط هنا لاختيار ملف الـ CV</div>
-          <div class="upload-sub">يقبل: PDF أو Word أو صورة (JPG / PNG)</div>
-          <div class="file-preview hidden" id="cvFilePreview"></div>
-        </div>
-      </div>
+    <!-- الاستمارة الشاملة (أقسام 1-10 بدون required، وقسم الدفع إجباري بالتحقق) -->
+    <form id="canadaForm" novalidate>
 
-      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitHas">إرسال الطلب ورفع الـ CV ←</button>
-    </form>
+      <!-- 1. البيانات الشخصية والهوية -->
+      <section class="card">
+        <div class="card-title"><span>1️⃣ البيانات الشخصية والهوية</span></div>
+        <div class="card-sub">اكتب بياناتك كما هي في الأوراق الرسمية أو البطاقة الشخصية أو جواز السفر.</div>
 
-    <!-- 3. نموذج: ليس لدي CV يوناني -->
-    <form class="card hidden" id="formNeedCv">
-      <div class="card-title">📝 بيانات إنشاء السيرة الذاتية (CV) باللغة اليونانية (ATS)</div>
-      <div class="row two">
-        <div class="field">
-          <label>الاسم الرباعي بالعربية <span class="req">*</span></label>
-          <input type="text" id="n_name_ar" required placeholder="الاسم كما في البطاقة" />
-        </div>
-        <div class="field">
-          <label>الاسم بالإنجليزية (مطابق للجواز) <span class="req">*</span></label>
-          <input type="text" id="n_name_en" required placeholder="Ahmed Mohamed Ali" />
-        </div>
-      </div>
-      <div class="row two">
-        <div class="field">
-          <label>تاريخ الميلاد <span class="req">*</span></label>
-          <input type="date" id="n_dob" required />
-        </div>
-        <div class="field">
-          <label>هل لديك جواز سفر ساري؟ <span class="req">*</span></label>
-          <select id="n_passport" required>
-            <option value="نعم، ساري">نعم، ساري</option>
-            <option value="جاري استخراجه">جاري استخراجه</option>
-            <option value="لا يوجد حالياً">لا يوجد حالياً</option>
-          </select>
-        </div>
-      </div>
-      <div class="row two">
-        <div class="field">
-          <label>رقم الهاتف (المكالمات) <span class="req">*</span></label>
-          <input type="tel" id="n_phone" required placeholder="010xxxxxxxx" />
-        </div>
-        <div class="field">
-          <label>رقم الواتساب (لاستلام الـ CV) <span class="req">*</span></label>
-          <input type="tel" id="n_whatsapp" required placeholder="010xxxxxxxx" />
-        </div>
-      </div>
-      <div class="row two">
-        <div class="field">
-          <label>البريد الإلكتروني (Gmail) <span class="req">*</span></label>
-          <input type="email" id="n_email" required placeholder="example@gmail.com" />
-        </div>
-        <div class="field">
-          <label>الجنسية – المحافظة – العنوان <span class="req">*</span></label>
-          <input type="text" id="n_address" required placeholder="مصري - الجيزة - الدقي" />
-        </div>
-      </div>
-      <div class="row two">
-        <div class="field">
-          <label>المهنة الأساسية التي تتقدم عليها <span class="req">*</span></label>
-          <input type="text" id="n_job" required placeholder="مثال: لحام / فني تكييف / سائق" />
-        </div>
-        <div class="field">
-          <label>مهن أخرى تجيدها (اختياري)</label>
-          <input type="text" id="n_other_jobs" placeholder="مثال: تركيبات / صيانة عامة" />
-        </div>
-      </div>
-      <div class="field">
-        <label>المؤهل الدراسي <span class="req">*</span></label>
-        <textarea id="n_edu" required placeholder="الدرجة العلمية، التخصص، اسم الجامعة أو المعهد، سنة التخرج"></textarea>
-      </div>
-      <div class="field">
-        <label>الخبرات العملية السابقة <span class="req">*</span></label>
-        <textarea id="n_exp" required placeholder="لكل وظيفة اذكر: اسم المكان، المسمى الوظيفي، الفترة من/إلى، وأبرز المهام. (لو بدون خبرة اكتب: حديث التخرج / لا توجد خبرة)"></textarea>
-      </div>
-      <div class="field">
-        <label>المهارات الفنية أو الحرفية أو مهارات الكمبيوتر <span class="req">*</span></label>
-        <textarea id="n_skills" required placeholder="اكتب كل المهارات والأدوات التي تجيد العمل عليها"></textarea>
-      </div>
-      <div class="row two">
-        <div class="field">
-          <label>اللغات ومستواك في كل لغة <span class="req">*</span></label>
-          <input type="text" id="n_langs" required placeholder="العربية أم، الإنجليزية متوسط..." />
-        </div>
-        <div class="field">
-          <label>الدورات التدريبية والشهادات (اختياري)</label>
-          <input type="text" id="n_courses" placeholder="اسم الدورة والجهة إن وجدت" />
-        </div>
-      </div>
-
-      <!-- قسم الدفع -->
-      <div class="pay-box">
-        <h3>💳 رسوم إنشاء وترجمة الـ CV باللغة اليونانية (ATS): 70 جنيهاً مصرياً</h3>
-        <div class="pay-method">
-          <div style="font-size:13px;font-weight:700;margin-bottom:6px">1) التحويل المباشر عبر إنستا باي (InstaPay):</div>
-          <a id="instapayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-full btn-sm">⚡ اضغط هنا للتحويل عبر InstaPay (70 ج.م)</a>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
-            <div id="instapayNameLabel" style="font-size:11.5px;color:#E2E8F0"></div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnCopyInsta">🔗 نسخ رابط InstaPay</button>
+        <div class="row two">
+          <div class="field">
+            <label>الاسم الرباعي بالكامل باللغة العربية</label>
+            <input type="text" name="fullNameAr" placeholder="مثال: أحمد محمد علي حسن" />
+          </div>
+          <div class="field">
+            <label>الاسم بالكامل باللغة الإنجليزية (مطابق للجواز)</label>
+            <input type="text" name="fullNameEn" placeholder="Ahmed Mohamed Ali Hassan" />
           </div>
         </div>
-        <div class="pay-method">
-          <div style="font-size:13px;font-weight:700">2) التحويل البنكي عبر رقم الآيبان (IBAN):</div>
-          <div id="bankInfoLabel" style="font-size:11.5px;color:#E2E8F0;margin-top:2px"></div>
-          <div class="iban-row">
-            <div class="iban-code" id="ibanText"></div>
-            <button type="button" class="btn btn-outline btn-sm" id="btnCopyIban">📋 نسخ الـ IBAN</button>
+
+        <div class="row two">
+          <div class="field">
+            <label>اسم الشهرة أو أي أسماء أخرى عُرفت بها سابقاً</label>
+            <input type="text" name="otherNames" placeholder="إن وجد" />
+          </div>
+          <div class="field">
+            <label>النوع</label>
+            <select name="gender">
+              <option value="">اختر...</option>
+              <option value="ذكر">ذكر</option>
+              <option value="أنثى">أنثى</option>
+            </select>
           </div>
         </div>
-        <div class="pay-note">
-          💡 ملاحظة: ينفع تحوّل من تطبيق <b>إنستا باي (InstaPay)</b> على <b>رقم الآيبان (IBAN)</b> بشكل عادي جداً لو الرابط لم يفتح معك.
-        </div>
-      </div>
 
-      <div class="row two">
+        <div class="row three">
+          <div class="field">
+            <label>تاريخ الميلاد</label>
+            <input type="date" name="dob" />
+          </div>
+          <div class="field">
+            <label>السن الحالي</label>
+            <input type="number" name="age" min="15" max="90" placeholder="مثال: 28" />
+          </div>
+          <div class="field">
+            <label>الحالة العسكرية / التجنيد (للذكور)</label>
+            <select name="militaryStatus">
+              <option value="">اختر...</option>
+              <option value="أدى الخدمة العسكرية">أدى الخدمة العسكرية</option>
+              <option value="إعفاء نهائي">إعفاء نهائي</option>
+              <option value="إعفاء مؤقت">إعفاء مؤقت</option>
+              <option value="مؤجل للدراسة">مؤجل للدراسة</option>
+              <option value="لم يصبه الدور">لم يصبه الدور</option>
+              <option value="لا ينطبق">لا ينطبق</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>محل الميلاد (الدولة – المحافظة – المدينة / القرية)</label>
+            <input type="text" name="placeOfBirth" placeholder="مثال: مصر – الجيزة – البدرشين" />
+          </div>
+          <div class="field">
+            <label>الرقم القومي / رقم الهوية الوطنية</label>
+            <input type="text" name="nationalId" placeholder="14 رقم" />
+          </div>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>الجنسية الأساسية</label>
+            <input type="text" name="nationality" placeholder="مثال: مصري" />
+          </div>
+          <div class="field">
+            <label>هل لديك جنسية أخرى أو إقامة حالية بدولة غير بلدك؟</label>
+            <input type="text" name="otherCitizenship" placeholder="اذكر الدولة ونوع الإقامة ومدتها" />
+          </div>
+        </div>
+
+        <div class="sub-heading">بيانات جواز السفر</div>
+        <div class="row two">
+          <div class="field">
+            <label>حالة جواز السفر</label>
+            <select name="passportStatus">
+              <option value="">اختر...</option>
+              <option value="نعم، ساري">نعم، ساري</option>
+              <option value="جاري استخراجه / تجديده">جاري استخراجه / تجديده</option>
+              <option value="منتهي الصلاحية">منتهي الصلاحية</option>
+              <option value="لا يوجد حالياً">لا يوجد حالياً</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>رقم جواز السفر</label>
+            <input type="text" name="passportNumber" placeholder="مثال: A12345678" />
+          </div>
+        </div>
+
+        <div class="row three">
+          <div class="field">
+            <label>تاريخ إصدار الجواز</label>
+            <input type="date" name="passportIssueDate" />
+          </div>
+          <div class="field">
+            <label>تاريخ انتهاء الجواز</label>
+            <input type="date" name="passportExpiryDate" />
+          </div>
+          <div class="field">
+            <label>جهة / بلد إصدار الجواز</label>
+            <input type="text" name="passportIssuePlace" placeholder="مثال: مصلحة الجوازات – القاهرة" />
+          </div>
+        </div>
+
         <div class="field">
-          <label>طريقة التحويل التي استخدمتها <span class="req">*</span></label>
-          <select id="n_pay_method" required>
-            <option value="InstaPay">InstaPay</option>
-            <option value="تحويل من InstaPay إلى IBAN">تحويل من InstaPay إلى IBAN</option>
-            <option value="تحويل بنكي (IBAN)">تحويل بنكي (IBAN)</option>
+          <label>تفاصيل أي جوازات سفر سابقة منتهية أو ملغاة</label>
+          <textarea name="previousPassports" placeholder="اذكر رقم الجواز السابق وتواريخه إن وجد"></textarea>
+        </div>
+      </section>
+
+      <!-- 2. بيانات التواصل والعنوان -->
+      <section class="card">
+        <div class="card-title"><span>2️⃣ بيانات التواصل ومحل الإقامة بالتفصيل</span></div>
+        <div class="card-sub">تأكد من كتابة رقم واتساب وبريد إلكتروني صحيحين حتى نستطيع إرسال بيانات ملفك خلال 48 ساعة.</div>
+
+        <div class="row two">
+          <div class="field">
+            <label>رقم الهاتف الأساسي (للمكالمات)</label>
+            <input type="tel" name="phone" placeholder="010xxxxxxxx" />
+          </div>
+          <div class="field">
+            <label>رقم الواتساب (لاستلام اليوزر نيم والباسورد والمتابعة)</label>
+            <input type="tel" name="whatsapp" placeholder="010xxxxxxxx" />
+          </div>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>البريد الإلكتروني (Gmail)</label>
+            <input type="email" name="email" placeholder="example@gmail.com" />
+          </div>
+          <div class="field">
+            <label>رقم هاتف بديل أو للطوارئ (مع الاسم وصلة القرابة)</label>
+            <input type="text" name="emergencyContact" placeholder="مثال: أخي محمد – 011xxxxxxxx" />
+          </div>
+        </div>
+
+        <div class="row three">
+          <div class="field">
+            <label>الدولة التي تقيم فيها حالياً</label>
+            <input type="text" name="currentCountry" placeholder="مثال: مصر" />
+          </div>
+          <div class="field">
+            <label>المحافظة / الولاية</label>
+            <input type="text" name="governorate" placeholder="مثال: القاهرة" />
+          </div>
+          <div class="field">
+            <label>المدينة / المركز</label>
+            <input type="text" name="city" placeholder="مثال: مدينة نصر" />
+          </div>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>العنوان التفصيلي (الحي – الشارع – رقم العمارة – الشقة)</label>
+            <input type="text" name="streetAddress" placeholder="العنوان بالكامل" />
+          </div>
+          <div class="field">
+            <label>الرمز البريدي</label>
+            <input type="text" name="postalCode" placeholder="إن كنت تعرفه" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>أماكن سكنك السابقة خلال آخر 10 سنوات (دولة – محافظة – الفترة من/إلى)</label>
+          <textarea name="addressHistory" placeholder="لو سكنت في أكثر من عنوان أو دولة أخرى اكتبهم بالترتيب مع التواريخ"></textarea>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>رابط حساب LinkedIn أو أي رابط يوضح أعمالك</label>
+            <input type="text" name="linkedinUrl" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label>أفضل وقت وطريقة للتواصل معك</label>
+            <input type="text" name="preferredContactTime" placeholder="مثال: واتساب بعد الساعة 6 مساءً" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. الحالة الاجتماعية والأسرة -->
+      <section class="card">
+        <div class="card-title"><span>3️⃣ الحالة الاجتماعية وبيانات الأسرة والأبناء</span></div>
+        <div class="card-sub">بيانات الزوج/الزوجة والأبناء والوالدين والإخوة جزء مهم من ملف الهجرة إلى كندا (سواء سيسافرون معك الآن أو لاحقاً).</div>
+
+        <div class="row three">
+          <div class="field">
+            <label>الحالة الاجتماعية</label>
+            <select name="maritalStatus">
+              <option value="">اختر...</option>
+              <option value="أعزب / عزباء">أعزب / عزباء</option>
+              <option value="متزوج / متزوجة">متزوج / متزوجة</option>
+              <option value="مخطوب / مخطوبة">مخطوب / مخطوبة</option>
+              <option value="مطلق / مطلقة">مطلق / مطلقة</option>
+              <option value="أرمل / أرملة">أرمل / أرملة</option>
+              <option value="منفصل">منفصل</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>تاريخ الزواج / الطلاق / الوفاة</label>
+            <input type="date" name="marriageDate" />
+          </div>
+          <div class="field">
+            <label>عدد الأبناء</label>
+            <input type="number" name="childrenCount" min="0" max="20" placeholder="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>هل تنوي أن يرافقك الزوج/الزوجة أو الأبناء في الهجرة؟</label>
+          <select name="familyAccompanying">
+            <option value="">اختر...</option>
+            <option value="هقدم لنفسي فقط (أعزب)">هقدم لنفسي فقط (أعزب)</option>
+            <option value="نعم، أسرتي كاملة سترافقني">نعم، أسرتي كاملة سترافقني</option>
+            <option value="سأسافر وحدي أولاً ثم أستقدم أسرتي لاحقاً">سأسافر وحدي أولاً ثم أستقدم أسرتي لاحقاً</option>
+            <option value="مع بعض الأبناء فقط">مع بعض الأبناء فقط</option>
           </select>
         </div>
+
+        <div class="sub-heading">بيانات الزوج / الزوجة (لو متزوج)</div>
+        <div class="row two">
+          <div class="field">
+            <label>اسم الزوج/الزوجة بالكامل بالعربي</label>
+            <input type="text" name="spouseNameAr" placeholder="الاسم الرباعي" />
+          </div>
+          <div class="field">
+            <label>اسم الزوج/الزوجة بالإنجليزي (مطابق للجواز)</label>
+            <input type="text" name="spouseNameEn" placeholder="Full name in English" />
+          </div>
+        </div>
+        <div class="row three">
+          <div class="field">
+            <label>تاريخ ميلاد الزوج/الزوجة</label>
+            <input type="date" name="spouseDob" />
+          </div>
+          <div class="field">
+            <label>الجنسية ومحل الميلاد</label>
+            <input type="text" name="spouseNationality" placeholder="مثال: مصري / مصرية" />
+          </div>
+          <div class="field">
+            <label>رقم جواز سفر الزوج/الزوجة</label>
+            <input type="text" name="spousePassport" placeholder="إن وجد" />
+          </div>
+        </div>
+        <div class="row two">
+          <div class="field">
+            <label>المؤهل الدراسي والتخصص للزوج/الزوجة</label>
+            <input type="text" name="spouseEducation" placeholder="مثال: بكالوريوس تربية – سنة 2018" />
+          </div>
+          <div class="field">
+            <label>الوظيفة الحالية وسنوات الخبرة للزوج/الزوجة</label>
+            <input type="text" name="spouseJob" placeholder="مثال: محاسب – 5 سنوات خبرة" />
+          </div>
+        </div>
         <div class="field">
-          <label>الاسم أو الرقم المحوّل منه (للمطابقة) <span class="req">*</span></label>
-          <input type="text" id="n_pay_sender" required placeholder="مثال: اسمك على إنستا باي أو رقمك" />
+          <label>مستوى اللغة الإنجليزية والفرنسية للزوج/الزوجة وأي اختبارات لغة</label>
+          <input type="text" name="spouseLanguages" placeholder="مثال: الإنجليزية جيد جداً – الفرنسية مبتدئ" />
         </div>
-      </div>
-      <div class="field">
-        <label>رقم العملية المرجعي (اختياري)</label>
-        <input type="text" id="n_pay_ref" placeholder="إن وجد" />
-      </div>
-
-      <!-- رفع سكرين التحويل -->
-      <div class="field">
-        <label>ارفع صورة (سكرين شوت) إيصال التحويل بـ 70 جنيهاً <span class="req">*</span></label>
-        <div class="upload-box" id="receiptUploadBox">
-          <input type="file" id="n_receipt_file" accept="image/*,.pdf" required />
-          <div class="upload-icon">🧾</div>
-          <div class="upload-title">اضغط هنا لرفع سكرين شوت التحويل</div>
-          <div class="upload-sub">يقبل: صورة (JPG / PNG) أو ملف PDF</div>
-          <div class="file-preview hidden" id="receiptFilePreview"></div>
+        <div class="field">
+          <label>هل سبق لك أو للزوج/الزوجة زواج سابق؟ (التفاصيل)</label>
+          <textarea name="previousMarriage" placeholder="اذكر اسم الزوج السابق، تاريخ الزواج، وتاريخ الانتهاء إن وجد"></textarea>
         </div>
-      </div>
 
-      <label class="check-row">
-        <input type="checkbox" id="n_agree" required />
-        <span>أقرّ أن جميع البيانات المذكورة صحيحة، وأتفهم أن مبلغ <b>70 جنيهاً مصرياً</b> هو مقابل خدمة إعداد وترجمة الـ CV باللغة اليونانية (ATS) فقط وليس رسوم توظيف أو ضمان سفر.</span>
-      </label>
+        <div class="sub-heading">بيانات الأبناء (إن وجدوا)</div>
+        <div class="field">
+          <label>اكتب تفاصيل كل ابن/ابنة بالكامل</label>
+          <textarea class="tall" name="childrenDetails" placeholder="لكل طفل اكتب في سطر: الاسم بالكامل (عربي وإنجليزي) | النوع | تاريخ الميلاد | المرحلة الدراسية | الجنسية | هل لديه جواز سفر ورقمه | هل سيرافقك في الهجرة؟"></textarea>
+        </div>
 
-      <button type="submit" class="btn btn-gold btn-full" id="btnSubmitNeed">إرسال الطلب ورفع الإيصال ←</button>
+        <div class="sub-heading">بيانات الوالدين والإخوة (للخلفية الأسرية بالملف)</div>
+        <div class="row two">
+          <div class="field">
+            <label>بيانات الأب (الاسم – تاريخ الميلاد – المهنة – محل الإقامة – على قيد الحياة أم متوفى)</label>
+            <textarea name="fatherDetails" placeholder="اكتب كل ما تعرفه عن بيانات الأب"></textarea>
+          </div>
+          <div class="field">
+            <label>بيانات الأم (الاسم – تاريخ الميلاد – المهنة – محل الإقامة – على قيد الحياة أم متوفاة)</label>
+            <textarea name="motherDetails" placeholder="اكتب كل ما تعرفه عن بيانات الأم"></textarea>
+          </div>
+        </div>
+        <div class="field">
+          <label>بيانات الإخوة والأخوات (العدد، الأسماء، تواريخ الميلاد، الحالة الاجتماعية، الوظيفة، بلد الإقامة)</label>
+          <textarea name="siblingsDetails" placeholder="اكتب تفاصيل كل أخ أو أخت إن أمكن"></textarea>
+        </div>
+      </section>
+
+      <!-- 4. المؤهلات العلمية والدراسة -->
+      <section class="card">
+        <div class="card-title"><span>4️⃣ المؤهلات العلمية والدراسة والدورات</span></div>
+        <div class="card-sub">التعليم من أكبر العوامل التي ترفع نقاطك في كندا — اكتب كل المراحل والشهادات التي حصلت عليها.</div>
+
+        <div class="row two">
+          <div class="field">
+            <label>أعلى مؤهل دراسي حصلت عليه</label>
+            <select name="highestDegree">
+              <option value="">اختر...</option>
+              <option value="إعدادية / تعليم أساسي">إعدادية / تعليم أساسي</option>
+              <option value="ثانوية عامة / أزهرية">ثانوية عامة / أزهرية</option>
+              <option value="دبلوم فني (3 أو 5 سنوات)">دبلوم فني (3 أو 5 سنوات)</option>
+              <option value="معهد متوسط / فوق متوسط (سنتان)">معهد متوسط / فوق متوسط (سنتان)</option>
+              <option value="معهد عالي / بكالوريوس / ليسانس">معهد عالي / بكالوريوس / ليسانس</option>
+              <option value="دبلوم دراسات عليا">دبلوم دراسات عليا</option>
+              <option value="ماجستير">ماجستير</option>
+              <option value="دكتوراه">دكتوراه</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>هل أجريت معادلة شهادات (ECA / WES / IQAS)؟</label>
+            <select name="hasEca">
+              <option value="">اختر...</option>
+              <option value="لا">لا</option>
+              <option value="نعم، انتهت">نعم، انتهت</option>
+              <option value="جاري العمل عليها">جاري العمل عليها</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sub-heading">تفاصيل أعلى مؤهل دراسي</div>
+        <div class="row two">
+          <div class="field">
+            <label>اسم الجامعة / المعهد / الكلية</label>
+            <input type="text" name="edu1Institution" placeholder="مثال: جامعة القاهرة – كلية الهندسة" />
+          </div>
+          <div class="field">
+            <label>التخصص الدقيق / الشعبة</label>
+            <input type="text" name="edu1Major" placeholder="مثال: هندسة مدنية / محاسبة / نظم معلومات" />
+          </div>
+        </div>
+        <div class="row three">
+          <div class="field">
+            <label>تاريخ الالتحاق (سنة/شهر)</label>
+            <input type="text" name="edu1Start" placeholder="مثال: 09/2015" />
+          </div>
+          <div class="field">
+            <label>تاريخ التخرج (سنة/شهر)</label>
+            <input type="text" name="edu1End" placeholder="مثال: 07/2019" />
+          </div>
+          <div class="field">
+            <label>التقدير العام / النسبة / GPA</label>
+            <input type="text" name="edu1Grade" placeholder="مثال: جيد جداً 82%" />
+          </div>
+        </div>
+        <div class="row two">
+          <div class="field">
+            <label>الدولة والمدينة التي درست فيها</label>
+            <input type="text" name="edu1Location" placeholder="مثال: مصر – القاهرة" />
+          </div>
+          <div class="field">
+            <label>نظام الدراسة</label>
+            <input type="text" name="edu1Mode" placeholder="مثال: انتظام / انتساب / تعليم مفتوح / أونلاين" />
+          </div>
+        </div>
+
+        <div class="sub-heading">مؤهلات إضافية أو دراسات عليا أو تعليم ثانوي</div>
+        <div class="field">
+          <label>تفاصيل أي مؤهل دراسي ثانٍ (ماجستير / دبلومة / بكالوريوس آخر)</label>
+          <textarea name="edu2Details" placeholder="الدرجة العلمية | اسم الجامعة | التخصص | الدولة | الفترة من/إلى | التقدير"></textarea>
+        </div>
+        <div class="field">
+          <label>تفاصيل المرحلة الثانوية / الدبلوم الفني</label>
+          <textarea name="highSchoolDetails" placeholder="اسم المدرسة | نوع الشهادة (ثانوية عامة / صنايع / تجارة / زراعة...) | المحافظة | سنة التخرج | المجموع"></textarea>
+        </div>
+        <div class="field">
+          <label>الدورات التدريبية والشهادات المهنية والدبلومات العملية</label>
+          <textarea class="tall" name="coursesDetails" placeholder="اكتب كل دورة: اسم الدورة | الجهة المانحة | عدد الساعات أو المدة | سنة الحصول عليها"></textarea>
+        </div>
+        <div class="row two">
+          <div class="field">
+            <label>رقم القيد النقابي أو التراخيص المهنية (إن وجدت)</label>
+            <input type="text" name="professionalLicenses" placeholder="مثال: نقابة المهندسين / ترخيص مزاولة مهنة" />
+          </div>
+          <div class="field">
+            <label>رخصة القيادة (الدرجة – بلد الإصدار – تاريخ الانتهاء)</label>
+            <input type="text" name="drivingLicense" placeholder="مثال: رخصة خاصة / مهنية درجة ثانية – مصر" />
+          </div>
+        </div>
+        <div class="field">
+          <label>تفاصيل معادلة الشهادة (WES / IQAS...) إن كانت موجودة</label>
+          <input type="text" name="ecaDetails" placeholder="الجهة، الرقم المرجعي، النتيجة، التاريخ" />
+        </div>
+      </section>
+
+      <!-- 5. التاريخ الوظيفي والخبرات العملية -->
+      <section class="card">
+        <div class="card-title"><span>5️⃣ الخبرات العملية والتاريخ الوظيفي الكامل (آخر 10 سنوات)</span></div>
+        <div class="card-sub">اكتب تفاصيل كل شغل اشتغلته بالتفصيل وبالذات المهام اليومية — لأن ده اللي بنطابقه مع أكواد المهن المطلوبة في كندا (NOC / TEER).</div>
+
+        <div class="row three">
+          <div class="field">
+            <label>إجمالي سنوات الخبرة العملية</label>
+            <input type="text" name="totalExperienceYears" placeholder="مثال: 6 سنوات" />
+          </div>
+          <div class="field">
+            <label>المهنة الأساسية التي تتقدم بها</label>
+            <input type="text" name="primaryOccupation" placeholder="مثال: مهندس مدني / لحام / مبرمج / محاسب" />
+          </div>
+          <div class="field">
+            <label>مهن أو حرف أخرى تجيدها</label>
+            <input type="text" name="secondaryOccupations" placeholder="مثال: صيانة / إدارة مواقع" />
+          </div>
+        </div>
+
+        <div class="sub-heading">الوظيفة الحالية (أو أحدث وظيفة)</div>
+        <div class="row two">
+          <div class="field">
+            <label>المسمى الوظيفي</label>
+            <input type="text" name="job1Title" placeholder="مثال: مهندس موقع / فني تكييف" />
+          </div>
+          <div class="field">
+            <label>اسم الشركة / المؤسسة / صاحب العمل</label>
+            <input type="text" name="job1Company" placeholder="اسم الجهة" />
+          </div>
+        </div>
+        <div class="row three">
+          <div class="field">
+            <label>الدولة والمدينة</label>
+            <input type="text" name="job1Location" placeholder="مثال: مصر – 6 أكتوبر" />
+          </div>
+          <div class="field">
+            <label>من تاريخ</label>
+            <input type="text" name="job1From" placeholder="شهر / سنة" />
+          </div>
+          <div class="field">
+            <label>إلى تاريخ</label>
+            <input type="text" name="job1To" placeholder="حتى الآن أو شهر / سنة" />
+          </div>
+        </div>
+        <div class="row three">
+          <div class="field">
+            <label>نوع العمل</label>
+            <select name="job1Type">
+              <option value="">اختر...</option>
+              <option value="دوام كامل">دوام كامل</option>
+              <option value="دوام جزئي">دوام جزئي</option>
+              <option value="عمل حر / مستقل">عمل حر / مستقل</option>
+              <option value="صاحب عمل / شركة خاصة">صاحب عمل / شركة خاصة</option>
+              <option value="تدريب">تدريب</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>عدد ساعات العمل في الأسبوع</label>
+            <input type="text" name="job1Hours" placeholder="مثال: 40 أو 48 ساعة" />
+          </div>
+          <div class="field">
+            <label>الراتب الشهري الحالي (مع العملة)</label>
+            <input type="text" name="job1Salary" placeholder="مثال: 15,000 جنيه" />
+          </div>
+        </div>
+        <div class="field">
+          <label>عنوان الشركة ورقم التواصل أو اسم المدير المباشر</label>
+          <input type="text" name="job1Contact" placeholder="لتوثيق شهادة الخبرة إن لزم الأمر" />
+        </div>
+        <div class="field">
+          <label>المهام والمسؤوليات التفصيلية في هذه الوظيفة</label>
+          <textarea class="tall" name="job1Duties" placeholder="اكتب كل ما تفعله يومياً في شغلك، البرامج أو المعدات التي تستخدمها، وحجم المسؤوليات أو الفريق الذي تديره"></textarea>
+        </div>
+
+        <div class="sub-heading">الوظيفة السابقة (1)</div>
+        <div class="row two">
+          <div class="field">
+            <label>المسمى الوظيفي</label>
+            <input type="text" name="job2Title" />
+          </div>
+          <div class="field">
+            <label>اسم الشركة / جهة العمل</label>
+            <input type="text" name="job2Company" />
+          </div>
+        </div>
+        <div class="row three">
+          <div class="field">
+            <label>الدولة والمدينة</label>
+            <input type="text" name="job2Location" />
+          </div>
+          <div class="field">
+            <label>من تاريخ – إلى تاريخ</label>
+            <input type="text" name="job2Period" placeholder="مثال: 03/2020 إلى 05/2022" />
+          </div>
+          <div class="field">
+            <label>نوع العمل وعدد الساعات</label>
+            <input type="text" name="job2Hours" placeholder="دوام كامل – 40 ساعة" />
+          </div>
+        </div>
+        <div class="field">
+          <label>المهام والمسؤوليات التفصيلية</label>
+          <textarea name="job2Duties" placeholder="اذكر أبرز المهام والإنجازات في هذه الوظيفة"></textarea>
+        </div>
+
+        <div class="sub-heading">الوظيفة السابقة (2) وأي خبرات أخرى</div>
+        <div class="field">
+          <label>تفاصيل الوظيفة السابقة (2) وكل الوظائف الأخرى خلال آخر 10 سنوات</label>
+          <textarea class="tall" name="otherJobsHistory" placeholder="لكل وظيفة اذكر: المسمى الوظيفي | الشركة | الدولة والمدينة | من/إلى | ساعات العمل | المهام التفصيلية"></textarea>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>إثباتات الخبرة المتوفرة لديك</label>
+            <input type="text" name="experienceProof" placeholder="شهادات خبرة، عقود، تأمينات، كشف حساب راتب، سجل تجاري..." />
+          </div>
+          <div class="field">
+            <label>الفترات الفارغة بدون عمل (خلال آخر 10 سنوات)</label>
+            <input type="text" name="employmentGaps" placeholder="مثال: 2019–2020 جيش أو دراسة أو بحث عن عمل" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>المهارات الفنية والحرفية ومهارات الكمبيوتر والبرامج التي تجيدها</label>
+          <textarea name="skillsSummary" placeholder="اكتب كل المهارات والأدوات والماكينات والبرامج التي تجيد التعامل معها"></textarea>
+        </div>
+      </section>
+
+      <!-- 6. اللغات والاختبارات الدولية -->
+      <section class="card">
+        <div class="card-title"><span>6️⃣ مستوى اللغات والاختبارات الدولية</span></div>
+        <div class="card-sub">قيّم مستواك بصراحة في كل مهارة — وده هيساعدنا نرتبلك خطة اللغة المطلوبة للهجرة.</div>
+
+        <div class="field">
+          <label>اللغة الأم</label>
+          <input type="text" name="nativeLanguage" placeholder="مثال: العربية" />
+        </div>
+
+        <div class="sub-heading">اللغة الإنجليزية</div>
+        <div class="row two">
+          <div class="field">
+            <label>الاستماع (Listening)</label>
+            <select name="enListen">
+              <option value="">اختر...</option>
+              <option value="مبتدئ / ضعيف">مبتدئ / ضعيف</option>
+              <option value="أساسي / مقبول">أساسي / مقبول</option>
+              <option value="متوسط / جيد">متوسط / جيد</option>
+              <option value="متقدم / جيد جداً">متقدم / جيد جداً</option>
+              <option value="طليق / ممتاز">طليق / ممتاز</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>التحدث (Speaking)</label>
+            <select name="enSpeak">
+              <option value="">اختر...</option>
+              <option value="مبتدئ / ضعيف">مبتدئ / ضعيف</option>
+              <option value="أساسي / مقبول">أساسي / مقبول</option>
+              <option value="متوسط / جيد">متوسط / جيد</option>
+              <option value="متقدم / جيد جداً">متقدم / جيد جداً</option>
+              <option value="طليق / ممتاز">طليق / ممتاز</option>
+            </select>
+          </div>
+        </div>
+        <div class="row two">
+          <div class="field">
+            <label>القراءة (Reading)</label>
+            <select name="enRead">
+              <option value="">اختر...</option>
+              <option value="مبتدئ / ضعيف">مبتدئ / ضعيف</option>
+              <option value="أساسي / مقبول">أساسي / مقبول</option>
+              <option value="متوسط / جيد">متوسط / جيد</option>
+              <option value="متقدم / جيد جداً">متقدم / جيد جداً</option>
+              <option value="طليق / ممتاز">طليق / ممتاز</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>الكتابة (Writing)</label>
+            <select name="enWrite">
+              <option value="">اختر...</option>
+              <option value="مبتدئ / ضعيف">مبتدئ / ضعيف</option>
+              <option value="أساسي / مقبول">أساسي / مقبول</option>
+              <option value="متوسط / جيد">متوسط / جيد</option>
+              <option value="متقدم / جيد جداً">متقدم / جيد جداً</option>
+              <option value="طليق / ممتاز">طليق / ممتاز</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>هل أجريت اختبار لغة إنجليزية (IELTS / CELPIP / PTE / TOEFL)؟ اذكر نوعه وتاريخه ودرجاتك</label>
+          <input type="text" name="englishTestDetails" placeholder="مثال: لم أختبر بعد / أو IELTS Academic L:6.5 R:6 W:6 S:6" />
+        </div>
+
+        <div class="sub-heading">اللغة الفرنسية وأي لغات أخرى</div>
+        <div class="row two">
+          <div class="field">
+            <label>مستواك العام في اللغة الفرنسية (استماع / تحدث / قراءة / كتابة)</label>
+            <input type="text" name="frenchLevel" placeholder="مثال: لا يوجد / مبتدئ / متوسط / ممتاز" />
+          </div>
+          <div class="field">
+            <label>اختبار لغة فرنسية (TEF / TCF) إن وجد</label>
+            <input type="text" name="frenchTestDetails" placeholder="النوع والدرجات والتاريخ" />
+          </div>
+        </div>
+        <div class="field">
+          <label>أي لغات أخرى تجيدها ومستواك فيها</label>
+          <input type="text" name="otherLanguages" placeholder="مثال: ألماني مبتدئ / إيطالي متوسط" />
+        </div>
+      </section>
+
+      <!-- 7. الهدف من الهجرة والروابط مع كندا -->
+      <section class="card">
+        <div class="card-title"><span>7️⃣ مسار الهجرة والروابط داخل كندا</span></div>
+        <div class="card-sub">قولنا هدفك إيه في كندا وإيه المقاطعة اللي بتحلم تعيش فيها ولو عندك أي روابط هناك.</div>
+
+        <div class="row two">
+          <div class="field">
+            <label>المسار أو البرنامج الذي تهتم به</label>
+            <select name="preferredProgram">
+              <option value="">اختر...</option>
+              <option value="الهجرة السريعة (Express Entry)">الهجرة السريعة (Express Entry)</option>
+              <option value="برامج ترشيح المقاطعات (PNP)">برامج ترشيح المقاطعات (PNP)</option>
+              <option value="العمل المؤقت / عقد عمل في كندا">العمل المؤقت / عقد عمل في كندا</option>
+              <option value="الدراسة ثم الإقامة الدائمة">الدراسة ثم الإقامة الدائمة</option>
+              <option value="هجرة الحرفيين والعمالة الفنية">هجرة الحرفيين والعمالة الفنية</option>
+              <option value="لم شمل الأسرة">لم شمل الأسرة</option>
+              <option value="أرغب في ترشيح أنسب مسار لملفي">أرغب في ترشيح أنسب مسار لملفي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>المقاطعة أو المدينة المفضلة في كندا</label>
+            <select name="preferredProvince">
+              <option value="">اختر...</option>
+              <option value="أي مقاطعة مناسبة">أي مقاطعة مناسبة</option>
+              <option value="أونتاريو (تورونتو / أوتاوا)">أونتاريو (تورونتو / أوتاوا)</option>
+              <option value="كيبيك (مونتريال / كيبيك سيتي)">كيبيك (مونتريال / كيبيك سيتي)</option>
+              <option value="كولومبيا البريطانية (فانكوفر)">كولومبيا البريطانية (فانكوفر)</option>
+              <option value="ألبرتا (كالجاري / إدمونتون)">ألبرتا (كالجاري / إدمونتون)</option>
+              <option value="ساسكاتشوان">ساسكاتشوان</option>
+              <option value="مانيتوبا">مانيتوبا</option>
+              <option value="نوفا سكوشا / أتلانتيك كندا">نوفا سكوشا / أتلانتيك كندا</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>هل لديك عرض عمل رسمي من شركة داخل كندا؟</label>
+            <input type="text" name="canadaJobOffer" placeholder="لا / أو اذكر اسم الشركة والوظيفة وLMIA" />
+          </div>
+          <div class="field">
+            <label>هل سبق لك الدراسة أو العمل أو الزيارة داخل كندا؟</label>
+            <input type="text" name="canadaHistory" placeholder="اذكر التفاصيل والتواريخ إن وجدت" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>هل لديك أقارب أو أصدقاء مقيمين دائمين أو مواطنين كنديين؟</label>
+          <textarea name="canadaRelatives" placeholder="اذكر: الاسم | صلة القرابة (أخ / أخت / عم / خال / جد / صديق...) | المقاطعة والمدينة | نوع الإقامة أو الجنسية الكندية"></textarea>
+        </div>
+
+        <div class="field">
+          <label>اكتب هدفك من الهجرة إلى كندا وخطة حياتك وشغلك هناك</label>
+          <textarea name="immigrationGoal" placeholder="مثال: أرغب في تطوير مساري المهني وتأمين مستقبل أسرتي في كندا..."></textarea>
+        </div>
+      </section>
+
+      <!-- 8. تاريخ السفر، الوضع القانوني والصحي والمالي -->
+      <section class="card">
+        <div class="card-title"><span>8️⃣ تاريخ السفر والحالة القانونية والصحية والمالية</span></div>
+        <div class="card-sub">المعلومات دي مهمة جداً لضمان دقة البيانات وعدم وجود أي تضارب في الاستمارات الرسمية.</div>
+
+        <div class="field">
+          <label>تاريخ السفر خارج بلدك خلال آخر 10 سنوات</label>
+          <textarea name="travelHistory" placeholder="اذكر لكل سفرة: الدولة | من تاريخ – إلى تاريخ | الغرض (عمل / سياحة / عمرة / دراسة) | هل كان لديك تأشيرة؟"></textarea>
+        </div>
+
+        <div class="field">
+          <label>هل سبق ورفضت لك أي تأشيرة لأي دولة (كندا، أمريكا، شنغن، بريطانيا، الخليج...)؟</label>
+          <textarea name="visaRefusals" placeholder="لا / أو اذكر الدولة والسنة ونوع التأشيرة وسبب الرفض كما كُتب لك"></textarea>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>هل سبق ترحيلك أو منعك من دخول دولة أو تجاوز مدة إقامة؟</label>
+            <input type="text" name="deportationHistory" placeholder="لا / أو التفاصيل" />
+          </div>
+          <div class="field">
+            <label>هل لديك أي سجل جنائي أو أحكام قضائية سابقة؟</label>
+            <input type="text" name="criminalRecord" placeholder="لا / أو التفاصيل" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>الحالة الصحية العامة</label>
+          <textarea name="medicalHistory" placeholder="مثال: بصحة جيدة والحمد لله / أو اذكر أي مرض مزمن أو عملية جراحية كبرى أو دواء مستمر"></textarea>
+        </div>
+
+        <div class="row two">
+          <div class="field">
+            <label>الميزانية / المبلغ المالي المتاح لديك للاستقرار وتكاليف الهجرة</label>
+            <input type="text" name="availableFunds" placeholder="مثال: 300,000 جنيه أو 15,000 دولار كندي" />
+          </div>
+          <div class="field">
+            <label>هل لديك حساب بنكي أو أصول وممتلكات باسمك؟</label>
+            <input type="text" name="assetsDetails" placeholder="شهادات، عقار، سيارة، شركة، مدخرات..." />
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. رفع الصورة الشخصية والـ CV القديم والمستندات (اختياري) -->
+      <section class="card">
+        <div class="card-title"><span>9️⃣ رفع الصورة الشخصية والـ CV القديم والمستندات</span></div>
+        <div class="card-sub">جميع المرفقات في هذا القسم <b>اختيارية</b> — ارفع المتاح معك الآن لمساعدتنا في إعداد وترجمة ملفك بأعلى دقة.</div>
+
+        <div class="field">
+          <label>صورة شخصية واضحة <span class="opt-tag">اختياري</span></label>
+          <div class="upload-box" id="photoUploadBox">
+            <input type="file" id="photoFileInput" accept="image/*" />
+            <div class="upload-icon">🤳</div>
+            <div class="upload-title">اضغط هنا لرفع صورة شخصية</div>
+            <div class="upload-sub">يقبل: صورة واضحة (JPG / PNG)</div>
+            <div class="file-preview hidden" id="photoFilePreview"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>ملف السيرة الذاتية (CV) القديم — إن وجد <span class="opt-tag">اختياري</span></label>
+          <div class="upload-box" id="cvUploadBox">
+            <input type="file" id="cvFileInput" accept=".pdf,.doc,.docx,image/*" />
+            <div class="upload-icon">📄</div>
+            <div class="upload-title">اضغط هنا لرفع الـ CV القديم (PDF أو Word أو صورة)</div>
+            <div class="upload-sub">لو لسه معاك CV قديم ارفعه هنا عشان نستخدم بياناته في ملفك الجديد</div>
+            <div class="file-preview hidden" id="cvFilePreview"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>مستندات مساندة أخرى (جواز سفر / مؤهل / شهادات خبرة / نتائج لغة) <span class="opt-tag">اختياري</span></label>
+          <div class="upload-box" id="docsUploadBox">
+            <input type="file" id="docsFileInput" accept=".pdf,.doc,.docx,image/*" multiple />
+            <div class="upload-icon">🗂️</div>
+            <div class="upload-title">اضغط هنا لرفع ملف أو أكثر</div>
+            <div class="upload-sub">يقبل صور (JPG / PNG) وملفات PDF</div>
+            <div class="file-preview hidden" id="docsFilePreview"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. ملاحظات إضافية -->
+      <section class="card">
+        <div class="card-title"><span>🔟 تفاصيل أو ملاحظات إضافية عن حياتك وشغلك</span></div>
+        <div class="field">
+          <label>اكتب أي تفاصيل أخرى تحب إضافتها أو ترجمتها داخل ملف الهجرة الخاص بك</label>
+          <textarea class="tall" name="additionalNotes" placeholder="أعمال تطوعية، جوائز، عضويات، إنجازات، مواهب، ظروف عائلية خاصة، أسئلة لديك..."></textarea>
+        </div>
+        <div class="field">
+          <label>كيف سمعت عن منصة آفاق؟</label>
+          <select name="referralSource">
+            <option value="">اختر...</option>
+            <option value="فيسبوك">فيسبوك</option>
+            <option value="إنستجرام">إنستجرام</option>
+            <option value="تيك توك">تيك توك</option>
+            <option value="واتساب / جروبات">واتساب / جروبات</option>
+            <option value="ترشيح من صديق">ترشيح من صديق</option>
+            <option value="جوجل / موقع آفاق">جوجل / موقع آفاق</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- 11. قسم الدفع الإجباري في آخر الصفحة خالص (100 جنيه) -->
+      <section class="card pay-card" id="paymentSection">
+        <div class="card-title">
+          <span>💳 تكلفة إعداد وترجمة ملف الهجرة إلى كندا — 100 جنيه مصري</span>
+          <span class="title-pill-req">إجباري لإرسال الطلب</span>
+        </div>
+
+        <div class="service-promise">
+          <b>مبلغ 100 جنيه مصري فقط</b> هو مقابل <b>تكلفة إنشاء الملف بالكامل وترجمة كل البيانات التي كتبتها أعلاه</b> وتجهيزها وتقديمها في ملف الهجرة الخاص بك.<br />
+          ⏱️ <b>سيتم التواصل معك خلال 48 ساعة</b> عبر الواتساب أو البريد الإلكتروني المسجّل، وإرسال <b>اسم المستخدم (Username) وكلمة المرور (Password)</b> الخاصة بالملف الذي تم التقديم به على بوابة الهجرة إلى كندا.
+        </div>
+
+        <div class="pay-box">
+          <h3>طرق التحويل (المبلغ المطلوب: 100 جنيه مصري)</h3>
+
+          <div class="pay-method">
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:6px">1) التحويل المباشر عبر إنستا باي (InstaPay):</div>
+            <a id="instapayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-full btn-sm">⚡ اضغط هنا للتحويل عبر InstaPay (100 ج.م)</a>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <div id="instapayNameLabel" style="font-size:12px;color:#E2E8F0"></div>
+              <button type="button" class="btn btn-outline btn-sm" id="btnCopyInsta">🔗 نسخ رابط InstaPay</button>
+            </div>
+          </div>
+
+          <div class="pay-method">
+            <div style="font-size:13.5px;font-weight:700">2) التحويل البنكي عبر رقم الآيبان (IBAN):</div>
+            <div id="bankInfoLabel" style="font-size:12px;color:#E2E8F0;margin-top:2px"></div>
+            <div class="iban-row">
+              <div class="iban-code" id="ibanText"></div>
+              <button type="button" class="btn btn-outline btn-sm" id="btnCopyIban">📋 نسخ الـ IBAN</button>
+            </div>
+          </div>
+
+          <div class="pay-note">
+            💡 ملاحظة: ينفع تحوّل من تطبيق <b>إنستا باي (InstaPay)</b> على <b>رقم الآيبان (IBAN)</b> بشكل عادي جداً لو الرابط لم يفتح معك.
+          </div>
+        </div>
+
+        <div class="pay-error-box hidden" id="payErrorBox"></div>
+
+        <div class="row two">
+          <div class="field" id="payMethodField">
+            <label>طريقة التحويل التي استخدمتها <span class="req">*</span></label>
+            <select name="payMethod" id="payMethodSelect" required>
+              <option value="">اختر طريقة التحويل...</option>
+              <option value="InstaPay">InstaPay</option>
+              <option value="تحويل من InstaPay إلى IBAN">تحويل من InstaPay إلى IBAN</option>
+              <option value="تحويل بنكي (IBAN)">تحويل بنكي (IBAN)</option>
+            </select>
+          </div>
+          <div class="field" id="paySenderField">
+            <label>الاسم أو الرقم الذي تم التحويل منه (للمطابقة) <span class="req">*</span></label>
+            <input type="text" name="paySender" id="paySenderInput" required placeholder="مثال: اسمك على إنستا باي أو رقمك" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>رقم العملية المرجعي (الرقم الظاهر في الإيصال) <span class="opt-tag">اختياري</span></label>
+          <input type="text" name="payRef" placeholder="إن وجد" />
+        </div>
+
+        <div class="field" id="receiptField">
+          <label>ارفع صورة (سكرين شوت) إيصال التحويل بـ 100 جنيه <span class="req">*</span></label>
+          <div class="upload-box" id="receiptUploadBox">
+            <input type="file" id="receiptFileInput" accept="image/*,.pdf" required />
+            <div class="upload-icon">🧾</div>
+            <div class="upload-title">اضغط هنا لرفع سكرين شوت إيصال التحويل (إجباري)</div>
+            <div class="upload-sub">يقبل: صورة (JPG / PNG) أو ملف PDF</div>
+            <div class="file-preview hidden" id="receiptFilePreview"></div>
+          </div>
+        </div>
+
+        <label class="check-row" id="agreedField">
+          <input type="checkbox" name="agreedToTerms" id="agreedCheck" required />
+          <span><span class="req">*</span> أؤكد أن البيانات التي أرسلتها صحيحة على حد علمي، وأتفهم أن مبلغ <b>100 جنيه مصري</b> هو مقابل <b>تكلفة إنشاء الملف وترجمة كل البيانات بالكامل وتجهيز التقديم وإرسال بيانات الحساب خلال 48 ساعة</b>، وليس رسوماً حكومية كندية أو ضماناً لصدور التأشيرة.</span>
+        </label>
+
+        <button type="submit" class="btn btn-gold btn-full" id="btnSubmit">إرسال ملف الهجرة إلى كندا الآن ←</button>
+      </section>
     </form>
 
-    <!-- 4. شاشة النجاح -->
+    <!-- شاشة النجاح -->
     <section class="card success-box hidden" id="successCard">
       <div class="success-icon">✓</div>
-      <h2 style="color:var(--navy);font-size:20px;margin-bottom:6px">تم استلام طلبك بنجاح!</h2>
-      <p id="successMsg" style="font-size:13.5px;color:var(--muted);margin-bottom:14px"></p>
-      <div id="orderRefBox" style="display:inline-block;background:#F1F5F9;border:1px dashed var(--navy);padding:6px 14px;border-radius:10px;font-weight:800;color:var(--navy);margin-bottom:16px"></div>
+      <h2 style="color:var(--navy);font-size:21px;margin-bottom:6px">تم استلام ملف الهجرة إلى كندا بنجاح!</h2>
+      <p id="successMsg" style="font-size:13.8px;color:var(--muted);margin-bottom:14px"></p>
+      <div id="orderRefBox" style="display:inline-block;background:#F1F5F9;border:1px dashed var(--navy);padding:7px 16px;border-radius:10px;font-weight:800;color:var(--navy);margin-bottom:16px"></div>
       <div style="display:flex;flex-direction:column;gap:9px;max-width:420px;margin:0 auto">
-        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة الطلب عبر واتساب</a>
+        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة الملف على واتساب</a>
         <a href="./index.html" class="btn btn-navy btn-full">العودة لمنصة آفاق</a>
       </div>
     </section>
 
-    <footer>© منصة آفاق | توظيف وسفر وتدريب موثّق</footer>
+    <footer>© منصة آفاق للتدريب والتوظيف | جميع الحقوق محفوظة</footer>
   </main>
 
   <div class="toast hidden" id="toast"></div>
 
   <script type="module">
+    // =====================================================================
+    // ⚙️ عدّل رقم الواتساب فقط ببياناتك الحقيقية قبل الرفع على GitHub
+    // =====================================================================
     const CONFIG = {
-      whatsappNumber: "201000000000", // عدّله لرقم الواتساب بكود الدولة بدون + أو مسافات
+      whatsappNumber: "201000000000", // رقم الواتساب بكود الدولة بدون + أو مسافات
       instapayUrl: "https://ipn.eg/S/asmaali007/instapay/4WFtui",
       instapayAccountName: "اسم صاحب الحساب: عادل نبيل",
       bankNameAndHolder: "بنك المشرق — باسم: عادل نبيل",
-      iban: "EG080046020100000059010382958"
+      iban: "EG080046020100000059010382958",
+      feeEGP: 100
     };
+    const DRAFT_KEY = "afaq_canada_draft_v1";
+    // =====================================================================
 
     // تعبئة بيانات الدفع
     document.getElementById("instapayLink").href = CONFIG.instapayUrl;
@@ -588,7 +1429,13 @@
       toastEl.textContent = msg;
       toastEl.classList.remove("hidden");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3000);
+      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
     }
 
     async function copyText(val, okMsg) {
@@ -599,29 +1446,80 @@
         prompt("انسخ القيمة التالية:", val);
       }
     }
-
     document.getElementById("btnCopyInsta").addEventListener("click", () => {
       copyText(CONFIG.instapayUrl, "تم نسخ رابط InstaPay ✓");
     });
-
     document.getElementById("btnCopyIban").addEventListener("click", () => {
       copyText(CONFIG.iban, "تم نسخ رقم الآيبان (IBAN) ✓");
     });
 
-    // التبديل بين المسارين
-    const formHas = document.getElementById("formHasCv");
-    const formNeed = document.getElementById("formNeedCv");
-    const cards = document.querySelectorAll(".choice-card");
-    cards.forEach((c) => {
-      c.addEventListener("click", () => {
-        cards.forEach((x) => x.classList.remove("active"));
-        c.classList.add("active");
-        const isHas = c.dataset.mode === "has_cv";
-        formHas.classList.toggle("hidden", !isHas);
-        formNeed.classList.toggle("hidden", isHas);
-      });
+    // أدوات النموذج + الحفظ التلقائي للمسودة + شريط التقدم
+    const form = document.getElementById("canadaForm");
+    const fields = Array.from(form.querySelectorAll("input[name], select[name], textarea[name]"));
+    const progressText = document.getElementById("progressText");
+    const progressFill = document.getElementById("progressFill");
+
+    function updateProgress() {
+      const trackable = fields.filter((el) => el.type !== "checkbox");
+      const filled = trackable.filter((el) => el.value && el.value.trim() !== "").length;
+      const pct = trackable.length ? Math.round((filled / trackable.length) * 100) : 0;
+      progressFill.style.width = `${pct}%`;
+      progressText.textContent = `نسبة اكتمال بيانات الملف: ${pct}% (${filled} من ${trackable.length} خانة) — الحفظ التلقائي شغّال ✓`;
+    }
+
+    function saveDraft() {
+      try {
+        const draft = {};
+        fields.forEach((el) => {
+          draft[el.name] = el.type === "checkbox" ? el.checked : el.value;
+        });
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      } catch (_) {}
+      updateProgress();
+    }
+
+    function loadDraft() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const draft = JSON.parse(raw);
+        fields.forEach((el) => {
+          if (!(el.name in draft)) return;
+          if (el.type === "checkbox") {
+            el.checked = Boolean(draft[el.name]);
+          } else {
+            el.value = draft[el.name] ?? "";
+          }
+        });
+        showToast("تم استعادة مسودة بياناتك المحفوظة تلقائياً ✓");
+      } catch (_) {}
+    }
+
+    fields.forEach((el) => {
+      el.addEventListener("input", saveDraft);
+      el.addEventListener("change", saveDraft);
     });
 
+    document.getElementById("btnClearDraft").addEventListener("click", () => {
+      if (!confirm("هل تريد مسح المسودة المحفوظة وتفريغ الخانات؟")) return;
+      try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+      form.reset();
+      ["photoUploadBox", "cvUploadBox", "docsUploadBox", "receiptUploadBox"].forEach((id) => {
+        document.getElementById(id).classList.remove("has-file");
+      });
+      ["photoFilePreview", "cvFilePreview", "docsFilePreview", "receiptFilePreview"].forEach((id) => {
+        const p = document.getElementById(id);
+        p.classList.add("hidden");
+        p.innerHTML = "";
+      });
+      updateProgress();
+      showToast("تم مسح المسودة");
+    });
+
+    loadDraft();
+    updateProgress();
+
+    // معاينة الملفات المرفوعة
     function formatBytes(bytes) {
       if (bytes < 1024) return bytes + " B";
       if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
@@ -634,8 +1532,8 @@
       const preview = document.getElementById(previewId);
 
       input.addEventListener("change", () => {
-        const file = input.files?.[0];
-        if (!file) {
+        const list = Array.from(input.files || []);
+        if (!list.length) {
           box.classList.remove("has-file");
           preview.classList.add("hidden");
           preview.innerHTML = "";
@@ -643,22 +1541,90 @@
         }
         box.classList.add("has-file");
         preview.classList.remove("hidden");
-        const isImg = file.type.startsWith("image/");
-        preview.innerHTML = `
-          ${isImg ? `<img src="${URL.createObjectURL(file)}" alt="preview" />` : `<div style="font-size:28px">📎</div>`}
-          <div class="file-meta">
-            <div class="file-name">✓ ${file.name}</div>
-            <div class="file-size">${formatBytes(file.size)} — جاهز للرفع</div>
-          </div>
-        `;
+        preview.innerHTML = list.map((file) => {
+          const isImg = file.type.startsWith("image/");
+          return `
+            <div class="file-item">
+              ${isImg ? `<img src="${URL.createObjectURL(file)}" alt="preview" />` : `<div style="font-size:26px">📎</div>`}
+              <div class="file-meta">
+                <div class="file-name">✓ ${escapeHtml(file.name)}</div>
+                <div class="file-size">${formatBytes(file.size)} — جاهز للرفع</div>
+              </div>
+            </div>
+          `;
+        }).join("");
       });
     }
-    bindFilePreview("h_cv_file", "cvUploadBox", "cvFilePreview");
-    bindFilePreview("n_receipt_file", "receiptUploadBox", "receiptFilePreview");
+    bindFilePreview("photoFileInput", "photoUploadBox", "photoFilePreview");
+    bindFilePreview("cvFileInput", "cvUploadBox", "cvFilePreview");
+    bindFilePreview("docsFileInput", "docsUploadBox", "docsFilePreview");
+    bindFilePreview("receiptFileInput", "receiptUploadBox", "receiptFilePreview");
 
-    function compressImageToDataUrl(file, maxWidth = 1000, quality = 0.72) {
+    // التحقق الإجباري من قسم الدفع فقط
+    const payMethodSelect = document.getElementById("payMethodSelect");
+    const paySenderInput = document.getElementById("paySenderInput");
+    const receiptFileInput = document.getElementById("receiptFileInput");
+    const agreedCheck = document.getElementById("agreedCheck");
+    const payErrorBox = document.getElementById("payErrorBox");
+
+    const payMethodField = document.getElementById("payMethodField");
+    const paySenderField = document.getElementById("paySenderField");
+    const receiptField = document.getElementById("receiptField");
+    const agreedField = document.getElementById("agreedField");
+
+    function clearPayErrors() {
+      [payMethodField, paySenderField, receiptField, agreedField].forEach((el) => {
+        el.classList.remove("field-error");
+      });
+      payErrorBox.classList.add("hidden");
+      payErrorBox.innerHTML = "";
+    }
+
+    payMethodSelect.addEventListener("change", () => payMethodField.classList.remove("field-error"));
+    paySenderInput.addEventListener("input", () => paySenderField.classList.remove("field-error"));
+    receiptFileInput.addEventListener("change", () => receiptField.classList.remove("field-error"));
+    agreedCheck.addEventListener("change", () => agreedField.classList.remove("field-error"));
+
+    function validatePaymentSection() {
+      clearPayErrors();
+      const missing = [];
+      let firstEl = null;
+
+      if (!payMethodSelect.value.trim()) {
+        missing.push("اختيار طريقة التحويل التي استخدمتها");
+        payMethodField.classList.add("field-error");
+        firstEl = firstEl || payMethodField;
+      }
+      if (!paySenderInput.value.trim()) {
+        missing.push("كتابة الاسم أو الرقم الذي تم التحويل منه");
+        paySenderField.classList.add("field-error");
+        firstEl = firstEl || paySenderField;
+      }
+      if (!receiptFileInput.files || !receiptFileInput.files.length) {
+        missing.push("رفع صورة (سكرين شوت) إيصال التحويل بـ 100 جنيه");
+        receiptField.classList.add("field-error");
+        firstEl = firstEl || receiptField;
+      }
+      if (!agreedCheck.checked) {
+        missing.push("الموافقة على الإقرار أسفل قسم الدفع");
+        agreedField.classList.add("field-error");
+        firstEl = firstEl || agreedField;
+      }
+
+      if (missing.length) {
+        payErrorBox.innerHTML = `يرجى استكمال بيانات الدفع الإجبارية قبل الإرسال:<br>• ${missing.join("<br>• ")}`;
+        payErrorBox.classList.remove("hidden");
+        showToast("برجاء استكمال بيانات الدفع الإجبارية أولاً");
+        firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        return false;
+      }
+      return true;
+    }
+
+    // ضغط الصورة كخطة بديلة لو Firebase Storage مش مفعّل
+    function compressImageToDataUrl(file, maxWidth = 800, quality = 0.62) {
       return new Promise((resolve) => {
-        if (!file.type.startsWith("image/")) return resolve(null);
+        if (!file || !file.type.startsWith("image/")) return resolve(null);
         const reader = new FileReader();
         reader.onload = (e) => {
           const img = new Image();
@@ -678,7 +1644,24 @@
       });
     }
 
-    async function uploadFileAndSave(payload, file, folderName) {
+    async function uploadOneFile(storageMod, storage, file, folder) {
+      if (!file) return null;
+      const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const storageRef = storageMod.ref(storage, `${folder}/${safeName}`);
+      await storageMod.uploadBytes(storageRef, file);
+      const url = await storageMod.getDownloadURL(storageRef);
+      return { name: file.name, type: file.type, size: file.size, url };
+    }
+
+    function collectFormData() {
+      const data = {};
+      fields.forEach((el) => {
+        data[el.name] = el.type === "checkbox" ? el.checked : (el.value || "").trim();
+      });
+      return data;
+    }
+
+    async function saveCanadaApplication(payload, photoFile, cvFile, extraFiles, receiptFile) {
       try {
         const [{ db, app }, firestoreMod] = await Promise.all([
           import("./js/config/firebase.js?v=32"),
@@ -686,170 +1669,179 @@
         ]);
         const { addDoc, collection, serverTimestamp } = firestoreMod;
 
-        let fileUrl = null;
-        let fileDataUrl = null;
-        let fileUploaded = false;
+        let photoMeta = null;
+        let personalPhotoDataUrl = null;
+        let cvMeta = null;
+        let receiptMeta = null;
+        let receiptDataUrl = null;
+        let extraDocsMeta = [];
+        let storageWorked = false;
 
-        if (file) {
-          try {
-            const { getStorage, ref, uploadBytes, getDownloadURL } = await import(
-              "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js"
-            );
-            const storage = getStorage(app);
-            const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-            const storageRef = ref(storage, `${folderName}/${safeName}`);
-            await uploadBytes(storageRef, file);
-            fileUrl = await getDownloadURL(storageRef);
-            fileUploaded = true;
-          } catch (storageErr) {
-            console.warn("Storage unavailable, trying image fallback:", storageErr);
-            if (file.type.startsWith("image/")) {
-              const compressed = await compressImageToDataUrl(file);
-              if (compressed && compressed.length < 750000) {
-                fileDataUrl = compressed;
-                fileUploaded = true;
-              }
+        try {
+          const storageMod = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js");
+          const storage = storageMod.getStorage(app);
+
+          if (receiptFile) {
+            receiptMeta = await uploadOneFile(storageMod, storage, receiptFile, "canada_receipts");
+            storageWorked = true;
+          }
+          if (photoFile) {
+            photoMeta = await uploadOneFile(storageMod, storage, photoFile, "canada_photos");
+            storageWorked = true;
+          }
+          if (cvFile) {
+            cvMeta = await uploadOneFile(storageMod, storage, cvFile, "canada_cvs");
+            storageWorked = true;
+          }
+          for (const f of extraFiles) {
+            const uploaded = await uploadOneFile(storageMod, storage, f, "canada_docs");
+            if (uploaded) extraDocsMeta.push(uploaded);
+            storageWorked = true;
+          }
+        } catch (storageErr) {
+          console.warn("Storage unavailable, using inline fallback:", storageErr);
+          if (receiptFile && receiptFile.type.startsWith("image/")) {
+            const compressedReceipt = await compressImageToDataUrl(receiptFile, 800, 0.62);
+            if (compressedReceipt && compressedReceipt.length < 350000) {
+              receiptDataUrl = compressedReceipt;
             }
+          }
+          if (photoFile && photoFile.type.startsWith("image/")) {
+            const compressedPhoto = await compressImageToDataUrl(photoFile, 500, 0.68);
+            if (compressedPhoto && compressedPhoto.length < 180000) {
+              personalPhotoDataUrl = compressedPhoto;
+            }
+          }
+          if (photoFile && !photoMeta) {
+            photoMeta = { name: photoFile.name, type: photoFile.type, size: photoFile.size, url: null };
+          }
+          if (cvFile && !cvMeta) {
+            cvMeta = { name: cvFile.name, type: cvFile.type, size: cvFile.size, url: null };
+          }
+          if (receiptFile && !receiptMeta) {
+            receiptMeta = { name: receiptFile.name, type: receiptFile.type, size: receiptFile.size, url: null };
+          }
+          if (extraFiles.length && !extraDocsMeta.length) {
+            extraDocsMeta = extraFiles.map((f) => ({ name: f.name, type: f.type, size: f.size, url: null }));
           }
         }
 
-        const docRef = await addDoc(collection(db, "greece_applications"), {
+        const docRef = await addDoc(collection(db, "canada_applications"), {
           ...payload,
-          fileName: file ? file.name : "",
-          fileType: file ? file.type : "",
-          fileSize: file ? file.size : 0,
-          fileUrl,
-          fileDataUrl,
-          fileUploaded,
+          feeEGP: CONFIG.feeEGP,
+          status: "pending_review",
+          personalPhoto: photoMeta,
+          personalPhotoDataUrl,
+          cvFile: cvMeta,
+          receiptFile: receiptMeta,
+          receiptDataUrl,
+          extraDocs: extraDocsMeta,
+          storageUploaded: storageWorked,
           createdAt: serverTimestamp(),
           createdAtMs: Date.now()
         });
 
-        return { saved: true, fileUploaded, id: docRef.id, fileUrl };
+        return {
+          saved: true,
+          id: docRef.id,
+          receiptUrl: receiptMeta?.url || null,
+          photoUrl: photoMeta?.url || null,
+          cvUrl: cvMeta?.url || null,
+          receiptSavedInline: Boolean(receiptDataUrl),
+          photoSavedInline: Boolean(personalPhotoDataUrl),
+          storageWorked
+        };
       } catch (err) {
         console.warn("Firebase save fallback to WhatsApp:", err);
-        return { saved: false, fileUploaded: false, id: "GR-" + String(Date.now()).slice(-6), fileUrl: null };
+        return {
+          saved: false,
+          id: "CA-" + String(Date.now()).slice(-6),
+          receiptUrl: null,
+          photoUrl: null,
+          cvUrl: null,
+          receiptSavedInline: false,
+          photoSavedInline: false,
+          storageWorked: false
+        };
       }
     }
 
-    function showSuccess({ refId, waText, mode, saved, fileUploaded }) {
-      document.getElementById("selectorCard").classList.add("hidden");
-      formHas.classList.add("hidden");
-      formNeed.classList.add("hidden");
-      document.getElementById("successCard").classList.remove("hidden");
+    function buildWhatsappText(res, data, photoFile, receiptFile, cvFile, extraFiles) {
+      const lines = [
+        "مرحباً منصة آفاق 🇨🇦",
+        "طلب إنشاء وترجمة ملف الهجرة إلى كندا (100 ج.م)",
+        `رقم الطلب: ${res.id}`
+      ];
+      if (data.fullNameAr) lines.push(`الاسم: ${data.fullNameAr}`);
+      if (data.fullNameEn) lines.push(`الاسم بالإنجليزية: ${data.fullNameEn}`);
+      if (data.age) lines.push(`السن: ${data.age}`);
+      if (data.maritalStatus) lines.push(`الحالة الاجتماعية: ${data.maritalStatus}`);
+      if (data.phone) lines.push(`الهاتف: ${data.phone}`);
+      if (data.whatsapp) lines.push(`الواتساب: ${data.whatsapp}`);
+      if (data.email) lines.push(`البريد: ${data.email}`);
+      if (data.currentCountry || data.governorate) lines.push(`الإقامة: ${[data.currentCountry, data.governorate, data.city].filter(Boolean).join(" - ")}`);
+      if (data.highestDegree) lines.push(`أعلى مؤهل: ${data.highestDegree}`);
+      if (data.primaryOccupation) lines.push(`المهنة الأساسية: ${data.primaryOccupation}`);
+      if (data.totalExperienceYears) lines.push(`سنوات الخبرة: ${data.totalExperienceYears}`);
+      if (data.preferredProgram) lines.push(`المسار المفضل: ${data.preferredProgram}`);
+      lines.push(`طريقة الدفع: ${data.payMethod}`);
+      lines.push(`المحوّل منه: ${data.paySender}`);
+      if (data.payRef) lines.push(`رقم العملية: ${data.payRef}`);
+      if (res.receiptUrl) lines.push(`رابط الإيصال: ${res.receiptUrl}`);
+      if (res.photoUrl) lines.push(`رابط الصورة الشخصية: ${res.photoUrl}`);
+      if (res.cvUrl) lines.push(`رابط الـ CV القديم: ${res.cvUrl}`);
+      if (res.saved) {
+        lines.push("\nكل التفاصيل الكاملة مسجلة تلقائياً في المنصة تحت رقم الطلب أعلاه.");
+      }
+      if (receiptFile && !res.receiptUrl && !res.receiptSavedInline) {
+        lines.push(`سأرفق صورة إيصال التحويل (${receiptFile.name}) هنا الآن.`);
+      }
+      if (photoFile && !res.photoUrl && !res.photoSavedInline) {
+        lines.push(`سأرفق الصورة الشخصية (${photoFile.name}) هنا عند الحاجة.`);
+      }
+      if ((cvFile && !res.cvUrl) || (extraFiles.length && !res.storageWorked)) {
+        lines.push("وسأرفق الـ CV القديم / المستندات هنا عند الحاجة.");
+      }
+      return lines.join("\n");
+    }
 
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!validatePaymentSection()) return;
+
+      const btn = document.getElementById("btnSubmit");
+      btn.disabled = true;
+      btn.textContent = "جاري حفظ ملفك ورفع المرفقات...";
+
+      const payload = collectFormData();
+      const photoFile = document.getElementById("photoFileInput").files?.[0] || null;
+      const cvFile = document.getElementById("cvFileInput").files?.[0] || null;
+      const receiptFile = document.getElementById("receiptFileInput").files?.[0] || null;
+      const extraFiles = Array.from(document.getElementById("docsFileInput").files || []);
+
+      const res = await saveCanadaApplication(payload, photoFile, cvFile, extraFiles, receiptFile);
+      if (res.saved) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+      }
+
+      const waText = buildWhatsappText(res, payload, photoFile, receiptFile, cvFile, extraFiles);
       const waUrl = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(waText)}`;
-      document.getElementById("btnSendWhatsapp").href = waUrl;
-      document.getElementById("orderRefBox").textContent = `رقم الطلب: ${refId}`;
 
-      if (mode === "has_cv") {
-        document.getElementById("successMsg").textContent = fileUploaded
-          ? "تم حفظ بياناتك ورفع ملف الـ CV بنجاح ✓ يمكنك الضغط على زر الواتساب للمتابعة السريعة."
-          : saved
-            ? "تم تسجيل بياناتك بنجاح ✓ اضغط زر الواتساب بالأسفل لإرسال ملف الـ CV لإرفاقه بملفك."
-            : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع ملف الـ CV مباشرة.";
+      document.getElementById("introCard").classList.add("hidden");
+      document.getElementById("progressCard").classList.add("hidden");
+      form.classList.add("hidden");
+      document.getElementById("successCard").classList.remove("hidden");
+      document.getElementById("btnSendWhatsapp").href = waUrl;
+      document.getElementById("orderRefBox").textContent = `رقم الطلب: ${res.id}`;
+
+      if (res.saved) {
+        document.getElementById("successMsg").textContent =
+          "تم استلام بيانات ملفك وحفظها بنجاح في منصة آفاق ✓ سيتم مراجعة البيانات وإيصال الـ 100 جنيه، والتواصل معك خلال 48 ساعة لإرسال اليوزر نيم والباسورد الخاصين بالملف. يمكنك الضغط على زر الواتساب بالأسفل للمتابعة السريعة.";
       } else {
-        document.getElementById("successMsg").textContent = fileUploaded
-          ? "تم حفظ بياناتك ورفع صورة إيصال التحويل بنجاح ✓ سيتم مراجعة الإيصال وإرسال الـ CV اليوناني لك قريباً."
-          : saved
-            ? "تم تسجيل طلبك بنجاح ✓ اضغط زر الواتساب بالأسفل لإرسال سكرين شوت إيصال التحويل بـ 70 جنيهاً للبدء فوراً."
-            : "اضغط زر الواتساب بالأسفل لإرسال بياناتك مع سكرين شوت إيصال تحويل الـ 70 جنيهاً للبدء فوراً.";
+        document.getElementById("successMsg").textContent =
+          "اضغط على زر الواتساب بالأسفل لإرسال بيانات طلبك وإيصال التحويل مباشرة وسيتم التواصل معك خلال 48 ساعة لإرسال بيانات ملفك.";
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    formHas.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const file = document.getElementById("h_cv_file").files?.[0];
-      if (!file) { showToast("يرجى اختيار ملف الـ CV أولاً"); return; }
-
-      const btn = document.getElementById("btnSubmitHas");
-      btn.disabled = true; btn.textContent = "جاري رفع الـ CV وإرسال الطلب...";
-
-      const data = {
-        mode: "has_cv",
-        fullName: document.getElementById("h_name").value.trim(),
-        phone: document.getElementById("h_phone").value.trim(),
-        email: document.getElementById("h_email").value.trim(),
-        address: document.getElementById("h_address").value.trim(),
-        education: document.getElementById("h_edu").value.trim(),
-        targetJob: document.getElementById("h_job").value.trim(),
-        status: "new"
-      };
-
-      const res = await uploadFileAndSave(data, file, "greece_cvs");
-      const waText =
-        `مرحباً منصة آفاق 🇬🇷\n` +
-        `طلب تقديم على فرص اليونان (لديّ CV يوناني ATS)\n` +
-        `رقم الطلب: ${res.id}\n` +
-        `الاسم: ${data.fullName}\n` +
-        `الهاتف/الواتساب: ${data.phone}\n` +
-        `البريد: ${data.email}\n` +
-        `العنوان: ${data.address}\n` +
-        `المؤهل: ${data.education}\n` +
-        `المهنة المطلوبة: ${data.targetJob}\n` +
-        (res.fileUrl ? `رابط الـ CV: ${res.fileUrl}\n` : `\nسأقوم بإرفاق ملف الـ CV (${file.name}) هنا الآن.`);
-
-      showSuccess({ refId: res.id, waText, mode: "has_cv", saved: res.saved, fileUploaded: res.fileUploaded });
-    });
-
-    formNeed.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const file = document.getElementById("n_receipt_file").files?.[0];
-      if (!file) { showToast("يرجى رفع سكرين شوت التحويل أولاً"); return; }
-
-      const btn = document.getElementById("btnSubmitNeed");
-      btn.disabled = true; btn.textContent = "جاري رفع الإيصال وإرسال الطلب...";
-
-      const data = {
-        mode: "need_cv",
-        fullNameAr: document.getElementById("n_name_ar").value.trim(),
-        fullNameEn: document.getElementById("n_name_en").value.trim(),
-        dob: document.getElementById("n_dob").value,
-        passport: document.getElementById("n_passport").value,
-        phone: document.getElementById("n_phone").value.trim(),
-        whatsapp: document.getElementById("n_whatsapp").value.trim(),
-        email: document.getElementById("n_email").value.trim(),
-        address: document.getElementById("n_address").value.trim(),
-        targetJob: document.getElementById("n_job").value.trim(),
-        otherJobs: document.getElementById("n_other_jobs").value.trim(),
-        education: document.getElementById("n_edu").value.trim(),
-        experience: document.getElementById("n_exp").value.trim(),
-        skills: document.getElementById("n_skills").value.trim(),
-        languages: document.getElementById("n_langs").value.trim(),
-        courses: document.getElementById("n_courses").value.trim(),
-        payMethod: document.getElementById("n_pay_method").value,
-        paySender: document.getElementById("n_pay_sender").value.trim(),
-        payRef: document.getElementById("n_pay_ref").value.trim(),
-        feeEGP: 70,
-        status: "pending_payment"
-      };
-
-      const res = await uploadFileAndSave(data, file, "greece_receipts");
-      const waText =
-        `مرحباً منصة آفاق 🇬🇷\n` +
-        `طلب إنشاء CV باللغة اليونانية (ATS) — 70 ج.م\n` +
-        `رقم الطلب: ${res.id}\n` +
-        `الاسم بالعربي: ${data.fullNameAr}\n` +
-        `الاسم بالإنجليزي: ${data.fullNameEn}\n` +
-        `تاريخ الميلاد: ${data.dob}\n` +
-        `جواز السفر: ${data.passport}\n` +
-        `الهاتف: ${data.phone} | واتساب: ${data.whatsapp}\n` +
-        `البريد: ${data.email}\n` +
-        `العنوان: ${data.address}\n` +
-        `المهنة الأساسية: ${data.targetJob}\n` +
-        (data.otherJobs ? `مهن أخرى: ${data.otherJobs}\n` : "") +
-        `المؤهل: ${data.education}\n` +
-        `الخبرات: ${data.experience}\n` +
-        `المهارات: ${data.skills}\n` +
-        `اللغات: ${data.languages}\n` +
-        (data.courses ? `الدورات: ${data.courses}\n` : "") +
-        `طريقة الدفع: ${data.payMethod}\n` +
-        `المحوّل منه: ${data.paySender}\n` +
-        (data.payRef ? `رقم العملية: ${data.payRef}\n` : "") +
-        (res.fileUrl ? `رابط إيصال التحويل: ${res.fileUrl}\n` : `\nسأقوم بإرفاق صورة إيصال التحويل (${file.name}) هنا الآن.`);
-
-      showSuccess({ refId: res.id, waText, mode: "need_cv", saved: res.saved, fileUploaded: res.fileUploaded });
     });
   </script>
 </body>
