@@ -4,41 +4,51 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ملف التقديم على الهجرة إلى كندا | منصة آفاق</title>
-  <meta name="description" content="استمارة إعداد وترجمة ملف الهجرة الشرعية إلى كندا عبر منصة آفاق للتدريب والتوظيف." />
+  <meta name="description" content="مبادرة منصة آفاق لإعداد وترجمة ملف الهجرة الشرعية إلى كندا بمعايير احترافية — تقديم أونلاين أو ورقي بالمقر." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --navy: #0B1F3A;
-      --navy-2: #163A6B;
+      --navy: #08182E;
+      --navy-2: #123462;
       --gold: #D4AF37;
+      --gold-2: #F59E0B;
       --gold-light: #FDE68A;
+      --maple: #B91C1C;
       --bg: #F1F5F9;
       --card: #FFFFFF;
       --text: #0F172A;
       --muted: #64748B;
       --border: #E2E8F0;
       --ok: #059669;
-      --danger: #DC2626;
-      --danger-bg: #FEF2F2;
-      --radius: 16px;
+      --ok-bg: #ECFDF5;
+      --warn: #B45309;
+      --warn-bg: #FFFBEB;
+      --radius: 18px;
+      --shadow: 0 10px 30px rgba(8, 24, 46, 0.08);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); line-height: 1.68; min-height: 100vh; padding-bottom: 50px; }
+    html { scroll-behavior: smooth; }
+    body { background: var(--bg); color: var(--text); line-height: 1.7; min-height: 100vh; padding-bottom: 56px; }
 
-    /* الهيدر */
+    /* الشريط العلوي والهيدر */
     .hero {
-      background: linear-gradient(135deg, #091A32 0%, #163A6B 62%, #B88625 148%);
-      color: #fff;
-      padding: 20px 16px 42px;
+      position: relative;
+      background:
+        radial-gradient(circle at 12% 20%, rgba(212,175,55,0.22), transparent 40%),
+        radial-gradient(circle at 88% 85%, rgba(185,28,28,0.18), transparent 42%),
+        linear-gradient(135deg, #061326 0%, #123462 58%, #0E294E 100%);
+      color: #FFFFFF;
+      padding: 18px 16px 54px;
       text-align: center;
-      border-bottom: 3px solid var(--gold);
+      border-bottom: 4px solid var(--gold);
+      overflow: hidden;
     }
     .topbar {
-      max-width: 780px;
-      margin: 0 auto 14px;
+      max-width: 820px;
+      margin: 0 auto 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -47,47 +57,69 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       font-weight: 900;
-      font-size: 16px;
+      font-size: 16.5px;
       color: #fff;
       text-decoration: none;
     }
     .brand-dot {
-      width: 34px; height: 34px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--gold), #F59E0B);
+      width: 36px; height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
       color: var(--navy);
       display: grid; place-items: center;
-      font-weight: 900; font-size: 17px;
-      box-shadow: 0 4px 12px rgba(212,175,55,0.35);
+      font-weight: 900; font-size: 18px;
+      box-shadow: 0 5px 14px rgba(212,175,55,0.4);
     }
-    .back-link {
+    .home-link {
       background: rgba(255,255,255,0.14);
-      border: 1px solid rgba(255,255,255,0.28);
+      border: 1px solid rgba(255,255,255,0.32);
       color: #fff;
-      padding: 5px 12px;
+      padding: 6px 14px;
       border-radius: 999px;
       text-decoration: none;
-      font-size: 12.5px;
-      font-weight: 700;
+      font-size: 12.8px;
+      font-weight: 800;
+      transition: background 0.2s, transform 0.1s;
     }
-    .badge {
-      display: inline-block;
+    .home-link:hover { background: rgba(255,255,255,0.24); }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       background: rgba(212,175,55,0.2);
       border: 1px solid var(--gold);
       color: var(--gold-light);
-      padding: 4px 14px;
+      padding: 5px 16px;
       border-radius: 999px;
-      font-size: 12.5px;
+      font-size: 12.8px;
       font-weight: 800;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
-    .hero h1 { font-size: 26px; font-weight: 900; margin-bottom: 8px; }
-    .hero p { max-width: 660px; margin: 0 auto 14px; font-size: 14px; color: #E2E8F0; }
-
+    .hero h1 {
+      font-size: clamp(23px, 4.6vw, 33px);
+      font-weight: 900;
+      line-height: 1.38;
+      max-width: 740px;
+      margin: 0 auto 10px;
+    }
+    .hero h1 span { color: var(--gold-light); }
+    .hero p {
+      max-width: 680px;
+      margin: 0 auto 16px;
+      font-size: 14.3px;
+      color: #E2E8F0;
+    }
+    .hero-cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
     .hero-highlights {
-      max-width: 700px;
+      max-width: 760px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
@@ -95,29 +127,125 @@
       gap: 8px;
     }
     .hero-pill {
-      background: rgba(255,255,255,0.12);
-      border: 1px solid rgba(253,230,138,0.4);
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(253,230,138,0.42);
       color: #FFFBEB;
       font-size: 12px;
       font-weight: 700;
-      padding: 5px 12px;
+      padding: 5px 13px;
       border-radius: 999px;
     }
 
-    /* الحاوية وشريط التقدم */
-    .container { max-width: 780px; margin: -24px auto 0; padding: 0 14px; }
+    /* الحاوية */
+    .container { max-width: 820px; margin: -28px auto 0; padding: 0 14px; position: relative; z-index: 2; }
 
+    /* قسم التسويق والرحلة */
+    .marketing-card {
+      background: #FFFFFF;
+      border: 2px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 20px 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 14px 36px rgba(8,24,46,0.12);
+    }
+    .urgency-strip {
+      background: linear-gradient(135deg, #065F46 0%, #047857 100%);
+      color: #FFFFFF;
+      border: 1.5px solid #6EE7B7;
+      border-radius: 14px;
+      padding: 13px 15px;
+      margin-bottom: 16px;
+      font-size: 13.4px;
+      font-weight: 700;
+      line-height: 1.8;
+      text-align: center;
+    }
+    .urgency-strip b { color: #D1FAE5; }
+    .marketing-title {
+      font-size: 18.5px;
+      font-weight: 900;
+      color: var(--navy);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .marketing-sub {
+      text-align: center;
+      font-size: 13.4px;
+      color: var(--muted);
+      max-width: 660px;
+      margin: 0 auto 14px;
+    }
+
+    /* المقارنة: العشوائي vs آفاق */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 640px) { .compare-grid { grid-template-columns: 1fr 1fr; } }
+    .compare-box {
+      border-radius: 14px;
+      padding: 14px 15px;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+    .compare-box.bad {
+      background: #FEF2F2;
+      border: 1.5px solid #FECACA;
+      color: #7F1D1D;
+    }
+    .compare-box.good {
+      background: linear-gradient(135deg, #ECFDF5 0%, #F0FDF4 100%);
+      border: 1.5px solid #6EE7B7;
+      color: #064E3B;
+    }
+    .compare-box h3 {
+      font-size: 14.2px;
+      font-weight: 900;
+      margin-bottom: 6px;
+    }
+    .compare-box ul { list-style: none; padding: 0; display: grid; gap: 5px; }
+
+    /* خطوات التقديم */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 640px) { .steps-grid { grid-template-columns: repeat(3, 1fr); } }
+    .step-item {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--gold);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      font-size: 12.6px;
+    }
+    .step-num {
+      width: 28px; height: 28px;
+      margin: 0 auto 6px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: var(--gold-light);
+      display: grid; place-items: center;
+      font-weight: 900; font-size: 13px;
+    }
+    .step-item b { display: block; color: var(--navy); font-size: 13.3px; margin-bottom: 2px; }
+
+    /* شريط التقدم */
     .progress-bar-card {
       position: sticky;
       top: 8px;
       z-index: 50;
-      background: rgba(255,255,255,0.96);
+      background: rgba(255,255,255,0.97);
       backdrop-filter: blur(8px);
       border: 1.5px solid var(--gold);
       border-radius: 14px;
       padding: 10px 14px;
       margin-bottom: 14px;
-      box-shadow: 0 10px 26px rgba(11,31,58,0.12);
+      box-shadow: 0 10px 26px rgba(8,24,46,0.12);
     }
     .progress-top {
       display: flex;
@@ -149,52 +277,10 @@
       color: var(--muted);
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 9px;
+      padding: 2px 10px;
       border-radius: 999px;
       cursor: pointer;
     }
-
-    /* البطاقة التسويقية */
-    .intro-card {
-      background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
-      border: 1.5px solid var(--gold);
-      border-radius: var(--radius);
-      padding: 18px;
-      margin-bottom: 14px;
-      box-shadow: 0 8px 24px rgba(212,175,55,0.14);
-    }
-    .intro-card h2 {
-      font-size: 17.5px;
-      font-weight: 900;
-      color: var(--navy);
-      margin-bottom: 8px;
-    }
-    .intro-card p {
-      font-size: 13.5px;
-      color: #334155;
-      margin-bottom: 8px;
-    }
-    .intro-banner {
-      background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%);
-      color: #FFFBEB;
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin: 10px 0;
-      border-right: 4px solid var(--gold);
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.7;
-    }
-    .intro-points {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 7px;
-      margin-top: 10px;
-      font-size: 12.8px;
-      font-weight: 700;
-      color: var(--navy);
-    }
-    @media (min-width: 600px) { .intro-points { grid-template-columns: 1fr 1fr; } }
 
     /* البطاقات والأقسام */
     .card {
@@ -203,7 +289,7 @@
       border-radius: var(--radius);
       padding: 18px;
       margin-bottom: 14px;
-      box-shadow: 0 8px 24px rgba(11,31,58,0.06);
+      box-shadow: var(--shadow);
     }
     .card-title {
       font-size: 16.5px;
@@ -218,23 +304,22 @@
       border-bottom: 2px solid #F1F5F9;
       padding-bottom: 8px;
     }
-    .title-pill-req {
-      background: var(--danger-bg);
-      color: var(--danger);
-      border: 1px solid #FCA5A5;
-      font-size: 11px;
+    .title-pill-opt {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border: 1px solid #A7F3D0;
+      font-size: 11.2px;
       font-weight: 800;
       padding: 2px 10px;
       border-radius: 999px;
     }
     .card-sub {
-      font-size: 12.5px;
+      font-size: 12.6px;
       color: var(--muted);
-      margin-bottom: 14px;
-      margin-top: 6px;
+      margin: 6px 0 14px;
     }
     .sub-heading {
-      font-size: 14px;
+      font-size: 13.8px;
       font-weight: 800;
       color: var(--navy-2);
       background: #F1F5F9;
@@ -246,7 +331,7 @@
 
     /* الحقول */
     .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
-    @media (min-width: 600px) {
+    @media (min-width: 620px) {
       .row.two { grid-template-columns: 1fr 1fr; }
       .row.three { grid-template-columns: 1fr 1fr 1fr; }
     }
@@ -258,7 +343,6 @@
       color: var(--navy);
       margin-bottom: 5px;
     }
-    .req { color: var(--danger); font-weight: 900; }
     .opt-tag {
       display: inline-block;
       background: #E2E8F0;
@@ -278,31 +362,15 @@
       color: var(--text);
       background: #F8FAFC;
       outline: none;
-      transition: border-color 0.2s, background 0.2s;
+      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--navy); background: #fff; }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--navy-2);
+      background: #FFFFFF;
+      box-shadow: 0 0 0 3px rgba(18,52,98,0.08);
+    }
     textarea { min-height: 88px; resize: vertical; }
     textarea.tall { min-height: 115px; }
-
-    /* تنبيه الخطأ في الحقول الإجبارية */
-    .field-error input,
-    .field-error select,
-    .field-error .upload-box,
-    .field-error.check-row {
-      border-color: var(--danger) !important;
-      background: var(--danger-bg) !important;
-    }
-    .pay-error-box {
-      background: var(--danger-bg);
-      border: 1.5px solid var(--danger);
-      color: #991B1B;
-      border-radius: 12px;
-      padding: 11px 14px;
-      font-size: 13px;
-      font-weight: 700;
-      margin-bottom: 12px;
-      line-height: 1.7;
-    }
 
     /* خانات رفع الملفات */
     .upload-box {
@@ -332,7 +400,7 @@
     }
     .upload-icon { font-size: 26px; line-height: 1; }
     .upload-title { font-size: 13.5px; font-weight: 800; color: var(--navy); }
-    .upload-sub { font-size: 11.5px; color: var(--muted); }
+    .upload-sub { font-size: 11.6px; color: var(--muted); }
     .file-preview {
       margin-top: 8px;
       display: flex;
@@ -360,47 +428,90 @@
     .file-name { font-size: 12.2px; font-weight: 700; color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-size { font-size: 11px; color: var(--muted); }
 
-    /* بوكس الدفع */
+    /* قسم الدفع وطرق التقديم */
     .pay-card {
       border: 2px solid var(--gold);
       background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
     }
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin: 12px 0;
+    }
+    @media (min-width: 620px) { .options-grid { grid-template-columns: 1fr 1fr; } }
+    .option-box {
+      border-radius: 12px;
+      padding: 13px;
+      font-size: 12.9px;
+      line-height: 1.75;
+    }
+    .option-box.free {
+      background: var(--ok-bg);
+      border: 1.5px solid #34D399;
+      color: #064E3B;
+    }
+    .option-box.online {
+      background: #EFF6FF;
+      border: 1.5px solid #93C5FD;
+      color: var(--navy);
+    }
+    .option-box h3 { font-size: 14px; font-weight: 900; margin-bottom: 5px; }
+    .address-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: #FFFFFF;
+      border: 1px dashed #059669;
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      font-weight: 800;
+      font-size: 12.5px;
+      color: #065F46;
+    }
+
     .pay-box {
-      background: linear-gradient(135deg, #0B1F3A 0%, #163A6B 100%);
+      background: linear-gradient(135deg, #08182E 0%, #123462 100%);
       color: #fff;
       border-radius: 14px;
       padding: 16px;
       margin: 12px 0 14px;
       border: 1.5px solid var(--gold);
+      text-align: right;
     }
-    .pay-box h3 { font-size: 15.5px; color: var(--gold-light); margin-bottom: 10px; }
+    .pay-box h3 { font-size: 15.2px; color: var(--gold-light); margin-bottom: 10px; }
     .pay-method {
       background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.2);
       border-radius: 12px;
       padding: 12px;
       margin-bottom: 10px;
     }
     .pay-method:last-child { margin-bottom: 0; }
     .pay-note {
-      background: rgba(253, 230, 138, 0.14);
-      border: 1px solid rgba(212, 175, 55, 0.55);
+      background: rgba(253,230,138,0.14);
+      border: 1px solid rgba(212,175,55,0.55);
       color: var(--gold-light);
       border-radius: 10px;
-      padding: 9px 12px;
+      padding: 10px 12px;
       font-size: 12.5px;
       font-weight: 700;
       margin-top: 10px;
+      line-height: 1.75;
     }
     .service-promise {
-      background: #EFF6FF;
-      border: 1.5px solid #93C5FD;
+      background: var(--warn-bg);
+      border: 1.5px solid #FCD34D;
       border-radius: 12px;
-      padding: 13px 14px;
-      font-size: 13px;
-      color: var(--navy);
+      padding: 12px 14px;
+      font-size: 12.8px;
+      color: #78350F;
       margin-bottom: 14px;
       line-height: 1.75;
+      font-weight: 600;
     }
     .iban-row {
       display: flex;
@@ -411,15 +522,16 @@
     }
     .iban-code {
       flex: 1;
-      background: rgba(0,0,0,0.28);
+      background: rgba(0,0,0,0.32);
       border: 1px dashed var(--gold-light);
       padding: 8px 10px;
       border-radius: 9px;
-      font-family: monospace;
-      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.8px;
       direction: ltr;
       text-align: center;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
+      word-break: break-all;
       color: #fff;
       min-width: 190px;
     }
@@ -433,20 +545,28 @@
       border: none;
       border-radius: 12px;
       padding: 12px 18px;
-      font-size: 14.5px;
+      font-size: 14.3px;
       font-weight: 800;
       cursor: pointer;
       text-decoration: none;
-      transition: transform 0.1s, opacity 0.2s;
+      transition: transform 0.1s, opacity 0.2s, box-shadow 0.2s;
     }
     .btn:active { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-gold { background: linear-gradient(135deg, #D4AF37, #F59E0B); color: var(--navy); }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold), var(--gold-2)); color: var(--navy); box-shadow: 0 6px 18px rgba(212,175,55,0.28); }
     .btn-navy { background: var(--navy); color: #fff; }
-    .btn-wa { background: #16A34A; color: #fff; }
+    .btn-soft { background: #F1F5F9; border: 1.5px solid #CBD5E1; color: var(--navy); }
     .btn-outline { background: #fff; border: 1.5px solid var(--border); color: var(--navy); }
     .btn-full { width: 100%; }
-    .btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
+    .btn-sm { padding: 7px 12px; font-size: 12.4px; border-radius: 9px; }
+
+    .action-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (min-width: 600px) { .action-split { grid-template-columns: 1fr 1fr; } }
 
     /* الإقرار */
     .check-row {
@@ -463,17 +583,101 @@
     }
     .check-row input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--navy); flex-shrink: 0; }
 
+    /* الأسئلة الشائعة */
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #F8FAFC;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .faq-item:last-child { margin-bottom: 0; }
+    .faq-item summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 11px 14px;
+      font-size: 13.4px;
+      font-weight: 800;
+      color: var(--navy);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: "+"; font-size: 18px; color: var(--gold-2); font-weight: 900; }
+    .faq-item[open] summary::after { content: "−"; }
+    .faq-body {
+      padding: 0 14px 12px;
+      font-size: 12.8px;
+      color: #334155;
+      line-height: 1.75;
+    }
+
     /* شاشة النجاح */
-    .success-box { text-align: center; padding: 26px 16px; }
+    .success-box { text-align: center; padding: 26px 18px; }
     .success-icon {
-      width: 64px; height: 64px;
+      width: 68px; height: 68px;
       margin: 0 auto 12px;
       border-radius: 50%;
       background: #DCFCE7;
       color: var(--ok);
       display: grid; place-items: center;
-      font-size: 32px;
+      font-size: 34px;
+      box-shadow: 0 8px 20px rgba(5,150,105,0.2);
     }
+    .success-status-pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .status-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #6EE7B7; }
+    .status-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #FCD34D; }
+    .order-ref-box {
+      display: inline-block;
+      background: #F1F5F9;
+      border: 1.5px dashed var(--navy);
+      padding: 8px 18px;
+      border-radius: 10px;
+      font-weight: 900;
+      color: var(--navy);
+      margin-bottom: 14px;
+      font-size: 14px;
+      direction: ltr;
+    }
+    .success-info-card {
+      background: #F8FAFC;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 13px;
+      color: var(--navy);
+      max-width: 620px;
+      margin: 0 auto 14px;
+      line-height: 1.8;
+      text-align: right;
+    }
+    .success-info-card.warn {
+      background: var(--warn-bg);
+      border-color: #FCD34D;
+      color: #78350F;
+    }
+    .success-info-card.free {
+      background: var(--ok-bg);
+      border-color: #6EE7B7;
+      color: #064E3B;
+    }
+    .success-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      max-width: 460px;
+      margin: 14px auto 0;
+    }
+
     .hidden { display: none !important; }
     .toast {
       position: fixed;
@@ -481,16 +685,23 @@
       transform: translateX(-50%);
       background: var(--navy);
       color: var(--gold-light);
-      padding: 10px 18px;
+      padding: 10px 20px;
       border-radius: 999px;
       font-size: 13px;
       font-weight: 700;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.28);
       z-index: 9999;
       text-align: center;
       max-width: 92vw;
     }
-    footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+    footer {
+      text-align: center;
+      font-size: 12.2px;
+      color: var(--muted);
+      margin-top: 18px;
+      line-height: 1.8;
+    }
+    footer a { color: var(--navy-2); font-weight: 800; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -501,35 +712,72 @@
         <span class="brand-dot">آ</span>
         <span>منصة آفاق | Afaq</span>
       </a>
-      <a href="./index.html" class="back-link">← الرئيسية</a>
+      <a href="./index.html" class="home-link">← الصفحة الرئيسية</a>
     </div>
-    <span class="badge">🇨🇦 ملف الهجرة الشرعية إلى كندا — عبر منصة آفاق للتدريب والتوظيف</span>
-    <h1>خلّي ملفك للهجرة إلى كندا جاهز بمعايير احترافية</h1>
-    <p>الفرق بين ملف بيتأخر أو يترفض وملف بيعدّي بثقة هو دقة البيانات، وضوح المهام الوظيفية، والترجمة السليمة على بوابة الهجرة الرسمية.</p>
+    <span class="hero-badge">🇨🇦 مبادرة مدعومة من منصة آفاق — دفعة حالية لفترة محدودة</span>
+    <h1>خلّي ملفك للهجرة إلى كندا <span>منظّم، مترجم، وجاهز بثقة</span></h1>
+    <p>مئات الملفات بتتعطل أو تترفض بسبب أخطاء بسيطة في البيانات أو الترجمة — إحنا في منصة آفاق بنحوّل كل تفاصيلك العربية لملف احترافي مرتب ومتوافق مع متطلبات التقديم الكندية.</p>
+    <div class="hero-cta-row">
+      <a href="#canadaForm" class="btn btn-gold">ابدأ تعبئة ملفك الآن ←</a>
+      <a href="#paymentSection" class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35);">طرق التقديم (أونلاين أو بالمقر)</a>
+    </div>
     <div class="hero-highlights">
-      <span class="hero-pill">✅ إعداد ملف كامل ومتوافق مع متطلبات كندا</span>
-      <span class="hero-pill">🌐 ترجمة احترافية ومطابقة للأكواد المهنية</span>
-      <span class="hero-pill">💾 حفظ تلقائي للبيانات أثناء الكتابة</span>
+      <span class="hero-pill">✨ ترجمة احترافية ومطابقة للأكواد المهنية (NOC / TEER)</span>
+      <span class="hero-pill">🏢 تسليم ورقي مجاني بالمقر ضمن المبادرة الحالية</span>
+      <span class="hero-pill">💻 أو أونلاين بـ 100 ج.م فقط</span>
       <span class="hero-pill">⏱️ تسليم بيانات الحساب خلال 48 ساعة</span>
     </div>
   </header>
 
   <main class="container">
 
-    <!-- رسالة تسويقية قوية وصادقة -->
-    <section class="intro-card" id="introCard">
-      <h2>ليه ملفك لما يتجهّز صح بيفرّق معاك في القبول؟</h2>
-      <p>
-        ناس كتير كل يوم بتسأل: <b>«ليه ناس سافرت كندا وملفات تانية وقفت؟»</b> — في أغلب الحالات السبب مش في الشخص نفسه، لكن في <b>تقديم ملف ناقص، بيانات متضاربة، ترجمة ضعيفة، أو وصف وظيفي مش متطابق مع التصنيف الكندي</b>.
-      </p>
-      <div class="intro-banner">
-        🚀 الملفات الكاملة والمنظمة والمترجمة بدقة بتتفادى أخطاء الرفض الشكلي والتأخير في المراجعة — وإحنا في <b>منصة آفاق</b> بنجمع كل تفاصيل حياتك وشغلك بالعربي، ونترجمها ونرتبها ليك في ملف قوي جاهز للتقديم الشرعي على بوابة الهجرة إلى كندا.
+    <!-- القسم التسويقي الرئيسي -->
+    <section class="marketing-card" id="introCard">
+      <div class="urgency-strip">
+        🎁 <b>مبادرة مدعومة من منصة آفاق — الدفعة الحالية لفترة محدودة:</b><br />
+        بادر بتسجيل بياناتك الآن للحصول على <b>أولوية المراجعة والتجهيز</b> — متاح التقديم <b>المجاني ورقياً بملف Word في مقر المنصة بالجيزة</b>، أو <b>التقديم الأونلاين السريع بـ 100 جنيه مصري فقط</b> (تدفعها الآن أو خلال 24 ساعة من إرسال النموذج).
       </div>
-      <div class="intro-points">
-        <span>🔹 اكتب كل تفاصيلك براحتك باللغة العربية</span>
-        <span>🔹 كل تفصيلة إضافية بتقوّي ملفك وتبرز خبرتك</span>
-        <span>🔹 بياناتك بتتحفظ تلقائياً على جهازك وإنت بتكتب</span>
-        <span>🔹 إرفاق الصورة الشخصية والـ CV القديم متاح (اختياري)</span>
+
+      <h2 class="marketing-title">ليه تجهيز ملفك صح مع آفاق بيفرّق معاك فعلاً؟</h2>
+      <p class="marketing-sub">مش مجرد استمارة بتتملي وخلاص — أنت بتبني واجهة ملفك المهني والشخصي باللغة اللي يفهمها النظام الكندي، وبأدق تفاصيل خبرتك.</p>
+
+      <div class="compare-grid">
+        <div class="compare-box bad">
+          <h3>❌ التقديم العشوائي لوحدك</h3>
+          <ul>
+            <li>• ترجمة حرفية غير دقيقة للمسميات والمهام الوظيفية</li>
+            <li>• فراغات أو تضارب في تواريخ الدراسة والسفر والخبرة</li>
+            <li>• وصف وظيفي عام غير مرتبط بالكود المهني المناسب</li>
+            <li>• أخطاء شكلية تسبب تأخير أو رفض ملفك من البداية</li>
+          </ul>
+        </div>
+        <div class="compare-box good">
+          <h3>✅ ملفك مع منصة آفاق</h3>
+          <ul>
+            <li>• كتابة كل بياناتك براحتك بالعربي وإحنا نترجمها باحترافية</li>
+            <li>• مراجعة اتساق التواريخ والمستندات لتفادي الأخطاء الشائعة</li>
+            <li>• مطابقة مهامك اليومية مع التصنيف الكندي (NOC / TEER)</li>
+            <li>• استلام اسم المستخدم وكلمة المرور لملفك خلال 48 ساعة</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-item">
+          <div class="step-num">1</div>
+          <b>املأ بياناتك بالعربي</b>
+          حفظ تلقائي على جهازك أثناء الكتابة — وكل تفصيلة إضافية بتقوّي ملفك.
+        </div>
+        <div class="step-item">
+          <div class="step-num">2</div>
+          <b>اختر طريقتك براحتك</b>
+          ادفع 100 ج.م أونلاين (الآن أو خلال 24 ساعة) أو سلّم ملف Word مجاناً بالمقر.
+        </div>
+        <div class="step-item">
+          <div class="step-num">3</div>
+          <b>استلم بيانات ملفك</b>
+          بعد التأكيد والمراجعة، بيتم تجهيز ملفك وإرسال بيانات حسابك خلال 48 ساعة.
+        </div>
       </div>
     </section>
 
@@ -544,7 +792,7 @@
       </div>
     </div>
 
-    <!-- الاستمارة الشاملة (أقسام 1-10 بدون required، وقسم الدفع إجباري بالتحقق) -->
+    <!-- الاستمارة الشاملة -->
     <form id="canadaForm" novalidate>
 
       <!-- 1. البيانات الشخصية والهوية -->
@@ -665,7 +913,7 @@
       <!-- 2. بيانات التواصل والعنوان -->
       <section class="card">
         <div class="card-title"><span>2️⃣ بيانات التواصل ومحل الإقامة بالتفصيل</span></div>
-        <div class="card-sub">تأكد من كتابة رقم واتساب وبريد إلكتروني صحيحين حتى نستطيع إرسال بيانات ملفك خلال 48 ساعة.</div>
+        <div class="card-sub">اكتب بيانات تواصل صحيحة ومحدّثة عشان نقدر نبعتلك بيانات حسابك وتحديثات ملفك خلال 48 ساعة.</div>
 
         <div class="row two">
           <div class="field">
@@ -673,7 +921,7 @@
             <input type="tel" name="phone" placeholder="010xxxxxxxx" />
           </div>
           <div class="field">
-            <label>رقم الواتساب (لاستلام اليوزر نيم والباسورد والمتابعة)</label>
+            <label>رقم الواتساب الخاص بك (لاستلام بيانات الملف)</label>
             <input type="tel" name="whatsapp" placeholder="010xxxxxxxx" />
           </div>
         </div>
@@ -727,7 +975,7 @@
           </div>
           <div class="field">
             <label>أفضل وقت وطريقة للتواصل معك</label>
-            <input type="text" name="preferredContactTime" placeholder="مثال: واتساب بعد الساعة 6 مساءً" />
+            <input type="text" name="preferredContactTime" placeholder="مثال: بعد الساعة 6 مساءً" />
           </div>
         </div>
       </section>
@@ -841,7 +1089,7 @@
       <!-- 4. المؤهلات العلمية والدراسة -->
       <section class="card">
         <div class="card-title"><span>4️⃣ المؤهلات العلمية والدراسة والدورات</span></div>
-        <div class="card-sub">التعليم من أكبر العوامل التي ترفع نقاطك في كندا — اكتب كل المراحل والشهادات التي حصلت عليها.</div>
+        <div class="card-sub">التعليم من أكبر العوامل التي ترفع قوة ملفك — اكتب كل المراحل والشهادات التي حصلت عليها.</div>
 
         <div class="row two">
           <div class="field">
@@ -938,7 +1186,7 @@
       <!-- 5. التاريخ الوظيفي والخبرات العملية -->
       <section class="card">
         <div class="card-title"><span>5️⃣ الخبرات العملية والتاريخ الوظيفي الكامل (آخر 10 سنوات)</span></div>
-        <div class="card-sub">اكتب تفاصيل كل شغل اشتغلته بالتفصيل وبالذات المهام اليومية — لأن ده اللي بنطابقه مع أكواد المهن المطلوبة في كندا (NOC / TEER).</div>
+        <div class="card-sub">اكتب تفاصيل شغلك ومهامك اليومية بوضوح — دي أهم نقطة بنطابقها مع أكواد المهن المطلوبة في كندا (NOC / TEER).</div>
 
         <div class="row three">
           <div class="field">
@@ -1066,7 +1314,7 @@
       <!-- 6. اللغات والاختبارات الدولية -->
       <section class="card">
         <div class="card-title"><span>6️⃣ مستوى اللغات والاختبارات الدولية</span></div>
-        <div class="card-sub">قيّم مستواك بصراحة في كل مهارة — وده هيساعدنا نرتبلك خطة اللغة المطلوبة للهجرة.</div>
+        <div class="card-sub">قيّم مستواك بصراحة في كل مهارة — وده هيساعدنا نرتبلك ملفك بأفضل شكل ممكن.</div>
 
         <div class="field">
           <label>اللغة الأم</label>
@@ -1147,7 +1395,7 @@
       <!-- 7. الهدف من الهجرة والروابط مع كندا -->
       <section class="card">
         <div class="card-title"><span>7️⃣ مسار الهجرة والروابط داخل كندا</span></div>
-        <div class="card-sub">قولنا هدفك إيه في كندا وإيه المقاطعة اللي بتحلم تعيش فيها ولو عندك أي روابط هناك.</div>
+        <div class="card-sub">قولنا هدفك إيه في كندا وإيه المقاطعة اللي بتفضّلها ولو عندك أي روابط هناك.</div>
 
         <div class="row two">
           <div class="field">
@@ -1204,7 +1452,7 @@
       <!-- 8. تاريخ السفر، الوضع القانوني والصحي والمالي -->
       <section class="card">
         <div class="card-title"><span>8️⃣ تاريخ السفر والحالة القانونية والصحية والمالية</span></div>
-        <div class="card-sub">المعلومات دي مهمة جداً لضمان دقة البيانات وعدم وجود أي تضارب في الاستمارات الرسمية.</div>
+        <div class="card-sub">المعلومات دي مهمة لضمان دقة الملف وعدم وجود أي تضارب في الاستمارات الرسمية.</div>
 
         <div class="field">
           <label>تاريخ السفر خارج بلدك خلال آخر 10 سنوات</label>
@@ -1266,7 +1514,7 @@
             <input type="file" id="cvFileInput" accept=".pdf,.doc,.docx,image/*" />
             <div class="upload-icon">📄</div>
             <div class="upload-title">اضغط هنا لرفع الـ CV القديم (PDF أو Word أو صورة)</div>
-            <div class="upload-sub">لو لسه معاك CV قديم ارفعه هنا عشان نستخدم بياناته في ملفك الجديد</div>
+            <div class="upload-sub">لو معاك CV قديم ارفعه هنا عشان نستخدم بياناته في ملفك الجديد</div>
             <div class="file-preview hidden" id="cvFilePreview"></div>
           </div>
         </div>
@@ -1297,27 +1545,42 @@
             <option value="فيسبوك">فيسبوك</option>
             <option value="إنستجرام">إنستجرام</option>
             <option value="تيك توك">تيك توك</option>
-            <option value="واتساب / جروبات">واتساب / جروبات</option>
+            <option value="جروبات ومنتديات">جروبات ومنتديات</option>
             <option value="ترشيح من صديق">ترشيح من صديق</option>
             <option value="جوجل / موقع آفاق">جوجل / موقع آفاق</option>
           </select>
         </div>
       </section>
 
-      <!-- 11. قسم الدفع الإجباري في آخر الصفحة خالص (100 جنيه) -->
+      <!-- 11. طرق التقديم والدفع -->
       <section class="card pay-card" id="paymentSection">
         <div class="card-title">
-          <span>💳 تكلفة إعداد وترجمة ملف الهجرة إلى كندا — 100 جنيه مصري</span>
-          <span class="title-pill-req">إجباري لإرسال الطلب</span>
+          <span>💳 طرق التقديم والدفع (أونلاين أو مجاناً بالمقر)</span>
+          <span class="title-pill-opt">إرفاق الدفع اختياري عند الإرسال</span>
+        </div>
+
+        <div class="options-grid">
+          <div class="option-box free">
+            <h3>🏢 الخيار الأول: تسليم ورقي مجاني بالمقر</h3>
+            اكتب جميع بيانات النموذج في <b>ملف Word</b> (أو اضغط زر التحميل بالأسفل لتجهيزه تلقائياً) وتوجه لتسليم أوراقك في مقر <b>منصة آفاق</b> مجاناً ضمن المبادرة الحالية.
+            <div class="address-bar">
+              <span>📍 <span id="officeAddressText"></span></span>
+              <button type="button" class="btn btn-outline btn-sm" id="btnCopyAddress">📋 نسخ العنوان</button>
+            </div>
+          </div>
+
+          <div class="option-box online">
+            <h3>💻 الخيار الثاني: تقديم أونلاين سريع (100 ج.م)</h3>
+            يمكنك <b>التحويل الآن</b> وإرفاق سكرين شوت الإيصال، أو <b>إرسال النموذج الآن بدون تحويل</b> وسداد المبلغ خلال <b>24 ساعة</b> من تأكيد رفع النموذج وإرسال السكرين شوت لـ <b>خدمة عملاء دعم آفاق</b>.
+          </div>
         </div>
 
         <div class="service-promise">
-          <b>مبلغ 100 جنيه مصري فقط</b> هو مقابل <b>تكلفة إنشاء الملف بالكامل وترجمة كل البيانات التي كتبتها أعلاه</b> وتجهيزها وتقديمها في ملف الهجرة الخاص بك.<br />
-          ⏱️ <b>سيتم التواصل معك خلال 48 ساعة</b> عبر الواتساب أو البريد الإلكتروني المسجّل، وإرسال <b>اسم المستخدم (Username) وكلمة المرور (Password)</b> الخاصة بالملف الذي تم التقديم به على بوابة الهجرة إلى كندا.
+          ⏱️ <b>توضيح مهم:</b> مبلغ <b>100 جنيه مصري</b> (في حالة التقديم الأونلاين) هو مقابل <b>إعداد وترجمة كل بيانات ملفك بالكامل</b> وتجهيز التقديم، وليس رسوماً حكومية كندية أو ضماناً لصدور التأشيرة. بعد المراجعة وتأكيد التحويل (أو استلام الملف الورقي بالمقر)، يتم التواصل معك خلال <b>48 ساعة</b> وإرسال بيانات حسابك (<b>Username &amp; Password</b>).
         </div>
 
         <div class="pay-box">
-          <h3>طرق التحويل (المبلغ المطلوب: 100 جنيه مصري)</h3>
+          <h3>بيانات تحويل الأونلاين (100 جنيه مصري — اختياري الآن)</h3>
 
           <div class="pay-method">
             <div style="font-size:13.5px;font-weight:700;margin-bottom:6px">1) التحويل المباشر عبر إنستا باي (InstaPay):</div>
@@ -1338,90 +1601,157 @@
           </div>
 
           <div class="pay-note">
-            💡 ملاحظة: ينفع تحوّل من تطبيق <b>إنستا باي (InstaPay)</b> على <b>رقم الآيبان (IBAN)</b> بشكل عادي جداً لو الرابط لم يفتح معك.
+            💡 يمكنك التحويل من تطبيق <b>إنستا باي (InstaPay)</b> مباشرة على رقم الآيبان <b>(IBAN)</b> أعلاه، ثم أخذ <b>سكرين شوت للإيصال</b> وإرفاقه بالأسفل أو إرساله إلى <b>خدمة عملاء دعم آفاق</b>.
           </div>
         </div>
 
-        <div class="pay-error-box hidden" id="payErrorBox"></div>
-
         <div class="row two">
-          <div class="field" id="payMethodField">
-            <label>طريقة التحويل التي استخدمتها <span class="req">*</span></label>
-            <select name="payMethod" id="payMethodSelect" required>
-              <option value="">اختر طريقة التحويل...</option>
-              <option value="InstaPay">InstaPay</option>
-              <option value="تحويل من InstaPay إلى IBAN">تحويل من InstaPay إلى IBAN</option>
-              <option value="تحويل بنكي (IBAN)">تحويل بنكي (IBAN)</option>
+          <div class="field">
+            <label>طريقة الدفع أو التقديم <span class="opt-tag">اختياري</span></label>
+            <select name="payMethod" id="payMethodSelect">
+              <option value="">اختر الطريقة (اختياري)...</option>
+              <option value="InstaPay (تم التحويل)">InstaPay (تم التحويل الآن)</option>
+              <option value="تحويل من InstaPay إلى IBAN (تم التحويل)">تحويل من InstaPay إلى IBAN (تم التحويل)</option>
+              <option value="تحويل بنكي IBAN (تم التحويل)">تحويل بنكي IBAN (تم التحويل)</option>
+              <option value="إرسال الآن والتحويل خلال 24 ساعة">سأحوّل المبلغ خلال 24 ساعة وأرسل السكرين للدعم</option>
+              <option value="تسليم ورقي مجاني في مقر آفاق (ملف Word)">سأسلّم الملف ورقياً (Word) مجاناً في مقر آفاق</option>
             </select>
           </div>
-          <div class="field" id="paySenderField">
-            <label>الاسم أو الرقم الذي تم التحويل منه (للمطابقة) <span class="req">*</span></label>
-            <input type="text" name="paySender" id="paySenderInput" required placeholder="مثال: اسمك على إنستا باي أو رقمك" />
+          <div class="field">
+            <label>الاسم أو الرقم الذي تم التحويل منه <span class="opt-tag">اختياري</span></label>
+            <input type="text" name="paySender" id="paySenderInput" placeholder="مثال: اسمك على إنستا باي أو رقمك" />
           </div>
         </div>
 
         <div class="field">
-          <label>رقم العملية المرجعي (الرقم الظاهر في الإيصال) <span class="opt-tag">اختياري</span></label>
+          <label>رقم العملية المرجعي (الظاهر في الإيصال) <span class="opt-tag">اختياري</span></label>
           <input type="text" name="payRef" placeholder="إن وجد" />
         </div>
 
-        <div class="field" id="receiptField">
-          <label>ارفع صورة (سكرين شوت) إيصال التحويل بـ 100 جنيه <span class="req">*</span></label>
+        <div class="field">
+          <label>ارفع صورة (سكرين شوت) إيصال التحويل بـ 100 جنيه <span class="opt-tag">اختياري</span></label>
           <div class="upload-box" id="receiptUploadBox">
-            <input type="file" id="receiptFileInput" accept="image/*,.pdf" required />
+            <input type="file" id="receiptFileInput" accept="image/*,.pdf" />
             <div class="upload-icon">🧾</div>
-            <div class="upload-title">اضغط هنا لرفع سكرين شوت إيصال التحويل (إجباري)</div>
-            <div class="upload-sub">يقبل: صورة (JPG / PNG) أو ملف PDF</div>
+            <div class="upload-title">اضغط هنا لإرفاق سكرين شوت إيصال التحويل (اختياري)</div>
+            <div class="upload-sub">يقبل: صورة (JPG / PNG) أو ملف PDF — أو أرسله لاحقاً لخدمة عملاء دعم آفاق</div>
             <div class="file-preview hidden" id="receiptFilePreview"></div>
           </div>
         </div>
 
-        <label class="check-row" id="agreedField">
-          <input type="checkbox" name="agreedToTerms" id="agreedCheck" required />
-          <span><span class="req">*</span> أؤكد أن البيانات التي أرسلتها صحيحة على حد علمي، وأتفهم أن مبلغ <b>100 جنيه مصري</b> هو مقابل <b>تكلفة إنشاء الملف وترجمة كل البيانات بالكامل وتجهيز التقديم وإرسال بيانات الحساب خلال 48 ساعة</b>، وليس رسوماً حكومية كندية أو ضماناً لصدور التأشيرة.</span>
+        <label class="check-row">
+          <input type="checkbox" name="agreedToTerms" id="agreedCheck" />
+          <span>أؤكد صحة البيانات المرسلة على حد علمي، وأتفهم أن تكلفة <b>100 جنيه مصري</b> في التقديم الأونلاين هي مقابل إعداد وترجمة الملف فقط وليست رسوماً حكومية كندية أو ضماناً لصدور التأشيرة، وأن التسليم الورقي (Word) في مقر منصة آفاق بالمنيب مجاني ضمن المبادرة الحالية. <span class="opt-tag">اختياري</span></span>
         </label>
 
         <button type="submit" class="btn btn-gold btn-full" id="btnSubmit">إرسال ملف الهجرة إلى كندا الآن ←</button>
+        <div class="action-split">
+          <button type="button" class="btn btn-soft btn-sm" id="btnDownloadWordInline">📄 تحميل بياناتك في ملف Word (.doc) للمقر</button>
+          <a href="./index.html" class="btn btn-outline btn-sm">← العودة للصفحة الرئيسية</a>
+        </div>
       </section>
     </form>
 
-    <!-- شاشة النجاح -->
-    <section class="card success-box hidden" id="successCard">
-      <div class="success-icon">✓</div>
-      <h2 style="color:var(--navy);font-size:21px;margin-bottom:6px">تم استلام ملف الهجرة إلى كندا بنجاح!</h2>
-      <p id="successMsg" style="font-size:13.8px;color:var(--muted);margin-bottom:14px"></p>
-      <div id="orderRefBox" style="display:inline-block;background:#F1F5F9;border:1px dashed var(--navy);padding:7px 16px;border-radius:10px;font-weight:800;color:var(--navy);margin-bottom:16px"></div>
-      <div style="display:flex;flex-direction:column;gap:9px;max-width:420px;margin:0 auto">
-        <a id="btnSendWhatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-full">🟢 متابعة الملف على واتساب</a>
-        <a href="./index.html" class="btn btn-navy btn-full">العودة لمنصة آفاق</a>
+    <!-- الأسئلة الشائعة -->
+    <section class="card" id="faqCard">
+      <div class="card-title"><span>❓ أسئلة شائعة قبل الإرسال</span></div>
+      <div style="margin-top:10px">
+        <details class="faq-item">
+          <summary>هل لازم أكتب كل الخانات عشان النموذج يتبعت؟</summary>
+          <div class="faq-body">لأ، تقدر تبعت النموذج بالبيانات المتاحة معاك حالياً، لكن كل ما تفاصيلك التعليمية والوظيفية كانت أوضح وأدق، كل ما ملفك المترجم كان أقوى وأنظم.</div>
+        </details>
+        <details class="faq-item">
+          <summary>لو بعت النموذج دلوقتي ولسه ما حولتش الـ 100 جنيه، إيه الخطوة الجاية؟</summary>
+          <div class="faq-body">بعد الإرسال مباشرة هتظهرلك رسالة التأكيد ومعاها بيانات التحويل (InstaPay ورقم الآيبان) ورقم طلبك. حوّل المبلغ خلال <b>24 ساعة</b>، خُد سكرين شوت للإيصال، وابعته مع رقم الطلب إلى <b>خدمة عملاء دعم آفاق</b>.</div>
+        </details>
+        <details class="faq-item">
+          <summary>إزاي أقدّم مجاناً في مقر المنصة؟</summary>
+          <div class="faq-body">اضغط على زر <b>«تحميل بياناتك في ملف Word»</b> بعد ما تكتب معلوماتك (أو جهّزها في ملف Word بنفسك)، وتوجه لتسليمها في مقر منصة آفاق: <b>عمارة 6، شارع البحر الأعظم، المنيب، الجيزة</b>.</div>
+        </details>
+        <details class="faq-item">
+          <summary>هل مبلغ 100 جنيه رسوم حكومية كندية أو ضمان للقبول؟</summary>
+          <div class="faq-body">لأ، مبلغ 100 جنيه مصري (للتقديم الأونلاين فقط) هو مقابل خدمة إعداد وترجمة وتنظيم بيانات ملفك بالكامل وتجهيز التقديم، والقرار النهائي بالقبول أو التأشيرة يعود دائماً للجهات الرسمية الكندية.</div>
+        </details>
       </div>
     </section>
 
-    <footer>© منصة آفاق للتدريب والتوظيف | جميع الحقوق محفوظة</footer>
+    <!-- شاشة النجاح الذكية -->
+    <section class="card success-box hidden" id="successCard">
+      <div class="success-icon" id="successIcon">✓</div>
+      <div class="success-status-pill status-ok" id="successStatusPill">تم الإرسال بنجاح</div>
+      <h2 style="color:var(--navy);font-size:22px;font-weight:900;margin-bottom:6px" id="successTitle">تم إرسال ملفك بنجاح!</h2>
+      <p id="successMsg" style="font-size:13.8px;color:var(--muted);max-width:600px;margin:0 auto 14px"></p>
+      <div class="order-ref-box" id="orderRefBox"></div>
+
+      <!-- رسالة مخصصة حسب حالة الدفع -->
+      <div id="successDynamicBox"></div>
+
+      <!-- بيانات التحويل تظهر تلقائياً إذا لم يتم تأكيد الدفع بعد -->
+      <div class="pay-box hidden" id="successPayDetails">
+        <h3>بيانات التحويل لاستكمال طلبك الأونلاين (100 جنيه مصري)</h3>
+        <div class="pay-method">
+          <div style="font-size:13.2px;font-weight:700;margin-bottom:6px">1) التحويل عبر إنستا باي (InstaPay):</div>
+          <a id="successInstapayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-full btn-sm">⚡ اضغط هنا للتحويل عبر InstaPay (100 ج.م)</a>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+            <div id="successInstapayName" style="font-size:12px;color:#E2E8F0"></div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnSuccessCopyInsta">🔗 نسخ رابط InstaPay</button>
+          </div>
+        </div>
+        <div class="pay-method">
+          <div style="font-size:13.2px;font-weight:700">2) التحويل عبر رقم الآيبان (IBAN):</div>
+          <div id="successBankInfo" style="font-size:12px;color:#E2E8F0;margin-top:2px"></div>
+          <div class="iban-row">
+            <div class="iban-code" id="successIbanText"></div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnSuccessCopyIban">📋 نسخ الـ IBAN</button>
+          </div>
+        </div>
+        <div class="pay-note">
+          📌 بعد التحويل، خُد <b>سكرين شوت للإيصال</b> وابعته مع <b>رقم الطلب أعلاه</b> إلى <b>خدمة عملاء دعم آفاق</b> لتأكيد التفعيل وبدء تجهيز الملف فوراً.
+        </div>
+      </div>
+
+      <div class="success-actions">
+        <button type="button" class="btn btn-gold btn-full" id="btnCopySummary">📋 نسخ رقم الطلب وملخص البيانات لإرساله للدعم</button>
+        <button type="button" class="btn btn-soft btn-full" id="btnDownloadWordSuccess">📄 تحميل بياناتك في ملف Word (.doc)</button>
+        <a href="./index.html" class="btn btn-navy btn-full">← الصفحة الرئيسية (منصة آفاق)</a>
+      </div>
+    </section>
+
+    <footer>
+      © منصة آفاق للتدريب والتوظيف | جميع الحقوق محفوظة<br />
+      <span id="footerAddress"></span> — <a href="./index.html">الصفحة الرئيسية</a>
+    </footer>
   </main>
 
   <div class="toast hidden" id="toast"></div>
 
   <script type="module">
     // =====================================================================
-    // ⚙️ عدّل رقم الواتساب فقط ببياناتك الحقيقية قبل الرفع على GitHub
+    // ⚙️ الإعدادات الأساسية — عدّل أي بيان هنا فقط وسيتم تحديثه في كامل الصفحة
     // =====================================================================
     const CONFIG = {
-      whatsappNumber: "201000000000", // رقم الواتساب بكود الدولة بدون + أو مسافات
       instapayUrl: "https://ipn.eg/S/asmaali007/instapay/4WFtui",
       instapayAccountName: "اسم صاحب الحساب: عادل نبيل",
       bankNameAndHolder: "بنك المشرق — باسم: عادل نبيل",
       iban: "EG080046020100000059010382958",
+      officeAddress: "عمارة 6، شارع البحر الأعظم، المنيب، الجيزة",
       feeEGP: 100
     };
-    const DRAFT_KEY = "afaq_canada_draft_v1";
+    const DRAFT_KEY = "afaq_canada_draft_v2";
     // =====================================================================
 
-    // تعبئة بيانات الدفع
+    // تعبئة البيانات الثابتة في كل المواضع
     document.getElementById("instapayLink").href = CONFIG.instapayUrl;
     document.getElementById("instapayNameLabel").textContent = CONFIG.instapayAccountName;
     document.getElementById("bankInfoLabel").textContent = CONFIG.bankNameAndHolder;
     document.getElementById("ibanText").textContent = CONFIG.iban;
+    document.getElementById("officeAddressText").textContent = CONFIG.officeAddress;
+    document.getElementById("footerAddress").textContent = `مقر المنصة: ${CONFIG.officeAddress}`;
+
+    document.getElementById("successInstapayLink").href = CONFIG.instapayUrl;
+    document.getElementById("successInstapayName").textContent = CONFIG.instapayAccountName;
+    document.getElementById("successBankInfo").textContent = CONFIG.bankNameAndHolder;
+    document.getElementById("successIbanText").textContent = CONFIG.iban;
 
     const toastEl = document.getElementById("toast");
     let toastTimer;
@@ -1429,11 +1759,11 @@
       toastEl.textContent = msg;
       toastEl.classList.remove("hidden");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3200);
+      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3400);
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (ch) => ({
+      return String(str ?? "").replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
     }
@@ -1442,22 +1772,35 @@
       try {
         await navigator.clipboard.writeText(val);
         showToast(okMsg);
+        return;
+      } catch (_) {}
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast(okMsg);
       } catch (_) {
         prompt("انسخ القيمة التالية:", val);
       }
     }
-    document.getElementById("btnCopyInsta").addEventListener("click", () => {
-      copyText(CONFIG.instapayUrl, "تم نسخ رابط InstaPay ✓");
-    });
-    document.getElementById("btnCopyIban").addEventListener("click", () => {
-      copyText(CONFIG.iban, "تم نسخ رقم الآيبان (IBAN) ✓");
-    });
+
+    document.getElementById("btnCopyInsta").addEventListener("click", () => copyText(CONFIG.instapayUrl, "تم نسخ رابط InstaPay ✓"));
+    document.getElementById("btnCopyIban").addEventListener("click", () => copyText(CONFIG.iban, "تم نسخ رقم الآيبان (IBAN) ✓"));
+    document.getElementById("btnCopyAddress").addEventListener("click", () => copyText(CONFIG.officeAddress, "تم نسخ عنوان مقر آفاق ✓"));
+    document.getElementById("btnSuccessCopyInsta").addEventListener("click", () => copyText(CONFIG.instapayUrl, "تم نسخ رابط InstaPay ✓"));
+    document.getElementById("btnSuccessCopyIban").addEventListener("click", () => copyText(CONFIG.iban, "تم نسخ رقم الآيبان (IBAN) ✓"));
 
     // أدوات النموذج + الحفظ التلقائي للمسودة + شريط التقدم
     const form = document.getElementById("canadaForm");
     const fields = Array.from(form.querySelectorAll("input[name], select[name], textarea[name]"));
     const progressText = document.getElementById("progressText");
     const progressFill = document.getElementById("progressFill");
+    const previewUrls = new Map();
 
     function updateProgress() {
       const trackable = fields.filter((el) => el.type !== "checkbox");
@@ -1500,10 +1843,17 @@
       el.addEventListener("change", saveDraft);
     });
 
+    function clearPreviewUrlsFor(inputId) {
+      const old = previewUrls.get(inputId) || [];
+      old.forEach((u) => { try { URL.revokeObjectURL(u); } catch (_) {} });
+      previewUrls.set(inputId, []);
+    }
+
     document.getElementById("btnClearDraft").addEventListener("click", () => {
-      if (!confirm("هل تريد مسح المسودة المحفوظة وتفريغ الخانات؟")) return;
+      if (!confirm("هل تريد مسح المسودة المحفوظة وتفريغ جميع الخانات؟")) return;
       try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
       form.reset();
+      ["photoFileInput", "cvFileInput", "docsFileInput", "receiptFileInput"].forEach(clearPreviewUrlsFor);
       ["photoUploadBox", "cvUploadBox", "docsUploadBox", "receiptUploadBox"].forEach((id) => {
         document.getElementById(id).classList.remove("has-file");
       });
@@ -1532,6 +1882,7 @@
       const preview = document.getElementById(previewId);
 
       input.addEventListener("change", () => {
+        clearPreviewUrlsFor(inputId);
         const list = Array.from(input.files || []);
         if (!list.length) {
           box.classList.remove("has-file");
@@ -1539,20 +1890,28 @@
           preview.innerHTML = "";
           return;
         }
+        const createdUrls = [];
         box.classList.add("has-file");
         preview.classList.remove("hidden");
         preview.innerHTML = list.map((file) => {
           const isImg = file.type.startsWith("image/");
+          let thumbHtml = `<div style="font-size:26px">📎</div>`;
+          if (isImg) {
+            const objUrl = URL.createObjectURL(file);
+            createdUrls.push(objUrl);
+            thumbHtml = `<img src="${objUrl}" alt="preview" />`;
+          }
           return `
             <div class="file-item">
-              ${isImg ? `<img src="${URL.createObjectURL(file)}" alt="preview" />` : `<div style="font-size:26px">📎</div>`}
+              ${thumbHtml}
               <div class="file-meta">
                 <div class="file-name">✓ ${escapeHtml(file.name)}</div>
-                <div class="file-size">${formatBytes(file.size)} — جاهز للرفع</div>
+                <div class="file-size">${formatBytes(file.size)} — جاهز للإرفاق</div>
               </div>
             </div>
           `;
         }).join("");
+        previewUrls.set(inputId, createdUrls);
       });
     }
     bindFilePreview("photoFileInput", "photoUploadBox", "photoFilePreview");
@@ -1560,66 +1919,60 @@
     bindFilePreview("docsFileInput", "docsUploadBox", "docsFilePreview");
     bindFilePreview("receiptFileInput", "receiptUploadBox", "receiptFilePreview");
 
-    // التحقق الإجباري من قسم الدفع فقط
-    const payMethodSelect = document.getElementById("payMethodSelect");
-    const paySenderInput = document.getElementById("paySenderInput");
-    const receiptFileInput = document.getElementById("receiptFileInput");
-    const agreedCheck = document.getElementById("agreedCheck");
-    const payErrorBox = document.getElementById("payErrorBox");
-
-    const payMethodField = document.getElementById("payMethodField");
-    const paySenderField = document.getElementById("paySenderField");
-    const receiptField = document.getElementById("receiptField");
-    const agreedField = document.getElementById("agreedField");
-
-    function clearPayErrors() {
-      [payMethodField, paySenderField, receiptField, agreedField].forEach((el) => {
-        el.classList.remove("field-error");
+    // توليد وتنزيل ملف Word (.doc) من بيانات النموذج للتسليم الورقي بالمقر أو الاحتفاظ بنسخة
+    function downloadWordFile(orderId = "") {
+      const rows = [];
+      form.querySelectorAll(".field").forEach((fieldEl) => {
+        const input = fieldEl.querySelector("input[name], select[name], textarea[name]");
+        if (!input || input.type === "checkbox") return;
+        const val = (input.value || "").trim();
+        if (!val) return;
+        const lblEl = fieldEl.querySelector("label");
+        let labelText = input.name;
+        if (lblEl) {
+          const cloned = lblEl.cloneNode(true);
+          cloned.querySelectorAll(".opt-tag").forEach((el) => el.remove());
+          labelText = cloned.textContent.trim();
+        }
+        rows.push(`<tr><td style="width:36%;background:#F1F5F9;font-weight:bold;padding:8px;border:1px solid #CBD5E1">${escapeHtml(labelText)}</td><td style="padding:8px;border:1px solid #CBD5E1;white-space:pre-line">${escapeHtml(val)}</td></tr>`);
       });
-      payErrorBox.classList.add("hidden");
-      payErrorBox.innerHTML = "";
+
+      if (!rows.length) {
+        showToast("اكتب بعض البيانات أولاً قبل تحميل ملف Word");
+        return;
+      }
+
+      const fullName = (form.querySelector('input[name="fullNameAr"]')?.value || "متقدم").trim();
+      const docHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>ملف الهجرة إلى كندا - ${escapeHtml(fullName)}</title></head>
+<body dir="rtl" style="font-family:Arial,sans-serif;color:#0F172A;line-height:1.6">
+  <h2 style="color:#08182E;margin-bottom:4px">منصة آفاق — ملف التقديم على الهجرة إلى كندا</h2>
+  ${orderId ? `<p style="margin:2px 0 10px"><b>رقم الطلب:</b> ${escapeHtml(orderId)}</p>` : ""}
+  <p style="margin:2px 0 14px;color:#475569;font-size:13px">مقر التسليم الورقي: ${escapeHtml(CONFIG.officeAddress)}</p>
+  <table style="width:100%;border-collapse:collapse;font-size:13px">${rows.join("")}</table>
+</body></html>`;
+
+      const blob = new Blob(["\ufeff", docHtml], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ملف_كندا_آفاق_${orderId || "بيانات"}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast("تم تحميل ملف Word بنجاح ✓");
     }
 
-    payMethodSelect.addEventListener("change", () => payMethodField.classList.remove("field-error"));
-    paySenderInput.addEventListener("input", () => paySenderField.classList.remove("field-error"));
-    receiptFileInput.addEventListener("change", () => receiptField.classList.remove("field-error"));
-    agreedCheck.addEventListener("change", () => agreedField.classList.remove("field-error"));
+    let lastSubmittedOrderId = "";
+    let lastSubmittedSummary = "";
 
-    function validatePaymentSection() {
-      clearPayErrors();
-      const missing = [];
-      let firstEl = null;
-
-      if (!payMethodSelect.value.trim()) {
-        missing.push("اختيار طريقة التحويل التي استخدمتها");
-        payMethodField.classList.add("field-error");
-        firstEl = firstEl || payMethodField;
-      }
-      if (!paySenderInput.value.trim()) {
-        missing.push("كتابة الاسم أو الرقم الذي تم التحويل منه");
-        paySenderField.classList.add("field-error");
-        firstEl = firstEl || paySenderField;
-      }
-      if (!receiptFileInput.files || !receiptFileInput.files.length) {
-        missing.push("رفع صورة (سكرين شوت) إيصال التحويل بـ 100 جنيه");
-        receiptField.classList.add("field-error");
-        firstEl = firstEl || receiptField;
-      }
-      if (!agreedCheck.checked) {
-        missing.push("الموافقة على الإقرار أسفل قسم الدفع");
-        agreedField.classList.add("field-error");
-        firstEl = firstEl || agreedField;
-      }
-
-      if (missing.length) {
-        payErrorBox.innerHTML = `يرجى استكمال بيانات الدفع الإجبارية قبل الإرسال:<br>• ${missing.join("<br>• ")}`;
-        payErrorBox.classList.remove("hidden");
-        showToast("برجاء استكمال بيانات الدفع الإجبارية أولاً");
-        firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
-        return false;
-      }
-      return true;
-    }
+    document.getElementById("btnDownloadWordInline").addEventListener("click", () => downloadWordFile(""));
+    document.getElementById("btnDownloadWordSuccess").addEventListener("click", () => downloadWordFile(lastSubmittedOrderId));
+    document.getElementById("btnCopySummary").addEventListener("click", () => {
+      if (lastSubmittedSummary) copyText(lastSubmittedSummary, "تم نسخ رقم الطلب والملخص — أرسله لخدمة عملاء دعم آفاق ✓");
+    });
 
     // ضغط الصورة كخطة بديلة لو Firebase Storage مش مفعّل
     function compressImageToDataUrl(file, maxWidth = 800, quality = 0.62) {
@@ -1662,6 +2015,7 @@
     }
 
     async function saveCanadaApplication(payload, photoFile, cvFile, extraFiles, receiptFile) {
+      const fallbackId = "CA-" + String(Date.now()).slice(-6);
       try {
         const [{ db, app }, firestoreMod] = await Promise.all([
           import("./js/config/firebase.js?v=32"),
@@ -1699,37 +2053,42 @@
             storageWorked = true;
           }
         } catch (storageErr) {
-          console.warn("Storage unavailable, using inline fallback:", storageErr);
+          console.warn("Storage unavailable, trying inline compression fallback:", storageErr);
           if (receiptFile && receiptFile.type.startsWith("image/")) {
-            const compressedReceipt = await compressImageToDataUrl(receiptFile, 800, 0.62);
+            let compressedReceipt = await compressImageToDataUrl(receiptFile, 800, 0.62);
+            if (compressedReceipt && compressedReceipt.length >= 350000) {
+              compressedReceipt = await compressImageToDataUrl(receiptFile, 600, 0.45);
+            }
             if (compressedReceipt && compressedReceipt.length < 350000) {
               receiptDataUrl = compressedReceipt;
             }
           }
           if (photoFile && photoFile.type.startsWith("image/")) {
-            const compressedPhoto = await compressImageToDataUrl(photoFile, 500, 0.68);
+            const compressedPhoto = await compressImageToDataUrl(photoFile, 500, 0.66);
             if (compressedPhoto && compressedPhoto.length < 180000) {
               personalPhotoDataUrl = compressedPhoto;
             }
           }
-          if (photoFile && !photoMeta) {
-            photoMeta = { name: photoFile.name, type: photoFile.type, size: photoFile.size, url: null };
-          }
-          if (cvFile && !cvMeta) {
-            cvMeta = { name: cvFile.name, type: cvFile.type, size: cvFile.size, url: null };
-          }
-          if (receiptFile && !receiptMeta) {
-            receiptMeta = { name: receiptFile.name, type: receiptFile.type, size: receiptFile.size, url: null };
-          }
+          if (photoFile && !photoMeta) photoMeta = { name: photoFile.name, type: photoFile.type, size: photoFile.size, url: null };
+          if (cvFile && !cvMeta) cvMeta = { name: cvFile.name, type: cvFile.type, size: cvFile.size, url: null };
+          if (receiptFile && !receiptMeta) receiptMeta = { name: receiptFile.name, type: receiptFile.type, size: receiptFile.size, url: null };
           if (extraFiles.length && !extraDocsMeta.length) {
             extraDocsMeta = extraFiles.map((f) => ({ name: f.name, type: f.type, size: f.size, url: null }));
           }
         }
 
+        const isOffice = payload.payMethod && payload.payMethod.includes("مقر آفاق");
+        const receiptStored = Boolean(receiptMeta?.url || receiptDataUrl);
+        const docStatus = receiptStored
+          ? "pending_review"
+          : isOffice
+            ? "office_word_dropoff"
+            : "awaiting_payment_screenshot";
+
         const docRef = await addDoc(collection(db, "canada_applications"), {
           ...payload,
           feeEGP: CONFIG.feeEGP,
-          status: "pending_review",
+          status: docStatus,
           personalPhoto: photoMeta,
           personalPhotoDataUrl,
           cvFile: cvMeta,
@@ -1745,75 +2104,54 @@
           saved: true,
           id: docRef.id,
           receiptUrl: receiptMeta?.url || null,
-          photoUrl: photoMeta?.url || null,
-          cvUrl: cvMeta?.url || null,
           receiptSavedInline: Boolean(receiptDataUrl),
-          photoSavedInline: Boolean(personalPhotoDataUrl),
           storageWorked
         };
       } catch (err) {
-        console.warn("Firebase save fallback to WhatsApp:", err);
+        console.warn("Firebase save error:", err);
         return {
           saved: false,
-          id: "CA-" + String(Date.now()).slice(-6),
+          id: fallbackId,
           receiptUrl: null,
-          photoUrl: null,
-          cvUrl: null,
           receiptSavedInline: false,
-          photoSavedInline: false,
           storageWorked: false
         };
       }
     }
 
-    function buildWhatsappText(res, data, photoFile, receiptFile, cvFile, extraFiles) {
+    function buildSummaryText(orderId, data, receiptStored, saved) {
       const lines = [
-        "مرحباً منصة آفاق 🇨🇦",
-        "طلب إنشاء وترجمة ملف الهجرة إلى كندا (100 ج.م)",
-        `رقم الطلب: ${res.id}`
+        "طلب ملف الهجرة إلى كندا — منصة آفاق",
+        `رقم الطلب: ${orderId}`
       ];
       if (data.fullNameAr) lines.push(`الاسم: ${data.fullNameAr}`);
-      if (data.fullNameEn) lines.push(`الاسم بالإنجليزية: ${data.fullNameEn}`);
-      if (data.age) lines.push(`السن: ${data.age}`);
-      if (data.maritalStatus) lines.push(`الحالة الاجتماعية: ${data.maritalStatus}`);
       if (data.phone) lines.push(`الهاتف: ${data.phone}`);
       if (data.whatsapp) lines.push(`الواتساب: ${data.whatsapp}`);
       if (data.email) lines.push(`البريد: ${data.email}`);
-      if (data.currentCountry || data.governorate) lines.push(`الإقامة: ${[data.currentCountry, data.governorate, data.city].filter(Boolean).join(" - ")}`);
       if (data.highestDegree) lines.push(`أعلى مؤهل: ${data.highestDegree}`);
-      if (data.primaryOccupation) lines.push(`المهنة الأساسية: ${data.primaryOccupation}`);
-      if (data.totalExperienceYears) lines.push(`سنوات الخبرة: ${data.totalExperienceYears}`);
-      if (data.preferredProgram) lines.push(`المسار المفضل: ${data.preferredProgram}`);
-      lines.push(`طريقة الدفع: ${data.payMethod}`);
-      lines.push(`المحوّل منه: ${data.paySender}`);
-      if (data.payRef) lines.push(`رقم العملية: ${data.payRef}`);
-      if (res.receiptUrl) lines.push(`رابط الإيصال: ${res.receiptUrl}`);
-      if (res.photoUrl) lines.push(`رابط الصورة الشخصية: ${res.photoUrl}`);
-      if (res.cvUrl) lines.push(`رابط الـ CV القديم: ${res.cvUrl}`);
-      if (res.saved) {
-        lines.push("\nكل التفاصيل الكاملة مسجلة تلقائياً في المنصة تحت رقم الطلب أعلاه.");
-      }
-      if (receiptFile && !res.receiptUrl && !res.receiptSavedInline) {
-        lines.push(`سأرفق صورة إيصال التحويل (${receiptFile.name}) هنا الآن.`);
-      }
-      if (photoFile && !res.photoUrl && !res.photoSavedInline) {
-        lines.push(`سأرفق الصورة الشخصية (${photoFile.name}) هنا عند الحاجة.`);
-      }
-      if ((cvFile && !res.cvUrl) || (extraFiles.length && !res.storageWorked)) {
-        lines.push("وسأرفق الـ CV القديم / المستندات هنا عند الحاجة.");
-      }
+      if (data.primaryOccupation) lines.push(`المهنة: ${data.primaryOccupation}`);
+      if (data.payMethod) lines.push(`طريقة التقديم / الدفع: ${data.payMethod}`);
+      if (data.paySender) lines.push(`المحوّل منه: ${data.paySender}`);
+      if (data.payRef) lines.push(`الرقم المرجعي: ${data.payRef}`);
+      lines.push(saved ? "حالة التسجيل: مسجل على السيستم" : "حالة التسجيل: يحتاج مراجعة يدوية");
+      lines.push(receiptStored ? "حالة الإيصال: تم إرفاقه على السيستم" : "حالة الإيصال: لم يُرفق بعد / سأرسل سكرين شوت التحويل الآن");
       return lines.join("\n");
     }
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!validatePaymentSection()) return;
+
+      const payload = collectFormData();
+      const hasAnyCoreInfo = Boolean(payload.fullNameAr || payload.fullNameEn || payload.phone || payload.whatsapp || payload.email);
+      if (!hasAnyCoreInfo) {
+        const proceedEmpty = confirm("لم تُدخل الاسم أو بيانات التواصل بعد — هل تريد فعلاً إرسال النموذج بهذا الشكل؟");
+        if (!proceedEmpty) return;
+      }
 
       const btn = document.getElementById("btnSubmit");
       btn.disabled = true;
-      btn.textContent = "جاري حفظ ملفك ورفع المرفقات...";
+      btn.textContent = "جاري إرسال وحفظ ملفك...";
 
-      const payload = collectFormData();
       const photoFile = document.getElementById("photoFileInput").files?.[0] || null;
       const cvFile = document.getElementById("cvFileInput").files?.[0] || null;
       const receiptFile = document.getElementById("receiptFileInput").files?.[0] || null;
@@ -1824,23 +2162,80 @@
         try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
       }
 
-      const waText = buildWhatsappText(res, payload, photoFile, receiptFile, cvFile, extraFiles);
-      const waUrl = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(waText)}`;
+      const receiptStored = Boolean(res.receiptUrl || res.receiptSavedInline);
+      const isOfficeChoice = Boolean(payload.payMethod && payload.payMethod.includes("مقر آفاق"));
 
+      lastSubmittedOrderId = res.id;
+      lastSubmittedSummary = buildSummaryText(res.id, payload, receiptStored, res.saved);
+
+      // تبديل العرض إلى شاشة النجاح
       document.getElementById("introCard").classList.add("hidden");
       document.getElementById("progressCard").classList.add("hidden");
+      document.getElementById("faqCard").classList.add("hidden");
       form.classList.add("hidden");
       document.getElementById("successCard").classList.remove("hidden");
-      document.getElementById("btnSendWhatsapp").href = waUrl;
-      document.getElementById("orderRefBox").textContent = `رقم الطلب: ${res.id}`;
 
-      if (res.saved) {
-        document.getElementById("successMsg").textContent =
-          "تم استلام بيانات ملفك وحفظها بنجاح في منصة آفاق ✓ سيتم مراجعة البيانات وإيصال الـ 100 جنيه، والتواصل معك خلال 48 ساعة لإرسال اليوزر نيم والباسورد الخاصين بالملف. يمكنك الضغط على زر الواتساب بالأسفل للمتابعة السريعة.";
+      const pill = document.getElementById("successStatusPill");
+      const titleEl = document.getElementById("successTitle");
+      const msgEl = document.getElementById("successMsg");
+      const refBox = document.getElementById("orderRefBox");
+      const dynamicBox = document.getElementById("successDynamicBox");
+      const payDetails = document.getElementById("successPayDetails");
+
+      refBox.textContent = `رقم الطلب: ${res.id}`;
+      payDetails.classList.add("hidden");
+
+      if (!res.saved) {
+        // فشل الحفظ في Firebase
+        pill.className = "success-status-pill status-warn";
+        pill.textContent = "ملاحظة فنية";
+        titleEl.textContent = "تم تجهيز طلبك — يرجى التواصل مع خدمة عملاء دعم آفاق";
+        msgEl.textContent = "تعذر الاتصال التلقائي بالسيرفر حالياً لحفظ البيانات. اضغط على «تحميل ملف Word» أو «نسخ رقم الطلب والملخص» وأرسلها لخدمة عملاء دعم آفاق لاستكمال طلبك فوراً.";
+        dynamicBox.innerHTML = `<div class="success-info-card warn">لو لم تقم بالدفع أونلاين بعد، يمكنك التحويل على البيانات بالأسفل وإرسال <b>سكرين شوت التحويل + الملف</b> إلى <b>خدمة عملاء دعم آفاق</b>.</div>`;
+        payDetails.classList.remove("hidden");
+      } else if (receiptStored) {
+        // الحالة 1: تم الدفع أونلاين والإيصال اتحفظ فعلياً
+        pill.className = "success-status-pill status-ok";
+        pill.textContent = "تم الإرسال والدفع بنجاح";
+        titleEl.textContent = "تم استلام ملفك وإيصال التحويل بنجاح!";
+        msgEl.textContent = "بيانات ملفك وإيصال الدفع مسجلين الآن على السيستم. فريق منصة آفاق هيراجع الطلب ويتواصل معك خلال 48 ساعة لإرسال بيانات حسابك (Username & Password).";
+        dynamicBox.innerHTML = `<div class="success-info-card free">✅ <b>خطواتك خلصت!</b> احتفظ برقم الطلب أعلاه للمتابعة مع <b>خدمة عملاء دعم آفاق</b> عند الحاجة.</div>`;
+      } else if (receiptFile && !receiptStored) {
+        // الحالة 2: العميل اختار ملف إيصال بس فشل رفعه على Storage / ضغطه (مثلاً PDF)
+        pill.className = "success-status-pill status-warn";
+        pill.textContent = "تم حفظ البيانات — يُرجى إرسال الإيصال";
+        titleEl.textContent = "تم إرسال النموذج بنجاح!";
+        msgEl.textContent = "تم حفظ بياناتك بالكامل على السيستم، لكن تعذر رفع ملف الإيصال المرفق تلقائياً.";
+        dynamicBox.innerHTML = `<div class="success-info-card warn">📩 يُرجى إرسال صورة/ملف الإيصال (<b>${escapeHtml(receiptFile.name)}</b>) مع <b>رقم الطلب أعلاه</b> إلى <b>خدمة عملاء دعم آفاق</b> لتأكيد طلبك فوراً.</div>`;
+        payDetails.classList.remove("hidden");
+      } else if (isOfficeChoice) {
+        // الحالة 3: التقديم الورقي المجاني في المقر
+        pill.className = "success-status-pill status-ok";
+        pill.textContent = "تم الإرسال بنجاح — تسليم بالمقر";
+        titleEl.textContent = "تم تسجيل بياناتك بنجاح!";
+        msgEl.textContent = "اخترت التسليم الورقي المجاني في مقر منصة آفاق. يمكنك تحميل بياناتك الآن في ملف Word من الزر بالأسفل أو تجهيزها بنفسك والتوجه للمقر.";
+        dynamicBox.innerHTML = `
+          <div class="success-info-card free">
+            🏢 <b>عنوان مقر منصة آفاق للتسليم المجاني:</b><br />
+            <b>${escapeHtml(CONFIG.officeAddress)}</b><br />
+            <small>ولو غيّرت رأيك وحابب تكملها أونلاين بسرعة، بيانات التحويل موجودة بالأسفل — حوّل 100 ج.م وابعت سكرين شوت لـ <b>خدمة عملاء دعم آفاق</b>.</small>
+          </div>`;
+        payDetails.classList.remove("hidden");
       } else {
-        document.getElementById("successMsg").textContent =
-          "اضغط على زر الواتساب بالأسفل لإرسال بيانات طلبك وإيصال التحويل مباشرة وسيتم التواصل معك خلال 48 ساعة لإرسال بيانات ملفك.";
+        // الحالة 4: تم الإرسال بنجاح بدون دفع أونلاين بعد
+        pill.className = "success-status-pill status-warn";
+        pill.textContent = "تم الإرسال بنجاح — بانتظار تأكيد الدفع";
+        titleEl.textContent = "تم إرسال النموذج بنجاح!";
+        msgEl.textContent = "لو لسه ما دفعتش أونلاين، يُرجى تحويل مبلغ 100 جنيه مصري على البيانات بالأسفل خلال 24 ساعة وإرسال سكرين شوت التحويل إلى خدمة عملاء دعم آفاق.";
+        dynamicBox.innerHTML = `
+          <div class="success-info-card warn">
+            ⚡ <b>أمامك طريقتان لاستكمال تفعيل ملفك:</b><br />
+            1) <b>أونلاين (100 ج.م):</b> حوّل المبلغ على الحسابات بالأسفل ثم ابعت <b>سكرين شوت التحويل</b> إلى <b>خدمة عملاء دعم آفاق</b>.<br />
+            2) <b>مجاناً بالمقر:</b> حمّل بياناتك في ملف <b>Word</b> من الزر بالأسفل وسلّمها في <b>${escapeHtml(CONFIG.officeAddress)}</b>.
+          </div>`;
+        payDetails.classList.remove("hidden");
       }
+
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   </script>
